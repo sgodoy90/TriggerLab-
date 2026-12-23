@@ -1,0 +1,11 @@
+tests/out/
+node_modules/
+.DS_Store
+Thumbs.db
+
+*.o
+*.elf
+firmware/yc600-open/*/test/sim
+__pycache__/
+*.pyc
+firmware/yc600-open/*/test/sim

@@ -1,0 +1,14 @@
+/*********************************************************************
+ YC600-OPEN · script de J-Link para la placa YC600 (STM32F030C8T6)
+
+ El conector SWD del YC600 no trae la pata NRST. El procedimiento que
+ SEGGER trae para los STM32F0 intenta "connect under reset" y falla.
+ Esta InitTarget() reemplaza al procedimiento interno: conecta directo
+ por SWD y NO hace el desbloqueo automático (unsecure = borrado total).
+ Si el chip estuviera protegido, la grabación simplemente falla.
+*********************************************************************/
+
+int InitTarget(void) {
+  JLINK_SYS_Report("YC600: conexion SWD directa (sin NRST, sin desbloqueo automatico)");
+  return 0;
+}
