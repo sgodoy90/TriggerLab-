@@ -31,7 +31,7 @@
 #ifndef REG
 #define REG(a) (*(volatile uint32_t *)(a))
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.4.2 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.5.0 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -58,6 +58,8 @@ static unsigned char lang = 0;                  /* idioma de la pantalla: 0 espa
 #define TIM_DIER 0x0Cu
 #define TIM_SR 0x10u
 #define TIM_EGR 0x14u
+#define TIM_CNT 0x24u
+#define TIM_CCR1 0x34u
 #define TIM_PSC 0x28u
 #define TIM_ARR 0x2Cu
 #define IRQ_TIM3 16u
@@ -135,7 +137,7 @@ static const uint8_t CHPIN[6] = {3, 4, 5, 2, 7, 6};   /* CH1..CH6 en GPIOB */
 #define MAXN 512u
 static uint8_t pat[MAXN];                 /* orden de canal: bit0 = CH1 … bit5 = CH6 */
 static uint32_t lut[64];                  /* byte de canales → palabra BSRR (con la polaridad aplicada) */
-static volatile uint16_t nsteps = 2, idx = 0, idx2 = 0;
+static volatile uint16_t nsteps = 2, idx = 0;
 static uint16_t pid = 0;                  /* cambia con cada patrón cargado (el Studio lo sigue) */
 static uint16_t cycle = 360;
 static uint8_t inv = 0;                   /* canales invertidos (ajuste) */
@@ -157,7 +159,15 @@ static uint32_t rpm16 = 0;                /* RPM ×16 aplicada ahora mismo */
 /* fallas inyectadas (se aplican en la interrupción, paso a paso) */
 static volatile uint8_t m_crank = 0x09, m_cam = 0x12;   /* canales del cigüeñal y de la leva */
 static volatile uint8_t f_and = 0x3F, f_rev = 0, f_drop = 0, f_noise = 0;
-static volatile int16_t camofs = 0;                     /* desfase de leva en pasos */
+/* Desfase de las levas, en décimas de grado del ciclo; positivo = la leva llega ANTES que en el patrón.
+   Grupo 0 = leva 1 (CH2/CH5), grupo 1 = leva 2 (CH3/CH6). pb10 viene guardado con el patrón, ph10 es el ajuste
+   en vivo; se aplica la suma. No se limita a la rejilla de pasos: la parte entera corre el índice (gj) y la
+   fracción (gf, en 1/65536 de paso) la dispara un comparador de TIM3 en medio del paso. */
+static int16_t pb10[2] = {0, 0}, ph10[2] = {0, 0};
+static volatile uint8_t ph_on = 0, gm[2] = {0, 0};      /* algún desfase activo; canales de cada grupo */
+static volatile uint16_t gj[2], gf[2];
+static uint8_t cv = 0, gnx[2];                          /* canales puestos ahora; lo que toca al cumplirse la fracción */
+static uint16_t a_now = 1000, a_next = 1000;            /* duración del paso en curso y del siguiente (ARR tiene precarga) */
 static volatile uint16_t ft_start = 0xFFFF, ft_len = 0, fx_pos = 0xFFFF;
 static uint16_t lfsr = 0xACE1u;
 #define F_NOCAM 1u
@@ -196,27 +206,63 @@ static uint32_t vr_bits(uint8_t chmask) {      /* patas de los canales VR (y sus
   for (int ch = 3; ch < 6; ch++) if ((chmask >> ch) & 1u) { o |= 1u << CHPIN[ch]; if (VRPART[ch] != 0xFF) o |= 1u << VRPART[ch]; }
   return o;
 }
+static void ch_out(uint8_t v) {
+  uint32_t w = lut[v & 0x3Fu];
+  if (off_bits) w = (w & ~off_bits) | (off_bits << 16);          /* canal VR sin señal: 0 V, no −12 V */
+  REG(GB + BSRR) = (w >> 16) << 16;                              /* primero apaga (los optos tardan más en apagar) */
+  REG(GB + BSRR) = w & 0xFFFFu;                                   /* y después enciende */
+}
+static void cam_edge(uint32_t g) {                                /* se cumplió la fracción de paso del grupo g */
+  uint8_t m = gm[g]; if (igf_on) m &= (uint8_t)~4u;
+  cv = (uint8_t)((cv & ~m) | (gnx[g] & m & f_and)); ch_out(cv);
+}
+#define FINE_MIN 1500u                                            /* pasos de menos de ~31 µs: el desfase se redondea al paso */
 void TIM3_IRQHandler(void) {
-  REG(TIM3 + TIM_SR) = 0;
-  uint16_t n = nsteps, i = idx, j = idx2;
-  uint8_t v = pat[i];
-  if (camofs) v = (uint8_t)((v & ~m_cam) | (pat[j] & m_cam));
+  uint32_t sr = REG(TIM3 + TIM_SR);
+  if (!(sr & 1u)) {                                               /* solo comparadores: flanco de leva en medio del paso */
+    uint32_t en = REG(TIM3 + TIM_DIER), hit = sr & en & 6u;
+    REG(TIM3 + TIM_SR) = ~hit; REG(TIM3 + TIM_DIER) = en & ~hit;
+    if (hit & 2u) cam_edge(0);
+    if (hit & 4u) cam_edge(1);
+    return;
+  }
+  REG(TIM3 + TIM_DIER) = 1u; REG(TIM3 + TIM_SR) = 0;
+  a_now = a_next;
+  uint16_t n = nsteps, i = idx;
+  uint8_t v = pat[i], arm = 0;
+  if (ph_on) for (uint32_t g = 0; g < 2u; g++) {
+    uint16_t j = gj[g]; uint8_t m = gm[g], a = pat[j], b = a;
+    if (gf[g]) {                                                  /* antes de la fracción va el paso anterior; en reversa, al revés */
+      b = pat[j ? j - 1u : n - 1u];
+      if (a_now < FINE_MIN) { if (gf[g] >= 32768u) a = b; b = a; }
+      else if (f_rev) { uint8_t t = a; a = b; b = t; }
+    }
+    v = (uint8_t)((v & ~m) | (b & m));
+    if ((a ^ b) & m & f_and) { gnx[g] = a; arm |= (uint8_t)(2u << g); }
+    if (!f_rev) { if (++j >= n) j = 0; } else j = j ? (uint16_t)(j - 1u) : (uint16_t)(n - 1u);
+    gj[g] = j;
+  }
   if (ft_len) { uint16_t d = i >= ft_start ? (uint16_t)(i - ft_start) : (uint16_t)(i + n - ft_start); if (d < ft_len) v &= (uint8_t)~m_crank; }
   if (i == fx_pos) v |= m_crank;
   if (f_noise) { lfsr = (uint16_t)((lfsr >> 1) ^ ((0u - (lfsr & 1u)) & 0xB400u)); if ((lfsr & 0xFFu) < f_noise) v ^= m_crank; }
   v &= f_and;
   if (igf_on) v = (uint8_t)((v & ~4u) | ((igf_lock ? 1u : ((igf_map[i >> 3] >> (i & 7u)) & 1u)) << 2));
-  uint32_t w = f_drop ? idle_w : lut[v & 0x3Fu];
-  if (off_bits) w = (w & ~off_bits) | (off_bits << 16);          /* canal VR sin señal: 0 V, no −12 V */
-  REG(GB + BSRR) = (w >> 16) << 16;                              /* primero apaga (los optos tardan más en apagar) */
-  REG(GB + BSRR) = w & 0xFFFFu;                                   /* y después enciende */
-  if (!f_rev) { if (++i >= n) i = 0; if (++j >= n) j = 0; }
-  else { i = i ? (uint16_t)(i - 1u) : (uint16_t)(n - 1u); j = j ? (uint16_t)(j - 1u) : (uint16_t)(n - 1u); }
-  idx = i; idx2 = j;
+  cv = v;
+  if (f_drop) { REG(GB + BSRR) = (idle_w >> 16) << 16; REG(GB + BSRR) = idle_w & 0xFFFFu; arm = 0; }
+  else ch_out(v);
+  if (!f_rev) { if (++i >= n) i = 0; }
+  else i = i ? (uint16_t)(i - 1u) : (uint16_t)(n - 1u);
+  idx = i;
   if (pend) { REG(TIM3 + TIM_PSC) = p_psc; cur_int = p_int; cur_frac = p_frac; pend = 0; }
   facc = (uint8_t)(facc + cur_frac);
   uint32_t a = cur_int + (facc < cur_frac ? 1u : 0u);
-  REG(TIM3 + TIM_ARR) = a - 1u;
+  REG(TIM3 + TIM_ARR) = a - 1u; a_next = (uint16_t)a;
+  for (uint32_t g = 0; g < 2u; g++) if (arm & (2u << g)) {
+    uint32_t c = ((uint32_t)a_now * (f_rev ? 65536u - gf[g] : gf[g])) >> 16;
+    REG(TIM3 + TIM_CCR1 + 4u * g) = c; REG(TIM3 + TIM_SR) = ~(2u << g);
+    if (REG(TIM3 + TIM_CNT) >= c) cam_edge(g);                    /* ya pasó: ahora mismo */
+    else REG(TIM3 + TIM_DIER) = REG(TIM3 + TIM_DIER) | (2u << g);
+  }
 }
 /* ---- amplitud Hall: PA0 (ADC_IN0) mide la salida de la fuente Hall (XL1509 + perilla) ----
    En la placa: salida de la fuente → R17 100 kΩ → capacitor (filtro) → 10 kΩ → PA0. El firmware de fábrica la mostraba
@@ -292,9 +338,10 @@ static int set_rate(uint32_t r16) {
   uint64_t pfp = psc ? udiv64(tfp, psc + 1u) : tfp;
   uint32_t pi = (uint32_t)(pfp >> 8), pf = (uint32_t)(pfp & 0xFFu);
   int ok = 1;
-  if (pi < 200u) { pi = 200u; pf = 0; ok = 0; }                              /* máx. 240 000 pasos/s */
+  uint32_t lim = ph_on ? 700u : 200u;                                        /* con desfase la interrupción es más larga */
+  if (!psc && pi < lim) { pi = lim; pf = 0; ok = 0; }                        /* máx. 240 000 pasos/s (68 000 con desfase) */
   if (!gen_on) {
-    cur_int = (uint16_t)pi; cur_frac = (uint8_t)pf; facc = 0; pend = 0;
+    cur_int = (uint16_t)pi; cur_frac = (uint8_t)pf; facc = 0; pend = 0; a_now = a_next = (uint16_t)pi;
     REG(TIM3 + TIM_PSC) = psc; REG(TIM3 + TIM_ARR) = pi - 1u;
     REG(TIM3 + TIM_EGR) = 1u; REG(TIM3 + TIM_SR) = 0;
     REG(TIM3 + TIM_DIER) = 1u; REG(TIM3 + TIM_CR1) = (1u << 7) | 1u;     /* ARPE + CEN */
@@ -317,14 +364,28 @@ static void rebuild_lut(void) {
   for (int ch = 3; ch < 6; ch++) pmode(GB, VRPART[ch], 1, 0, 0);
   faults_apply();
 }
-static void set_camofs(int32_t s) {
-  int32_t n = nsteps;
-  if (s > n / 2) s = n / 2; if (s < -n / 2) s = -n / 2;
+static int16_t ph_wrap(int32_t d) { int32_t c = cycle * 10; while (d > c / 2) d -= c; while (d < -(c / 2)) d += c; return (int16_t)d; }
+static void phase_apply(void) {
+  uint32_t n = nsteps, c10 = cycle * 10u; uint16_t w[2], f[2]; uint8_t on = 0;
+  for (int g = 0; g < 2; g++) {
+    int32_t d = -ph_wrap(pb10[g] + ph10[g]); if (d < 0) d += (int32_t)c10;          /* atraso equivalente, 0…ciclo */
+    uint32_t x = (uint32_t)udiv64(((uint64_t)((uint32_t)d * n) << 16) + c10 / 2u, c10);   /* pasos, con 16 bits de fracción */
+    w[g] = (uint16_t)(x >> 16); f[g] = (uint16_t)x; if (w[g] >= n) { w[g] = 0; f[g] = 0; }
+    if (d && gm[g]) on = 1;
+  }
   REG(NVIC_ICER) = 1u << IRQ_TIM3;
-  camofs = (int16_t)s;
-  int32_t j = (int32_t)idx - s; while (j < 0) j += n; while (j >= n) j -= n;
-  idx2 = (uint16_t)j;
+  for (int g = 0; g < 2; g++) { gf[g] = f[g]; gj[g] = (uint16_t)(idx >= w[g] ? idx - w[g] : idx + n - w[g]); }
+  ph_on = on;
   REG(NVIC_ISER) = 1u << IRQ_TIM3;
+}
+static void set_phase(int g, int32_t d10) { ph10[g] = ph_wrap(d10); phase_apply(); if (gen_on) set_rate(rpm16); }
+/* desfase total del grupo de un canal, en pasos enteros de atraso: solo para dibujar */
+static uint32_t ph_steps(int ch) {
+  for (int g = 0; g < 2; g++) if (ch >= 0 && ((gm[g] >> ch) & 1u)) {
+    int32_t d = -ph_wrap(pb10[g] + ph10[g]); if (d < 0) d += cycle * 10;
+    uint32_t w = udivmod((uint32_t)d * nsteps + cycle * 5u, cycle * 10u).q; return w >= nsteps ? 0u : w;
+  }
+  return 0;
 }
 /* diente número k del cigüeñal (1 = primero): se fuerza en bajo mientras dura */
 static int fault_tooth(uint32_t k) {
@@ -381,12 +442,13 @@ static void igf_build(void) {
   igf_on = cnt ? 1u : 0u;
   REG(NVIC_ISER) = 1u << IRQ_TIM3;
 }
-static void faults_clear(void) { flt = 0; ft_len = 0; ft_start = 0xFFFF; fx_pos = 0xFFFF; ft_k = 0; f_noise = 0; f_drop = 0; set_camofs(0); faults_apply(); }
+static void faults_clear(void) { flt = 0; ft_len = 0; ft_start = 0xFFFF; fx_pos = 0xFFFF; ft_k = 0; f_noise = 0; f_drop = 0; faults_apply(); }
 static void load_pattern(const uint8_t *src, uint16_t n, uint16_t cyc) {
   REG(NVIC_ICER) = 1u << IRQ_TIM3;
   for (uint16_t i = 0; i < n; i++) pat[i] = src[i] & 0x3Fu;
-  nsteps = n; idx = 0; idx2 = 0; cycle = cyc; pid++;
-  ft_len = 0; ft_start = 0xFFFF; fx_pos = 0xFFFF; flt &= (uint8_t)~(F_TOOTH | F_EXTRA); ft_k = 0; camofs = 0;
+  nsteps = n; idx = 0; cycle = cyc; pid++; ph_on = 0;
+  ft_len = 0; ft_start = 0xFFFF; fx_pos = 0xFFFF; flt &= (uint8_t)~(F_TOOTH | F_EXTRA); ft_k = 0;
+  pb10[0] = pb10[1] = ph10[0] = ph10[1] = 0;
   REG(NVIC_ISER) = 1u << IRQ_TIM3;
   if (gen_on) { gen_stop(); }
   wheel_detect();
@@ -542,6 +604,22 @@ static int tp_decode(const uint8_t *r, uint32_t avail, uint8_t *out, uint16_t *n
   *n = nn; *cyc = r[4] ? 720 : 360;
   return 1;
 }
+/* El desfase guardado va en los últimos 5 bytes del registro ('F' + dos valores de 16 bits en décimas de grado), con su
+   suma en r[27]. Los registros viejos tienen ceros ahí: sin desfase. Un firmware viejo ignora estos bytes. */
+static int16_t rd_ph[2];                                  /* desfase del último patrón leído */
+static uint8_t tp_phsum(const uint8_t *r) { uint8_t s = 0xA5; for (int i = 123; i < 128; i++) s = (uint8_t)(s + r[i]); return s; }
+static void tp_getph(const uint8_t *r) {
+  rd_ph[0] = rd_ph[1] = 0;
+  if (r[123] != 'F' || r[27] != tp_phsum(r) || 28u + r[5] * ((((uint32_t)r[2] | ((uint32_t)r[3] << 8)) + 7u) >> 3) > 123u) return;
+  for (int g = 0; g < 2; g++) { int16_t v = (int16_t)(r[124 + 2 * g] | (r[125 + 2 * g] << 8)); if (v >= -3600 && v <= 3600) rd_ph[g] = v; }
+}
+static int tp_setph(uint8_t *r, int16_t a, int16_t b) {
+  if (28u + r[5] * ((((uint32_t)r[2] | ((uint32_t)r[3] << 8)) + 7u) >> 3) > 123u) return !(a || b);   /* no cabe */
+  for (int i = 123; i < 128; i++) r[i] = 0;
+  r[27] = 0;
+  if (a || b) { r[123] = 'F'; r[124] = (uint8_t)a; r[125] = (uint8_t)((uint16_t)a >> 8); r[126] = (uint8_t)b; r[127] = (uint8_t)((uint16_t)b >> 8); r[27] = tp_phsum(r); }
+  return 1;
+}
 static int tp_encode(const uint8_t *p, uint16_t n, uint16_t cyc, const char *name, uint8_t *r) {
   int sig[6], k = 0; uint32_t mp = 0, nb = (n + 7u) >> 3;
   for (int ch = 0; ch < 6; ch++) {
@@ -567,7 +645,7 @@ static int tp_encode(const uint8_t *p, uint16_t n, uint16_t cyc, const char *nam
 static int slot_kind(int s) { return s >= 1 && s <= NSLOT ? 1 : s >= USER_FIRST && s < USER_FIRST + USER_N ? 2 : s >= LIB_FIRST && s < LIB_FIRST + LIB_N ? 3 : 0; }
 /* lee el patrón s en out (orden de canal); out = 0 solo trae nombre, pasos y ciclo */
 static int slot_read(int s, uint8_t *out, uint16_t *n, uint16_t *cyc, char *name) {
-  int kd = slot_kind(s);
+  int kd = slot_kind(s); rd_ph[0] = rd_ph[1] = 0;
   if (kd == 1) {
     uint8_t zh, en; uint16_t nn;
     if (!slot_meta(s, &nn, &zh, &en) || nn < 2 || nn > 256) return 0;
@@ -580,7 +658,7 @@ static int slot_read(int s, uint8_t *out, uint16_t *n, uint16_t *cyc, char *name
   if (kd == 2) {
     uint8_t r[128];
     if (!ee_read(USER_BASE + (uint32_t)(s - USER_FIRST) * 128u, r, 128)) return 0;
-    return tp_decode(r, 128, out, n, cyc, name);
+    tp_getph(r); return tp_decode(r, 128, out, n, cyc, name);
   }
   if (kd == 3) { const uint8_t *r = LIB_DATA + LIB_OFS[s - LIB_FIRST]; return tp_decode(r, 0xFFFF, out, n, cyc, name); }
   return 0;
@@ -613,7 +691,9 @@ static int load_slot(int s) {
   if (!slot_read(s, wbuf, &n, &cyc, pname)) return 0;
   if (!pname[0]) { char *d = put_s(pname, "PATRON "); put_u(d, (uint32_t)s)[0] = 0; }
   slot = s;
+  int16_t a = rd_ph[0], b = rd_ph[1];
   load_pattern(wbuf, n, cyc); pv_slot = -1;
+  if (a || b) { pb10[0] = a; pb10[1] = b; phase_apply(); }
   return 1;
 }
 static int next_slot(int from, int dir) {
@@ -642,6 +722,24 @@ static int slot_write(int s, const uint8_t *p, uint16_t n, uint16_t cyc, const c
     if (!ee_write(base + (uint32_t)page * 128u, pg, 128)) return 0;
   }
   return 1;
+}
+/* «Fijar»: guarda el desfase total con el patrón. En Mis patrones lo escribe en su lugar; si es de fábrica, de la
+   biblioteca o vino por USB, hace una copia en el primer lugar libre (el original no se toca).
+   Devuelve la posición, 0 = error de EEPROM, −1 = no hay lugar, −2 = el patrón no deja espacio para el desfase. */
+static int phase_fix(const char *name) {
+  uint8_t r[128]; int s = slot; int16_t t[2] = {ph_wrap(pb10[0] + ph10[0]), ph_wrap(pb10[1] + ph10[1])};
+  if (slot_kind(s) == 2) { if (!ee_read(USER_BASE + (uint32_t)(s - USER_FIRST) * 128u, r, 128)) return 0; }
+  else {
+    s = 0; for (int i = 0; i < USER_N && !s; i++) if (!is_used(USER_FIRST + i)) s = USER_FIRST + i;
+    if (!s) return -1;
+    if (!tp_encode(pat, nsteps, cycle, name, r)) return -2;
+  }
+  if (!tp_setph(r, t[0], t[1])) return -2;
+  if (!ee_write(USER_BASE + (uint32_t)(s - USER_FIRST) * 128u, r, 128)) return 0;
+  if (s != slot) { slot = s; int k = 0; while (k < 16 && name[k]) { pname[k] = name[k]; k++; } pname[k] = 0; scan_slots(); }
+  for (int g = 0; g < 2; g++) { pb10[g] = t[g]; ph10[g] = 0; }
+  phase_apply(); pv_slot = -1;
+  return s;
 }
 static int slot_delete(int s) {
   int kd = slot_kind(s);
@@ -813,6 +911,8 @@ static void wheel_detect(void) {
   for (uint16_t i = 0; i < nsteps; i++) mused |= pat[i];
   if (W.crank >= 0) { WP = pat; WN = nsteps; for (int ch = 0; ch < 6; ch++) if (ch == W.crank || ch_same(ch, W.crank)) mc |= (uint8_t)(1u << ch); }
   m_crank = mc; m_cam = (uint8_t)(mused & ~mc); m_used = mused;
+  gm[1] = (uint8_t)(m_cam & 0x24u); gm[0] = (uint8_t)(m_cam & ~0x24u);          /* leva 2 = CH3/CH6; leva 1 = lo demás */
+  phase_apply();
 }
 
 /* ---------------- ajustes guardados en la EEPROM (bloque propio en 0xFFC0, fuera de las 100 posiciones) ---------------- */
@@ -853,7 +953,7 @@ static void cfg_load(void) {
 
 /* ---------------- interfaz: pantallas y menú ---------------- */
 #include "logo.h"
-enum { S_SPLASH, S_MAIN, S_MENU, S_PATS, S_MODES, S_PARAM, S_DISP, S_SET, S_ABOUT, S_FAULT, S_GROUPS };
+enum { S_SPLASH, S_MAIN, S_MENU, S_PATS, S_MODES, S_PARAM, S_DISP, S_SET, S_ABOUT, S_FAULT, S_GROUPS, S_PHASE };
 static int gsel = 0, gb = 0, gc = 0;            /* grupo de patrones: 0 biblioteca, 1 mis patrones, 2 fábrica */
 static const char *GNAMES[2][3] = {{"BIBLIOTECA", "MIS PATRONES", "FABRICA YC600"}, {"LIBRARY", "MY PATTERNS", "FACTORY YC600"}};
 static const char *MODE_SHOW[2][5] = {{"FIJO", "RAMPA", "BARRIDO", "RALENTI", "ARRANQUE"}, {"FIXED", "RAMP", "SWEEP", "IDLE", "CRANK"}};
@@ -945,7 +1045,7 @@ static void splash_progress(uint32_t k, uint32_t n) { if (scr != S_SPLASH) retur
 #define SX 28u
 #define SW 130u
 static uint8_t colv[SW];
-static void strip_buf(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, int ch, uint16_t col, int vw, uint32_t cur_idx, uint32_t sp16, int cursor) {
+static void strip_buf(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, int ch, uint16_t col, int vw, uint32_t cur_idx, uint32_t sp16, int cursor, uint32_t off) {   /* off: pasos de atraso (desfase de leva) */
   if (ch < 0 || n < 2) { lcd_fill(SX, y, SW, sh, C_BG); return; }
   WP = p; WN = (uint16_t)n;
   uint32_t ed = ch_edges(ch), cx = 0xFFFF, prev = 0;
@@ -955,13 +1055,14 @@ static void strip_buf(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, int
     if (!vw) { i = udivmod(x * n, SW).q; k = x ? udivmod(i + n - prev, n).r : 1u; }
     else { uint32_t back = (uint32_t)(mul32(SW - 1u - x, sp16) >> 16); i = udivmod(cur_idx + n * 64u - udivmod(back, n).r, n).r; k = (sp16 >> 16) + 1u; }
     if (k > n) k = n;
+    uint32_t i0 = i; i = i >= off ? i - off : i + n - off;
     uint8_t f = (uint8_t)((p[i] >> ch) & 1u);
     for (uint32_t t = 0, jj = i; t < k; t++) {
       uint32_t jp = jj ? jj - 1u : n - 1u;
       if (((p[jj] >> ch) & 1u) && !((p[jp] >> ch) & 1u)) { f |= 2u; break; }
       jj = jp;
     }
-    colv[x] = f; prev = i;
+    colv[x] = f; prev = i0;
   }
   if (cursor) cx = udivmod(cur_idx * SW, n).q;
   lcd_window(SX, y, SX + SW - 1, y + sh - 1);
@@ -982,8 +1083,8 @@ static void strips_draw(void) {
     uint32_t sps8 = (uint32_t)udiv64((uint64_t)(rpm16 * nsteps) << 8, cycle == 720 ? 1920u : 960u);
     sp16 = (uint32_t)udiv64(mul32(sps8, tdiv_ms * 10u) << 8, 1000u * SW);
   }
-  strip_buf(75, 10, pat, nsteps, W.crank, C_ACC, view, ci, sp16, !view && gen_on);
-  strip_buf(89, 10, pat, nsteps, W.cam, C_CYAN, view, ci, sp16, !view && gen_on);
+  strip_buf(75, 10, pat, nsteps, W.crank, C_ACC, view, ci, sp16, !view && gen_on, 0);
+  strip_buf(89, 10, pat, nsteps, W.cam, C_CYAN, view, ci, sp16, !view && gen_on, ph_steps(W.cam));
 }
 
 /* ---- pantalla principal ---- */
@@ -1000,7 +1101,8 @@ static void main_update(void) {
   fset(&F_l1, W.crank >= 0 ? TX("CIG", "CKP") : "   ", C_GRY, 0);
   fset(&F_l2, W.cam >= 0 ? TX("LEV", "CMP") : "   ", C_GRY, 0);
   fset(&F_st, !run ? TX("PARADO", "STOPPED") : (cur16 < 16u ? TX("QUIETO", "AT 0 RPM") : TX("GENERANDO", "RUNNING")), !run ? C_RED : (cur16 < 16u ? C_GRY : C_GRN), 0);
-  if (flt || camofs) fset(&F_md, TX("FALLA", "FAULT"), C_RED, 1);
+  if (flt) fset(&F_md, TX("FALLA", "FAULT"), C_RED, 1);
+  else if (ph10[0] || ph10[1]) fset(&F_md, TX("DESFASE", "PHASE"), C_ACC, 1);
   else fset(&F_md, mode == M_FIJO ? "OK = MENU" : MODE_SHOW[lang][mode], C_GRY, 1);
   { char h[12], *q = put_s(h, "H "); uint32_t dv = udivmod(hall_mv + 50u, 100u).q; q = put_u(q, dv / 10u); *q++ = '.'; q = put_u(q, dv % 10u); *q++ = 'V'; *q = 0;
     if (igf_cyl && adc_ok) {
@@ -1014,15 +1116,16 @@ static void main_update(void) {
 
 /* ---- menú y listas ---- */
 static int sel = 0, top = 0, pmd = M_FIJO, dirty_cfg = 0;
-static const char *MENU_ITEMS[2][7] = {{"Patrones", "Pruebas", "Fallas", "Pantalla", "Ajustes", "Acerca de", "Volver"},
-                                      {"Patterns", "Test mode", "Faults", "Display", "Settings", "About", "Back"}};
+static const char *MENU_ITEMS[2][8] = {{"Patrones", "Pruebas", "Fallas", "Desfase", "Pantalla", "Ajustes", "Acerca de", "Volver"},
+                                      {"Patterns", "Test mode", "Faults", "Cam phase", "Display", "Settings", "About", "Back"}};
 static const char *MODE_ITEMS[2][5] = {{"RPM fija", "Rampa", "Barrido", "Ralenti", "Arranque"}, {"Fixed RPM", "Ramp", "Sweep", "Rough idle", "Cranking"}};
 static const uint8_t TDIVS[] = {1, 2, 5, 10, 20, 50};
 static uint32_t rampT = 3000, rampR = 500, swR = 1000;
 static int list_count(void) {
   switch (scr) {
-    case S_MENU: return 7;
-    case S_FAULT: return 9;
+    case S_MENU: return 8;
+    case S_FAULT: return 8;
+    case S_PHASE: return 6;
     case S_PATS: return gc;
     case S_GROUPS: return 3;
     case S_MODES: return 5;
@@ -1049,7 +1152,11 @@ static void slot_label(int s, char *o) { /* "35 TOYOTA 4A-FE" (o: 50 caracteres 
   if (slot_read(s, 0, &n, &c, nm)) d = put_s(d, nm);
   *d = 0;
 }
-static int flt_count(void) { int c = camofs ? 1 : 0; for (uint8_t f = flt; f; f >>= 1) c += f & 1u; return c; }
+/* "+12.5": décimas de grado con signo */
+static char *put_d10(char *d, int32_t v) { *d++ = v < 0 ? '-' : '+'; if (v < 0) v = -v; udm_t o = udivmod((uint32_t)v, 10u); d = put_u(d, o.q); *d++ = '.'; return put_u(d, o.r); }
+static char *put_ver(char *d) { const char *s = VERSION; while (*s < '0' || *s > '9' || s[1] != '.') s++; while (*s != ' ') *d++ = *s++; return d; }
+static const uint8_t PH_ST[] = {1, 5, 10, 50}; static uint8_t ph_st = 2; static int ph_msg = 0;   /* paso del ajuste; resultado de «Fijar» */
+static int flt_count(void) { int c = 0; for (uint8_t f = flt; f; f >>= 1) c += f & 1u; return c; }
 static const char *yn(int on) { return on ? TX("Si", "Yes") : "No"; }
 static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empieza el valor y de qué color va */
   char v[20]; v[0] = 0; uint16_t vc = C_GRN;
@@ -1058,9 +1165,10 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       if (i == 0) { char *d = v; *d++ = 'P'; d = put_u(d, (uint32_t)slot); *d = 0; if (!slot) put_s(v, "USB")[0] = 0; }
       if (i == 1) put_s(v, MODE_SHOW[lang][mode])[0] = 0;
       if (i == 2) { int c = flt_count(); if (!c) put_s(v, TX("Ninguna", "None"))[0] = 0; else { char *d = put_u(v, (uint32_t)c); put_s(d, c == 1 ? TX(" activa", " active") : TX(" activas", " active"))[0] = 0; vc = C_RED; } }
-      if (i == 3) put_s(v, view ? TX("Oscilo.", "Scope") : TX("Ciclo", "Cycle"))[0] = 0;
-      if (i == 4) put_s(v, lang ? "English" : "Espanol")[0] = 0;
-      if (i == 5) { put_s(v, "1.1")[0] = 0; vc = C_GRY; }
+      if (i == 3) { int g = ph10[0] ? 0 : 1; if (ph10[g]) { put_d10(v, ph10[g])[0] = 0; vc = C_ACC; } else if (pb10[0] || pb10[1]) put_s(v, TX("Fijo", "Set"))[0] = 0; else { put_s(v, "0")[0] = 0; vc = C_GRY; } }
+      if (i == 4) put_s(v, view ? TX("Oscilo.", "Scope") : TX("Ciclo", "Cycle"))[0] = 0;
+      if (i == 5) put_s(v, lang ? "English" : "Espanol")[0] = 0;
+      if (i == 6) { put_ver(v)[0] = 0; vc = C_GRY; }
       lr(o, MENU_ITEMS[lang][i], v); break;
     case S_PATS: { char t[50]; slot_label(ulist[gb + i], t); t[19] = 0; put_s(o, t)[0] = 0; row_vs = 19; return; }
     case S_GROUPS: { static const char *GL[2][3] = {{"Biblioteca", "Mis patrones", "Fabrica YC600"}, {"Library", "My patterns", "Factory YC600"}};
@@ -1073,23 +1181,37 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       char *d = put_u(v, p ? *p : 0); put_s(d, u)[0] = 0; lr(o, lab, v); break;
     }
     case S_FAULT: {
-      static const char *FL[2][9] = {{"Fase leva", "Sin leva", "Sin ciguenal", "Quitar diente", "Pulso falso", "Giro inverso", "Intermitente", "Ruido", "Quitar todas"},
-                                     {"Cam phase", "No cam", "No crank", "Remove tooth", "Extra pulse", "Reverse", "Intermittent", "Noise", "Clear all"}};
+      static const char *FL[2][8] = {{"Sin leva", "Sin ciguenal", "Quitar diente", "Pulso falso", "Giro inverso", "Intermitente", "Ruido", "Quitar todas"},
+                                     {"No cam", "No crank", "Remove tooth", "Extra pulse", "Reverse", "Intermittent", "Noise", "Clear all"}};
       int on = 0;
-      if (i == 0) { int32_t d10 = (int32_t)udivmod((uint32_t)(camofs < 0 ? -camofs : camofs) * cycle * 10u, nsteps).q; char *d = v; *d++ = camofs < 0 ? '-' : '+';
-        d = put_u(d, (uint32_t)d10 / 10u); *d++ = '.'; d = put_u(d, (uint32_t)d10 % 10u); put_s(d, TX(" gr", " deg"))[0] = 0; on = camofs != 0; }
-      if (i == 1) on = flt & F_NOCAM;
-      if (i == 2) on = flt & F_NOCRANK;
-      if (i == 3) { on = ft_k != 0; if (on) { char *d = put_s(v, "#"); put_u(d, ft_k)[0] = 0; } }
-      if (i == 4) on = flt & F_EXTRA;
-      if (i == 5) on = flt & F_REV;
-      if (i == 6) on = flt & F_DROP;
-      if (i == 7) { on = flt & F_NOISE; if (on) put_s(v, f_noise > 20u ? TX("Alto", "High") : TX("Bajo", "Low"))[0] = 0; }
-      if (i >= 1 && i <= 7 && !v[0]) put_s(v, yn(on))[0] = 0;
-      if (i == 8) { if (flt_count()) put_s(v, "OK")[0] = 0; else put_s(v, TX("nada", "none"))[0] = 0; }
+      if (i == 0) on = flt & F_NOCAM;
+      if (i == 1) on = flt & F_NOCRANK;
+      if (i == 2) { on = ft_k != 0; if (on) { char *d = put_s(v, "#"); put_u(d, ft_k)[0] = 0; } }
+      if (i == 3) on = flt & F_EXTRA;
+      if (i == 4) on = flt & F_REV;
+      if (i == 5) on = flt & F_DROP;
+      if (i == 6) { on = flt & F_NOISE; if (on) put_s(v, f_noise > 20u ? TX("Alto", "High") : TX("Bajo", "Low"))[0] = 0; }
+      if (i <= 6 && !v[0]) put_s(v, yn(on))[0] = 0;
+      if (i == 7) { if (flt_count()) put_s(v, "OK")[0] = 0; else put_s(v, TX("nada", "none"))[0] = 0; }
       vc = on ? C_RED : C_GRY;
       lr(o, FL[lang][i], v); break;
     }
+    case S_PHASE:
+      if (i < 2) {
+        if (!gm[i]) { put_s(v, TX("sin uso", "unused"))[0] = 0; vc = C_GRY; }
+        else { put_d10(v, ph10[i])[0] = 0; vc = ph10[i] ? C_ACC : C_GRN; }
+        lr(o, i ? TX("Leva 2 CH3/6", "Cam 2 CH3/6") : TX("Leva 1 CH2/5", "Cam 1 CH2/5"), v);
+      }
+      if (i == 2) { udm_t t = udivmod(PH_ST[ph_st], 10u); char *d = put_u(v, t.q); *d++ = '.'; d = put_u(d, t.r); put_s(d, TX(" gr", " deg"))[0] = 0; lr(o, TX("Paso", "Step"), v); }
+      if (i == 3) { char *d = put_d10(v, pb10[0]); *d++ = ' '; put_d10(d, pb10[1])[0] = 0; vc = (pb10[0] || pb10[1]) ? C_GRN : C_GRY; lr(o, TX("Fijo", "Set"), v); }
+      if (i == 4) {
+        if (ph_msg > 0) { char *d = put_s(v, "OK P"); put_u(d, (uint32_t)ph_msg)[0] = 0; }
+        else if (ph_msg < 0) { put_s(v, ph_msg == -1 ? TX("sin lugar", "full") : ph_msg == -2 ? TX("no cabe", "too big") : "EEPROM")[0] = 0; vc = C_RED; }
+        else { int p = ph10[0] || ph10[1]; put_s(v, p ? TX("pulse OK", "press OK") : "-")[0] = 0; vc = p ? C_ACC : C_GRY; }
+        lr(o, TX("Fijar", "Save"), v);
+      }
+      if (i == 5) lr(o, TX("A cero", "Zero"), "");
+      break;
     case S_DISP:
       if (i == 0) lr(o, TX("Vista", "View"), view ? TX("Osciloscopio", "Scope") : TX("Ciclo", "Cycle"));
       else { char *d = put_u(v, tdiv_ms); put_s(d, " ms/div")[0] = 0; lr(o, TX("Escala", "Scale"), v); }
@@ -1113,8 +1235,8 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
 }
 static uint16_t pv_n = 0, pv_c = 360; static wheel_t PW; static uint32_t pv_t = 0;
 static void list_update(void) {
-  static const char *TITLES[2][11] = {{"", "", "MENU", "PATRONES", "MODO PRUEBA", "PARAMETROS", "PANTALLA", "AJUSTES", "", "FALLAS", "PATRONES"},
-                                      {"", "", "MENU", "PATTERNS", "TEST MODE", "PARAMETERS", "DISPLAY", "SETTINGS", "", "FAULTS", "PATTERNS"}};
+  static const char *TITLES[2][12] = {{"", "", "MENU", "PATRONES", "MODO PRUEBA", "PARAMETROS", "PANTALLA", "AJUSTES", "", "FALLAS", "PATRONES", "DESFASE LEVA"},
+                                      {"", "", "MENU", "PATTERNS", "TEST MODE", "PARAMETERS", "DISPLAY", "SETTINGS", "", "FAULTS", "PATTERNS", "CAM PHASE"}};
   int n = list_count(), vis = scr == S_PATS ? 4 : 6;
   if (sel >= n) sel = n ? n - 1 : 0;
   if (sel < top) top = sel;
@@ -1141,19 +1263,20 @@ static void list_update(void) {
       lcd_fill(0, 88, 26, 25, C_BG);
       { const char *a = TX("CIG", "CKP"), *c = TX("LEV", "CMP");
         for (int k = 0; k < 3; k++) { lcd_char((uint32_t)k * 8u, 88, a[k], C_GRY, C_BG, 1); if (PW.cam >= 0) lcd_char((uint32_t)k * 8u, 100, c[k], C_GRY, C_BG, 1); } }
-      strip_buf(90, 9, wbuf, pv_n, PW.crank, C_ACC, 0, 0, 0, 0);
-      strip_buf(102, 9, wbuf, pv_n, PW.cam, C_CYAN, 0, 0, 0, 0);
+      strip_buf(90, 9, wbuf, pv_n, PW.crank, C_ACC, 0, 0, 0, 0, 0);
+      strip_buf(102, 9, wbuf, pv_n, PW.cam, C_CYAN, 0, 0, 0, 0, 0);
     }
     hint(TX("OK cargar ESC atras", "OK load  ESC back"));
-  } else if (scr == S_FAULT) hint(sel == 8 ? TX("OK quitar ESC atras", "OK clear  ESC back") : TX("<> cambia ESC sale", "<> change ESC exit"));
+  } else if (scr == S_FAULT) hint(sel == 7 ? TX("OK quitar ESC atras", "OK clear  ESC back") : TX("<> cambia ESC sale", "<> change ESC exit"));
+  else if (scr == S_PHASE) hint(sel == 4 ? TX("OK guarda ESC sale", "OK save   ESC exit") : sel == 5 ? TX("OK a cero ESC sale", "OK zero   ESC exit") : TX("+ = leva adelantada", "+ = cam advanced"));
   else if (scr == S_PARAM || scr == S_DISP || scr == S_SET) hint(scr == S_PARAM ? TX("<> cambia OK inicia", "<> change OK start") : TX("<> cambia ESC sale", "<> change ESC exit"));
   else hint(TX("OK elegir ESC atras", "OK select ESC back"));
 }
 static void about_draw(void) {
   body_clear(); header(TX("ACERCA DE", "ABOUT"), "");
   logo_draw(17);
-  text_center(86, "Firmware 1.1", C_WHITE);
-  char t[21], *d = put_s(t, TX("Patrones: ", "Patterns: ")); d = put_u(d, nused); *d = 0;
+  char t[21], *d = put_s(t, "Firmware "); put_ver(d)[0] = 0; text_center(86, t, C_WHITE);
+  d = put_s(t, TX("Patrones: ", "Patterns: ")); d = put_u(d, nused); *d = 0;
   text_center(100, t, C_GRY);
   text_center(114, "Trigger Lab Studio", C_GRY);
 }
@@ -1201,12 +1324,13 @@ static void list_key(uint8_t k, int fast) {  /* k: 0 der 1 izq 2 arriba 3 abajo 
   int d = k == 0 ? 1 : k == 1 ? -1 : 0;
   switch (scr) {
     case S_MENU:
-      if (k == 5 || (k == 4 && sel == 6)) { ui_enter(S_MAIN); return; }
+      if (k == 5 || (k == 4 && sel == 7)) { ui_enter(S_MAIN); return; }
       if (k == 4) {
-        static const int GO[] = {S_GROUPS, S_MODES, S_FAULT, S_DISP, S_SET, S_ABOUT};
+        static const int GO[] = {S_GROUPS, S_MODES, S_FAULT, S_PHASE, S_DISP, S_SET, S_ABOUT};
         int g = GO[sel]; sel = 0; top = 0;
         if (g == S_GROUPS) sel = slot >= LIB_FIRST ? 0 : slot >= USER_FIRST ? 1 : slot ? 2 : 0;
         if (g == S_MODES) sel = mode;
+        ph_msg = 0;
         ui_enter(g);
       }
       return;
@@ -1235,25 +1359,32 @@ static void list_key(uint8_t k, int fast) {  /* k: 0 der 1 izq 2 arriba 3 abajo 
     }
     case S_FAULT:
       if (k == 5) { sel = 2; top = 0; ui_enter(S_MENU); return; }
-      if (k == 4 && sel == 8) { faults_clear(); return; }
+      if (k == 4 && sel == 7) { faults_clear(); return; }
       if (!d) return;
-      if (sel == 0) set_camofs(camofs + d * (fast ? 5 : 1));
-      if (sel == 1) flt ^= F_NOCAM;
-      if (sel == 2) flt ^= F_NOCRANK;
-      if (sel == 3) { uint32_t k2 = ft_k; if (d > 0) k2++; else if (k2) k2--; if (!fault_tooth(k2)) fault_tooth(0); }
-      if (sel == 4) fault_extra(!(flt & F_EXTRA));
-      if (sel == 5) flt ^= F_REV;
-      if (sel == 6) { flt ^= F_DROP; drop_t0 = ms; }
-      if (sel == 7) { if (!(flt & F_NOISE)) { flt |= F_NOISE; f_noise = 8; } else if (f_noise <= 20u && d > 0) f_noise = 40; else { flt &= (uint8_t)~F_NOISE; f_noise = 0; } }
+      if (sel == 0) flt ^= F_NOCAM;
+      if (sel == 1) flt ^= F_NOCRANK;
+      if (sel == 2) { uint32_t k2 = ft_k; if (d > 0) k2++; else if (k2) k2--; if (!fault_tooth(k2)) fault_tooth(0); }
+      if (sel == 3) fault_extra(!(flt & F_EXTRA));
+      if (sel == 4) flt ^= F_REV;
+      if (sel == 5) { flt ^= F_DROP; drop_t0 = ms; }
+      if (sel == 6) { if (!(flt & F_NOISE)) { flt |= F_NOISE; f_noise = 8; } else if (f_noise <= 20u && d > 0) f_noise = 40; else { flt &= (uint8_t)~F_NOISE; f_noise = 0; } }
       faults_apply(); if (flt & F_NOISE) f_noise = f_noise ? f_noise : 8u;
       return;
+    case S_PHASE:
+      if (k == 5) { sel = 3; top = 0; ui_enter(S_MENU); return; }
+      if (k == 4 && sel == 4 && (ph10[0] || ph10[1])) { char nm[17]; int j = 0; while (j < 16 && pname[j]) { nm[j] = pname[j]; j++; } nm[j] = 0; int r = phase_fix(nm); ph_msg = r ? r : -3; if (r > 0) dirty_cfg = 1; return; }
+      if (k == 4 && sel == 5) { ph10[0] = ph10[1] = 0; phase_apply(); ph_msg = 0; return; }
+      if (!d) return;
+      if (sel < 2 && gm[sel]) { ph_msg = 0; set_phase(sel, ph10[sel] + d * PH_ST[ph_st] * (fast ? 5 : 1)); }
+      if (sel == 2) { int j = ph_st + d; ph_st = (uint8_t)(j < 0 ? 0 : j > 3 ? 3 : j); }
+      return;
     case S_DISP:
-      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } sel = 3; top = 0; ui_enter(S_MENU); return; }
+      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } sel = 4; top = 0; ui_enter(S_MENU); return; }
       if (d && sel == 0) { view ^= 1u; dirty_cfg = 1; }
       if (d && sel == 1) { int j = 0; while (j < 5 && TDIVS[j] < tdiv_ms) j++; j += d; if (j < 0) j = 0; if (j > 5) j = 5; tdiv_ms = TDIVS[j]; dirty_cfg = 1; }
       return;
     case S_SET:
-      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } cfg3_save(); sel = 4; top = 0; ui_enter(S_MENU); return; }
+      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } cfg3_save(); sel = 5; top = 0; ui_enter(S_MENU); return; }
       if (!d) return;
       dirty_cfg = 1;
       if (sel == 8) { static const uint8_t IC[] = {0, 2, 3, 4, 5, 6, 8}; int j = 0; while (j < 6 && IC[j] != igf_cyl) j++;
@@ -1281,7 +1412,7 @@ static void btn_tick(void) {                                    /* cada 10 ms */
   if (!ev) return;
   int fast = (ms - btn_t) > 2000u;
   if (scr == S_SPLASH) return;
-  if (scr == S_ABOUT) { if (down) { sel = 5; top = 0; ui_enter(S_MENU); } return; }
+  if (scr == S_ABOUT) { if (down) { sel = 6; top = 0; ui_enter(S_MENU); } return; }
   if (scr == S_MAIN) {
     if (down & 1u) { int s = next_slot(slot ? slot : 0, 1); if (s) { load_slot(s); dirty_cfg = 1; } }
     if (down & 2u) { int s = next_slot(slot ? slot : 1, -1); if (s) { load_slot(s); dirty_cfg = 1; } }
@@ -1314,7 +1445,8 @@ static void status_line(void) {
   uputs("STUDIO-LIVE 1 n="); udec(nsteps); uputs(" cycle="); udec(cycle); uputs(" rpm="); udec((cur16 + 8u) >> 4);
   uputs(" run="); uputc(run ? '1' : '0'); uputs(" mode="); uputs(MODE_NAME[mode]); uputs(" slot="); udec((uint32_t)slot);
   uputs(" idx="); udec(idx); uputs(" pid="); udec(pid);
-  uputs(" flt="); uhex(flt, 2); uputs(" cam="); sdec(camofs); uputs(" tooth="); udec(ft_k); uputs(" hv="); udec(hall_mv); uputs(" tdiv="); udec(tdiv_ms); uputs(" view="); udec(view); uputs("\r\n");
+  uputs(" flt="); uhex(flt, 2); uputs(" cam="); sdec((int32_t)udivmod((uint32_t)(ph10[0] < 0 ? -ph10[0] : ph10[0]) * nsteps + cycle * 5u, cycle * 10u).q * (ph10[0] > 0 ? -1 : 1)); uputs(" tooth="); udec(ft_k); uputs(" hv="); udec(hall_mv); uputs(" tdiv="); udec(tdiv_ms); uputs(" view="); udec(view);
+  uputs(" ph="); sdec(ph10[0]); uputc(','); sdec(ph10[1]); uputs(" pf="); sdec(pb10[0]); uputc(','); sdec(pb10[1]); uputs(" cams="); uputc('0' + (gm[0] ? 1 : 0) + (gm[1] ? 2 : 0)); uputs("\r\n");
 }
 static uint32_t crc32_upd(uint32_t c, uint8_t b) { c ^= b; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); return c; }
 static void handle(char *l) {
@@ -1373,6 +1505,7 @@ static void handle(char *l) {
     int sn = (int)num(skip(l), 10); uint16_t n, c; char nm[33]; wheel_t w;
     if (!slot_read(sn, wbuf, &n, &c, nm)) { uputs("ERR GETS\r\n"); return; }
     uputs("PAT "); udec(c); uputc(' '); udec(n); uputc(' '); for (uint16_t i = 0; i < n; i++) uhex(wbuf[i], 2);
+    uputs(" ph="); sdec(rd_ph[0]); uputc(','); sdec(rd_ph[1]);
     wheel_of(wbuf, n, c, &w); pv_slot = -1;
     uputs("\r\nNAME "); uputs(nm); uputc('|'); uputs(w.label); uputs("\r\n"); return;
   }
@@ -1399,7 +1532,23 @@ static void handle(char *l) {
     for (uint16_t i = 0; i < nsteps; i++) uhex(pat[i], 2);
     uputs("\r\nNAME "); uputs(pname); uputs("|"); uputs(W.label); uputs("\r\n"); return;
   }
-  if (is_word(l, "CAMOFS")) { set_camofs(snum(skip(l))); uputs("OK CAMOFS "); sdec(camofs); uputs("\r\n"); return; }
+  /* PH <1|2|0> <décimas de grado>: desfase en vivo de la leva 1, la 2 o las dos; + = adelantada */
+  if (is_word(l, "PH")) {
+    const char *a = skip(l); uint32_t g = num(a, 10); int32_t v = snum(skip(a));
+    if (*a) { if (g > 2u || v < -3600 || v > 3600) { uputs("ERR PH\r\n"); return; } if (g != 2u) set_phase(0, v); if (g != 1u) set_phase(1, v); }
+    uputs("OK PH "); sdec(ph10[0]); uputc(' '); sdec(ph10[1]); uputs("\r\n"); return;
+  }
+  /* PHFIX [nombre]: guarda el desfase con el patrón (copia en Mis patrones si no está ahí) */
+  if (is_word(l, "PHFIX")) {
+    char nm[17]; const char *a = skip(l); if (!*a) a = pname; int k = 0; while (k < 16 && a[k]) { nm[k] = a[k]; k++; } nm[k] = 0;
+    int r = phase_fix(nm);
+    if (r <= 0) { uputs(r == -1 ? "ERR PHFIX no hay lugar en Mis patrones\r\n" : r == -2 ? "ERR PHFIX el patron no deja espacio para el desfase\r\n" : "ERR PHFIX EEPROM\r\n"); return; }
+    dirty_cfg = 1; uputs("OK PHFIX "); udec((uint32_t)r); uputs("\r\n"); return;
+  }
+  if (is_word(l, "CAMOFS")) {                                  /* anterior a 1.5: pasos, + = atrasada, las dos levas */
+    int32_t v = -(int32_t)snum(skip(l)), q = (int32_t)udivmod((uint32_t)(v < 0 ? -v : v) * cycle * 10u, nsteps).q; if (v < 0) q = -q;
+    set_phase(0, q); set_phase(1, q); uputs("OK CAMOFS\r\n"); return;
+  }
   if (is_word(l, "FAULT")) {
     const char *s = skip(l), *a = skip(s); uint32_t v = num(a, 10);
     if (is_word(s, "OFF")) faults_clear();

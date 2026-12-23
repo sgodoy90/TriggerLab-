@@ -238,6 +238,11 @@ class Stm32:
                 return
         tim3 = self.p.get(0x40000400, 0) & 1 and self.p.get(0x4000040C, 0) & 1
         if tim3 and self.instr % 3000 == 0:
+            self.p[0x40000410] = 1                     # actualización (UIF)
+            self.nvic_pend |= 1 << 16
+        cc = self.p.get(0x4000040C, 0) & 6
+        if tim3 and cc and self.instr % 3000 == 1500:
+            self.p[0x40000410] = self.p.get(0x40000410, 0) | cc     # comparadores (flanco de leva en medio del paso)
             self.nvic_pend |= 1 << 16
         if self.rx and self.p.get(0x40013800, 0) & (1 << 5):
             self.nvic_pend |= 1 << 27

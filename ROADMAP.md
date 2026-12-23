@@ -1,9 +1,10 @@
 # Hoja de ruta
 
-## 1.5 · Desfases angulares
-- Desfase en **grados** (positivo = leva adelantada), con el patrón subdividido al cargarlo (0,75° a 1,5° por paso).
+## 1.5 · Desfases angulares (hecho)
+- Desfase en **grados** (positivo = leva adelantada), con pasos de 0,1° y sin cambiar el patrón.
 - **Leva 1** (CH2/CH5) y **leva 2** (CH3/CH6) por separado, desde el equipo y desde el Studio.
-- «**Fijar en el patrón**»: guarda el desfase dentro del patrón.
+- «**Fijar en el patrón**»: guarda el desfase con el patrón, en Mis patrones.
+- Probado en el simulador. Falta confirmarlo con osciloscopio en el equipo real.
 
 ## 1.6 · Salidas auxiliares en CH3 y CH6
 Solo cuando el patrón cargado no usa esos canales.

@@ -20,6 +20,8 @@ static uint64_t isr_seq = 0, last_seq = ~0ull;   // una sola muestra por interru
 static std::atomic<uint64_t> vt{0};      // tiempo virtual en ticks de 48 MHz
 struct Ev { uint64_t t; uint32_t odr; };
 static std::vector<Ev> evs; static std::mutex evm;
+struct Fe { double pos; uint32_t odr; bool upd; };          // toda escritura, con su lugar exacto en pasos
+static std::vector<Fe> fine; static double cc_pos = 0; static bool in_cc = false;
 static int slave_low = 0, prev_sda = 1, prev_scl = 1, st = 0, bitn = 0, rw = 0, nbyte = 0, addressed = 0; static uint8_t sh = 0; static uint16_t ptr = 0;
 static int port_of(uint32_t a) { for (int i = 0; i < 4; i++) if (a >= PBASE[i] && a < PBASE[i] + 0x400) return i; return -1; }
 static uint32_t R(uint32_t a) { auto it = mem.find(a); return it == mem.end() ? 0 : it->second; }
@@ -86,7 +88,10 @@ void sim_write(uint32_t a, uint32_t v) {
   int p = port_of(a);
   if (p >= 0 && a - PBASE[p] == 0x18) {
     uint32_t o = R(PBASE[p] + 0x14); o |= v & 0xFFFF; o &= ~(v >> 16); mem[PBASE[p] + 0x14] = o;
-    if (in_isr && p == 1) { std::lock_guard<std::mutex> g3(evm); if (last_seq == isr_seq && !evs.empty()) evs.back().odr = o; else evs.push_back({vt.load(), o}); last_seq = isr_seq; }
+    if (in_isr && p == 1) { std::lock_guard<std::mutex> g3(evm);
+      if (!fine.empty() && fine.back().pos == cc_pos && fine.back().upd == !in_cc) fine.back().odr = o; else fine.push_back({cc_pos, o, !in_cc});
+      if (in_cc) { i2c_eval(); return; }
+      if (last_seq == isr_seq && !evs.empty()) evs.back().odr = o; else evs.push_back({vt.load(), o}); last_seq = isr_seq; }
     i2c_eval(); return;
   }
   if (a == 0x40012408u) {   // ADC_CR: calibración instantánea, ADEN → ADRDY, ADSTART → EOC con 0,80 V en PA0
@@ -96,6 +101,7 @@ void sim_write(uint32_t a, uint32_t v) {
     mem[a] = cr; return;
   }
   if (a == 0x4000380Cu) { lcd_byte((uint8_t)v, (R(0x48000014u) >> 8) & 1u); return; }
+  if (a == 0x40000410u) { mem[a] = R(a) & v; return; }        // TIM3_SR: los indicadores solo se borran con 0
   mem[a] = v;
   if (p >= 0) i2c_eval();
 }
@@ -117,6 +123,7 @@ static void dump_ppm(const char *path) {
   for (int y = 2; y < 130; y++) for (int x = 1; x < 161; x++) { uint16_t c = fb[y][x]; uint8_t rgb[3] = {(uint8_t)((c >> 11) << 3), (uint8_t)(((c >> 5) & 63) << 2), (uint8_t)((c & 31) << 3)}; fwrite(rgb, 1, 3, f); }
   fclose(f);
 }
+static uint32_t cc_lost = 0, cc_n = 0;
 static void tim_thread() {
   using clk = std::chrono::steady_clock; auto t0 = clk::now();
   while (!done) {
@@ -126,7 +133,19 @@ static void tim_thread() {
     uint64_t dur;
     { std::lock_guard<std::recursive_mutex> g(regm); if (tim_kick) tim_kick = false; dur = (uint64_t)(sh_psc + 1) * (sh_arr + 1); }
     vt += dur;
-    { std::lock_guard<std::recursive_mutex> g(regm); sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); in_isr = true; isr_seq++; TIM3_IRQHandler(); in_isr = false; }
+    { std::lock_guard<std::recursive_mutex> g(regm); sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); in_isr = true; isr_seq++;
+      uint32_t st0 = idx; bool rev = f_rev; static uint64_t turn = 0; turn++; (void)turn;
+      cc_pos = rev ? st0 + 1.0 : (double)st0; in_cc = false;
+      mem[0x40000410u] = 1; mem[0x40000424u] = 0; TIM3_IRQHandler();
+      // comparadores del paso que empieza, en orden
+      for (int pass = 0; pass < 2; pass++) {
+        uint32_t di = R(0x4000040Cu) & 6u; if (!di) break;
+        uint32_t c1 = (di & 2) ? R(0x40000434u) : 0xFFFFFFFFu, c2 = (di & 4) ? R(0x40000438u) : 0xFFFFFFFFu, c = c1 < c2 ? c1 : c2;
+        if (c > sh_arr) { cc_lost++; break; }
+        cc_pos = rev ? st0 + 1.0 - (double)c / (sh_arr + 1) : st0 + (double)c / (sh_arr + 1); in_cc = true;
+        mem[0x40000410u] = (c1 == c ? 2u : 0u) | (c2 == c ? 4u : 0u); mem[0x40000424u] = c; TIM3_IRQHandler(); in_cc = false; cc_n++;
+      }
+      in_isr = false; }
     // ritmo: 1 ms simulado (48 000 ticks) cada 20 µs reales, igual que SysTick
     auto target = t0 + std::chrono::nanoseconds(vt.load() * 1000 / 48 / 50);
     if (target > clk::now() + std::chrono::microseconds(50)) std::this_thread::sleep_until(target);
@@ -153,7 +172,7 @@ int main(int argc, char **argv) {
   for (int s = 1; s <= 100; s++) put_slot(s, {}, "------", 0);
   std::string dir = argc > 2 ? argv[2] : "../../../patrones/";
   put_slot(1, read_yc((dir + "60-2.yc").c_str()), "60-2", 810);
-  put_slot(35, read_yc((dir + "TOYOTA 4A-FE.yc").c_str()), "TOYOTA 4A-FE", 400);
+  put_slot(35, read_yc((dir + "TOYOTA 4A 4+1.yc").c_str()), "TOYOTA 4A-FE", 400);
   put_slot(36, read_yc((dir + "36-2 + LEVA 1.yc").c_str()), "36-2 + LEVA 1", 10);
   eep[0xFF80] = 35;
   for (int pin : {0x03, 0x04, 0x05, 0x06, 0x07, 0x10}) ext[pin] = 1;   // botones sueltos
@@ -173,6 +192,19 @@ int main(int argc, char **argv) {
     if (c[0] == '@') { wait_sim((uint32_t)atoi(c.c_str() + 1)); continue; }
     if (c[0] == '+' || c[0] == '-') { int pin = (int)strtol(c.c_str() + 1, 0, 16); std::lock_guard<std::recursive_mutex> g(regm); ext[pin] = c[0] == '+' ? 2 : 1; continue; }
     if (c.rfind("SHOT", 0) == 0) { std::lock_guard<std::recursive_mutex> g(regm); dump_ppm(c.size() > 5 ? c.substr(5).c_str() : "pantalla.ppm"); continue; }
+    if (c.rfind("PHCHK", 0) == 0) {     // PHCHK: flancos de subida de cada canal en el último ciclo, en grados
+      std::lock_guard<std::recursive_mutex> g0(regm); std::lock_guard<std::mutex> g(evm);
+      static const int pins[6] = {3, 4, 5, 2, 7, 6}; double deg = (double)cycle / nsteps; size_t need = 0, k = fine.size();
+      size_t e1 = k; while (e1 > 0 && !(fine[e1 - 1].upd && fine[e1 - 1].pos == (f_rev ? 1.0 : 0.0))) e1--;       // último comienzo de ciclo
+      size_t e0 = e1 ? e1 - 1 : 0; while (e0 > 0 && !(fine[e0 - 1].upd && fine[e0 - 1].pos == (f_rev ? 1.0 : 0.0))) e0--; (void)need;
+      printf("FLANCOS cc=%u perdidos=%u", cc_n, cc_lost);
+      if (e0 && e1) for (int ch = 0; ch < 6; ch++) {
+        std::string o; int cnt = 0;
+        for (size_t e = e0; e < e1; e++) { int a = (fine[e - 1].odr >> pins[ch]) & 1, b = (fine[e].odr >> pins[ch]) & 1; if (!f_rev ? (!a && b) : (a && !b)) { cnt++; if (cnt <= 6) { char h[20]; snprintf(h, 20, " %.2f", fine[e].pos * deg); o += h; } } }
+        if (cnt) printf(" | CH%d %d:%s", ch + 1, cnt, o.c_str());
+      }
+      printf("\n"); continue;
+    }
     if (c.rfind("CH6CHK", 0) == 0) {    // CH6 (PB6) y su compañera (PB8) en el último ciclo: ¿cambian?
       std::lock_guard<std::recursive_mutex> g0(regm); std::lock_guard<std::mutex> g(evm);
       size_t k = evs.size(); int p6 = 0, p8 = 0, t6 = 0; uint32_t n = nsteps;

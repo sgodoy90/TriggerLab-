@@ -1,4 +1,4 @@
-# Trigger Lab · firmware para el YC600 (1.4)
+# Trigger Lab · firmware para el YC600 (1.5)
 
 Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigüeñal y leva con
 **RPM reales controladas en vivo**, más de 200 patrones, fallas simuladas y **actualización por USB** desde el Studio.
@@ -10,8 +10,8 @@ Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigü
 - **Seis canales a la vez**: CH1–CH6 salen del mismo puerto (PB) en una sola escritura, sin desfase.
 - **Más de 200 patrones en tres grupos** (ver «Dónde se guardan los patrones»): los 100 de fábrica, 111 propios
   y la biblioteca Trigger Lab incluida en el firmware. El ciclo 360°/720° se deduce solo; se puede forzar con `CYCLE`.
-- **Fallas simuladas en vivo**, desde el menú del equipo o desde el Studio: leva desfasada (± grados, cadena saltada
-  o VVT), sin leva, sin cigüeñal, quitar el diente k, pulso falso, giro inverso, señal intermitente y ruido. Se pueden
+- **Desfase de levas en grados**, con pasos de 0,1°, en vivo y con leva 1 y leva 2 por separado (ver «Desfase de levas»).
+- **Fallas simuladas en vivo**, desde el menú del equipo o desde el Studio: sin leva, sin cigüeñal, quitar el diente k, pulso falso, giro inverso, señal intermitente y ruido. Se pueden
   combinar; la pantalla muestra **FALLA** en rojo mientras haya alguna activa.
 - **Cargador USB propio**: el J-Link se usa una sola vez. Después, el Studio actualiza el firmware por el mismo USB
   (pestaña **Equipo → Actualizar firmware**), con verificación CRC; si la actualización se corta, el equipo se queda
@@ -43,7 +43,8 @@ Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigü
   antes de cargarlo. OK lo carga y empieza a generar.
 - **Modo prueba**: RPM fija, Rampa, Barrido, Ralentí inestable y Arranque, cada uno con sus parámetros
   (◀ ▶ los cambia, OK inicia). Son los mismos modos que «Probar en vivo» del Studio.
-- **Fallas**: Fase leva (◀ ▶ en pasos, se muestra en grados), Sin leva, Sin cigüeñal, Quitar diente #k, Pulso falso,
+- **Desfase**: Leva 1 y Leva 2 en grados (◀ ▶), Paso (0,1 / 0,5 / 1 / 5°), Fijar y A cero. Ver «Desfase de levas».
+- **Fallas**: Sin leva, Sin cigüeñal, Quitar diente #k, Pulso falso,
   Giro inverso, Intermitente, Ruido y Quitar todas. Actúan al instante, mientras genera.
 - **Pantalla**: vista de ondas (ciclo con cursor u osciloscopio) y escala en ms/div.
 - **Ajustes**: calibración (ppm), invertir Hall (CH1–3), invertir VR (CH4–6), generar al encender, ciclo
@@ -54,6 +55,19 @@ Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigü
 - Cada opción muestra a la derecha su estado actual en **verde** (patrón, modo, vista, idioma); las fallas activas
   en **rojo** («Fallas 2 activas»).
 - **Idioma**: Ajustes → Idioma/Lang cambia toda la pantalla entre español e inglés (se guarda en el equipo).
+
+## Desfase de levas
+
+Corre la leva respecto del cigüeñal, para alinear un patrón con la señal real, probar un VVT o simular una cadena saltada.
+
+- **Signo**: **+ = leva adelantada** (llega antes); − = atrasada.
+- **Leva 1** es CH2/CH5 y **leva 2** es CH3/CH6. Si un canal copia al cigüeñal, no se mueve. Con el IGF encendido, el CH3 es del IGF y tampoco se mueve.
+- **Resolución de 0,1°** sin cambiar el patrón: el flanco se dispara con el temporizador a mitad de un paso. A
+  velocidades muy altas, cuando un paso dura menos de unos 31 µs, el ajuste se redondea al paso.
+- **En vivo**: vale para el patrón cargado y no se guarda solo. La pantalla principal muestra **DESFASE** mientras haya uno.
+- **Fijar**: guarda el desfase con el patrón y deja el ajuste en cero. Si el patrón es de Fábrica o de la Biblioteca,
+  primero lo copia al primer lugar libre de **Mis patrones**; el original no se toca. Fijar otra vez suma al valor guardado.
+- Un firmware anterior a la 1.5 lee el patrón, pero sin su desfase.
 
 Los ajustes y el último patrón se guardan en la EEPROM en un **bloque propio de 16 bytes en 0xFFC0**, fuera de
 las 100 posiciones del formato original. Solo se escribe cuando algo cambió.
@@ -124,14 +138,16 @@ Para volver a F0 "Explorador" basta con grabar `../f0-explorador/GRABAR-CON-JLIN
 | `CRANK <rpm> <cilindros>` | Arranque: cae la velocidad en cada compresión |
 | `SLOT <n>` | Carga el patrón n (1–100 fábrica, 101–211 propios, 301+ biblioteca) |
 | `LIST` | Lista los usados (`SLOT n nombre` …, termina en `OK LIST <fábrica> <propios> <biblioteca>`) |
-| `GETS <n>` | Devuelve el patrón n sin cargarlo (`PAT` + `NAME`) |
+| `GETS <n>` | Devuelve el patrón n sin cargarlo (`PAT` + `NAME`; `ph=a,b` si tiene un desfase fijo) |
 | `PUT <n> <ciclo> <pasos> <hex> <nombre>` | Guarda un patrón en el lugar n (101–211 compacto; 1–100 en el formato original) |
 | `DEL <n>` | Borra el lugar n |
-| `CAMOFS <±pasos>` | Desfasa la leva (0 = en fase) |
+| `PH <1\|2\|0> <±décimas>` | Desfase de la leva 1, la leva 2 o las dos, en décimas de grado: `PH 1 65` = leva 1 adelantada 6,5°. Contesta `OK PH a b` |
+| `PHFIX [nombre]` | Fija el desfase en el patrón. Contesta `OK PHFIX <lugar>` o `ERR PHFIX …` |
+| `CAMOFS <±pasos>` | Orden anterior a la 1.5: mueve las dos levas en pasos del patrón y con el **signo contrario** (+ = atrasada) |
 | `FAULT NOCAM\|NOCRANK\|EXTRA\|REV 0\|1` | Sin leva / sin cigüeñal / pulso falso / giro inverso |
 | `FAULT TOOTH <k>` | Quita el diente k del cigüeñal (0 = ninguno) |
 | `FAULT DROP 1 [ms_corte ms_periodo]` · `FAULT DROP 0` · `FAULT NOISE <0-255>` | Señal intermitente · ruido (0 = sin ruido) |
-| `FAULT OFF` | Quita todas las fallas (el estado trae `flt=` y `cam=`) |
+| `FAULT OFF` | Quita todas las fallas; no toca el desfase (el estado trae `flt=`, `ph=` en vivo, `pf=` fijo y `cams=` levas que usa el patrón) |
 | `BOOT` | Reinicia en el cargador USB |
 | `LANG 0\|1` | Idioma de la pantalla: 0 español, 1 inglés (`SAVE` lo guarda) |
 | `CFG` | Ajustes actuales (`CFG lang= auto= cal= view= tdiv= inv=`), para que el Studio los muestre |

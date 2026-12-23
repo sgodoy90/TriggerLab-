@@ -320,7 +320,36 @@ const Core = (() => {
     if (cam >= 0) label += ` + leva ${ce}`;
     return { label, crank: best + 1, cam: cam >= 0 ? cam + 1 : -1 };
   }
+  // Grupos de leva, igual que el firmware (gm): leva 2 = CH3/CH6, leva 1 = los demás que no copian al cigüeñal.
+  function camGroups(p) {
+    const w = wheelLabel(p), g = [[], []];
+    for (let ch = 1; ch <= 6; ch++) {
+      if (!p.d.some(v => bit(v, ch))) continue;
+      if (w.crank > 0 && p.d.every(v => bit(v, ch) === bit(v, w.crank))) continue;
+      g[ch === 3 || ch === 6 ? 1 : 0].push(ch);
+    }
+    return g;
+  }
+  // Pasa un desfase (décimas de grado, + = adelantada, [leva 1, leva 2]) al dibujo del patrón. El .yc no guarda
+  // ángulos sino pasos (240 como máximo): se subdivide lo necesario y se informa el error que queda, en grados.
+  function bakePhase(p, ph) {
+    const g = camGroups(p), sh = ph.map(v => v / 10 * p.n / p.cycle);
+    let best = null;
+    for (let k = 1; p.n * k <= MAX_STEPS; k++) {
+      const err = Math.max(0, ...[0, 1].filter(i => g[i].length).map(i => Math.abs(sh[i] * k - Math.round(sh[i] * k)) * p.cycle / (p.n * k)));
+      if (!best || err < best.err - 1e-9) best = { k, err };
+    }
+    if (!best) best = { k: 1, err: Math.max(...sh.map(x => Math.abs(x - Math.round(x)))) * p.cycle / p.n };
+    const N = p.n * best.k, d = new Array(N);
+    for (let i = 0; i < N; i++) {
+      let v = p.d[Math.floor(i / best.k)];
+      g.forEach((chs, q) => { const s = p.d[Math.floor((((i + Math.round(sh[q] * best.k)) % N) + N) % N / best.k)]; for (const ch of chs) v = (v & ~mask(ch)) | (s & mask(ch)); });
+      d[i] = v;
+    }
+    return { n: N, d, err: best.err };
+  }
   return {
+    camGroups, bakePhase,
     MAX_STEPS, MIN_STEPS, MAX_EN, MAX_ZH, MAX_SLOT, CHANNELS, CH_BIT, PROBE, bit, mask, toAscii,
     parseYC, serializeYC, fileNameYC, buildDownloadFrame, buildFrame, parseReply, glyphBytes,
     edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,

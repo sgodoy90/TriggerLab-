@@ -47,4 +47,13 @@ t('detección de rueda 36-2 desde flancos con ruido', () => {
   const w = Core.detectWheel(rises.filter(r => r >= 0 && r < 720), 720);
   assert.strictEqual(w.perRev, 36); assert.strictEqual(w.missingPerRev, 2);
 });
+t('desfase de levas: grupos, signo y error al pasarlo a pasos', () => {
+  const r = Core.generate(LIBRARY.find(p => p.id === '4afe').cfg), p = { n: r.n, d: r.d, cycle: 720 };
+  const g = Core.camGroups(p); assert.ok(g[0].length && !g[0].includes(1) && !g[0].includes(4));
+  const rise = (q, ch) => { for (let i = 0; i < q.n; i++) if (Core.bit(q.d[i], ch) && !Core.bit(q.d[(i + q.n - 1) % q.n], ch)) return i * 720 / q.n; };
+  const ch = g[0][0], a = rise(p, ch), b = Core.bakePhase(p, [150, 0]);
+  assert.strictEqual(b.err, 0); assert.strictEqual(rise({ n: b.n, d: b.d }, ch), a - 15);      // + = adelantada: llega antes
+  assert.strictEqual(rise({ n: b.n, d: b.d }, 1), rise(p, 1));                                  // el cigüeñal no se mueve
+  const c = Core.bakePhase(p, [23, 0]); assert.ok(c.n <= Core.MAX_STEPS && c.err > 0 && c.err <= 720 / c.n / 2 + 1e-9);
+});
 console.log(`\n${ok} pruebas OK`);

@@ -71,16 +71,18 @@
             const W = window.__f1pats = window.__f1pats || { 35: 'TOYOTA 4A-FE', 301: '12-1', 302: '60-2' };
             let o;
             if (l === '?') o = 'YC600-OPEN TRIGGER LAB ' + (window.__f1ver || '1.0') + ' STM32F030C8\r\n' + st;
-            else if (l === 'ST') o = st + ' flt=' + (window.__f1flt || '00') + ' cam=0 tooth=0 hv=' + (window.__f1hv || 8400) + ' tdiv=' + (window.__f1tdiv || 5) + ' view=' + (window.__f1view || 0);
-            else if (l === 'GET') o = 'PAT 360 8 0909090909090000\r\nNAME BOSCH ME17-9-11|1';
+            else if (l === 'ST') o = st + ' flt=' + (window.__f1flt || '00') + ' cam=0 tooth=0 hv=' + (window.__f1hv || 8400) + ' tdiv=' + (window.__f1tdiv || 5) + ' view=' + (window.__f1view || 0) + (window.__f1old ? '' : ' ph=' + (window.__f1ph || [0, 0]) + ' pf=' + (window.__f1pf || [0, 0]) + ' cams=1');
+            else if (l === 'GET') o = 'PAT 360 8 ' + (window.__f1hex || '0909090909090000') + '\r\nNAME BOSCH ME17-9-11|1';
             else if (l === 'LIST') o = Object.keys(W).map(k => 'SLOT ' + k + ' ' + W[k]).join('\r\n') + '\r\nOK LIST';
-            else if (l.startsWith('GETS ')) o = 'PAT 360 8 0300010001000100\r\nNAME ' + (W[l.slice(5)] || '?') + '|4 + leva 1';
+            else if (l.startsWith('GETS ')) o = 'PAT 360 8 0300010001000100' + (window.__f1gph ? ' ph=' + window.__f1gph : '') + '\r\nNAME ' + (W[l.slice(5)] || '?') + '|4 + leva 1';
             else if (l.startsWith('PUT ')) { const a = l.split(' '); W[a[1]] = a.slice(5).join(' '); o = 'OK PUT ' + a[1]; window.__f1put = l; }
             else if (l.startsWith('DEL ')) { delete W[l.slice(4)]; o = 'OK DEL ' + l.slice(4); }
             else if (l === 'CFG') o = 'CFG lang=' + (window.__f1lang || 0) + ' auto=1 cal=0 view=0 tdiv=' + (window.__f1tdiv || 5) + ' inv=00 vrb=1 igf=' + (window.__f1igf || '0,30,30,0');
             else if (l.startsWith('IGF ')) { const a = l.split(' '); window.__f1igf = a.slice(1).join(','); o = 'IGF cyl=' + a[1] + ' ph=' + a[2] + ' w=' + a[3] + ' inv=' + a[4] + ' on=1 lock=0 mv=' + (window.__f1hv || 8400); }
             else if (/^R \d+$/.test(l)) { if (window.__f1applyR !== false) window.__f1rpm = +l.slice(2); window.__f1mode = 'FIJO'; o = 'OK R ' + l.slice(2); }
             else if (l.startsWith('TDIV ')) { window.__f1tdiv = +l.slice(5); o = 'OK TDIV'; }
+            else if (/^PH \d -?\d+$/.test(l)) { const a = l.split(' '), q = (window.__f1ph || [0, 0]).slice(); q[a[1] - 1] = +a[2]; window.__f1ph = q; o = 'OK PH ' + q.join(' '); }
+            else if (l.startsWith('PHFIX')) { window.__f1pf = (window.__f1pf || [0, 0]).map((v, i) => v + (window.__f1ph || [0, 0])[i]); window.__f1ph = [0, 0]; W[101] = l.slice(6) || 'COPIA'; o = 'OK PHFIX 101'; }
             else if (l.startsWith('LANG ')) { window.__f1lang = +l.slice(5); o = 'OK LANG'; }
             else if (l.startsWith('P ')) { window.__f1P = l; o = 'OK P 360 pid=9'; }
             else if (l.startsWith('HALLCAL ')) { window.__f1hv = +l.split(' ')[1]; o = 'OK HALLCAL k=10000'; }

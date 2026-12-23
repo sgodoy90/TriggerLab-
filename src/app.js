@@ -513,7 +513,7 @@ const Ed = {
     const at = h('input', { type: 'number', value: 90, step: step });
     const fShift = h('div', {}, h('p', { class: 'small' }, 'Canales a mover:'), chBoxes,
       h('div', { class: 'row', style: 'margin-top:8px' }, 'Grados:', deg),
-      h('p', { class: 'small muted' }, `Positivo = la leva llega más tarde (atrasada). Se redondea a pasos de ${fmt(step, 2)}°.`));
+      h('p', { class: 'small muted' }, `Positivo = la leva llega antes (adelantada). Se redondea a pasos de ${fmt(step, 2)}°.`));
     const fDrop = h('div', { class: 'hidden' }, h('div', { class: 'row' }, 'Canal:', chSel), h('div', { class: 'row', style: 'margin-top:8px' }, 'Diente número (desde 0°):', tooth));
     const fExtra = h('div', { class: 'hidden' }, h('div', { class: 'row' }, 'Canal:', chSel.cloneNode(true)), h('div', { class: 'row', style: 'margin-top:8px' }, 'En el ángulo (°):', at));
     kind.onchange = () => { fShift.classList.toggle('hidden', kind.value !== 'shift'); fDrop.classList.toggle('hidden', kind.value !== 'drop'); fExtra.classList.toggle('hidden', kind.value !== 'extra'); };
@@ -522,12 +522,12 @@ const Ed = {
     this.pushHist();
     if (kind.value === 'shift') {
       const chs = $$('input', chBoxes).filter(i => i.checked).map(i => +i.value);
-      const k = Math.round((+deg.value || 0) / step);
+      const k = -Math.round((+deg.value || 0) / step);   /* + = adelantada, igual que en «Probar en vivo» */
       if (!k || !chs.length) { this.hist.pop(); return toast(`Desfase menor que un paso (${fmt(step, 2)}°): no hay cambio.`, 'warn'); }
       const m = chs.reduce((a, ch) => a | Core.mask(ch), 0);
       const old = p.d.slice();
       p.d = p.d.map((v, i) => (v & ~m) | (old[((i - k) % p.n + p.n) % p.n] & m));
-      toast(`Leva desfasada ${fmt(k * step, 2)}° (${k > 0 ? '+' : ''}${k} pasos) en ${chs.map(CH_NAME).join(', ')}.`);
+      toast(`Leva ${k < 0 ? 'adelantada' : 'atrasada'} ${fmt(Math.abs(k * step), 2)}° (${Math.abs(k)} pasos) en ${chs.map(CH_NAME).join(', ')}.`);
     } else if (kind.value === 'drop') {
       const ch = +chSel.value, m = Core.mask(ch), want = Math.max(1, +tooth.value | 0);
       let count = 0, done = false;
@@ -1515,11 +1515,26 @@ const Live = {
     $$('[data-md]').forEach(b => (b.onclick = () => this.devMode(b.dataset.md)));
     $('#lvTdiv').addEventListener('change', () => { this.tdivUserT = performance.now(); if (this.connected && this.yc) this.cmd('TDIV ' + $('#lvTdiv').value); });
     $('#mdView').onchange = () => { this.tdivUserT = performance.now(); if (this.connected && this.yc) this.cmd('VIEW ' + $('#mdView').value); };
-    const camTxt = () => { const p = this.cur(), v = +$('#flCam').value; $('#flCamTxt').textContent = p ? `${v > 0 ? '+' : ''}${v} pasos = ${(v * p.cycle / p.n).toFixed(1)}°` : v + ' pasos'; };
-    $('#flCam').oninput = () => { camTxt(); clearTimeout(this._camT); this._camT = setTimeout(() => this.connected && this.yc && this.cmd('CAMOFS ' + $('#flCam').value), 80); };
+    for (const g of [0, 1]) {
+      $('#phV' + (g + 1)).onchange = e => this.phSet(g, Math.round((parseFloat(String(e.target.value).replace(',', '.')) || 0) * 10));
+      $('#phR' + (g + 1)).oninput = e => this.phSet(g, Math.round(+e.target.value * 10));
+      $$(`[data-ph="${g}"]`).forEach(b => (b.onclick = () => this.phSet(g, this.ph[g] + +b.dataset.d * Math.round(+$('#phStep').value * 10))));
+    }
+    $('#phZero').onclick = () => { this.phSet(0, 0); this.phSet(1, 0); };
+    $('#phFix').onclick = () => {
+      if (!this.connected || !this.yc) return;
+      const p = this.cur(), nm = p && !this.devPat ? patName(p).replace(/[^\x20-\x7e]/g, '?').slice(0, 16) : '';
+      this.cmd(('PHFIX ' + nm).trim());
+    };
+    $('#phEd').onclick = () => {
+      const p = this.cur(); if (!p) return;
+      const t = [0, 1].map(g => this.ph[g] + this.pf[g]), r = Core.bakePhase(p, t);
+      Ed.open({ ...clonePat(p), id: null, src: null, n: r.n, d: r.d }, { dirty: true });
+      toast(r.err < 0.05 ? 'Patrón con el desfase incluido, abierto en el editor' : `Abierto en el editor. El .yc trabaja por pasos: la leva quedó a ${fmt(r.err, 1)}° de lo pedido. Para el valor exacto use «Fijar en el patrón».`, r.err < 0.05 ? 'ok' : 'warn', 7000);
+    };
     $$('[data-fl]').forEach(c => (c.onchange = () => this.connected && this.yc && this.cmd(`FAULT ${c.dataset.fl} ${c.checked ? 1 : 0}`)));
     $('#flTooth').onchange = () => this.connected && this.yc && this.cmd('FAULT TOOTH ' + Math.max(0, Math.round(+$('#flTooth').value || 0)));
-    $('#flOff').onclick = () => { if (!this.connected || !this.yc) return; this.cmd('FAULT OFF'); $('#flCam').value = 0; camTxt(); $$('[data-fl]').forEach(c => (c.checked = false)); $('#flTooth').value = 0; };
+    $('#flOff').onclick = () => { if (!this.connected || !this.yc) return; this.cmd('FAULT OFF'); $$('[data-fl]').forEach(c => (c.checked = false)); $('#flTooth').value = 0; };
     $('#mdSave').onclick = async () => {
       if (!this.connected || !this.yc) return toast('Conecte el YC600 con firmware Trigger Lab.', 'warn');
       const cal = Math.max(-50000, Math.min(50000, Math.round(+$('#mdCal').value || 0)));
@@ -1534,6 +1549,33 @@ const Live = {
     for (let ch = 1; ch <= 6; ch++) { if (ch === 4) lb.append(h('span', { class: 'grp' })); lb.append(h('span', { class: 'led', title: `CH${ch} ${ch <= 3 ? 'Hall' : 'VR'}` }, h('i', { id: 'led' + ch }), 'CH' + ch)); }
     requestAnimationFrame(t => this.frame(t));
   },
+  // ---- desfase de levas (firmware 1.5): ph = ajuste en vivo, pf = fijo con el patrón, en décimas de grado; + = adelantada ----
+  ph: [0, 0], pf: [0, 0], phOK: false,
+  phSet(g, v) {
+    v = clamp(v, -3600, 3600); this.ph = this.ph.slice(); this.ph[g] = v; this.phUserT = performance.now(); this.phUi();
+    if (!this.connected || !this.yc || !this.phOK) return;
+    clearTimeout(this['_phT' + g]); this['_phT' + g] = setTimeout(() => this.cmd(`PH ${g + 1} ${this.ph[g]}`), 60);
+  },
+  phUi() {
+    $('#phCard').classList.toggle('off', !this.phOK); setT($('#phOld'), this.phOK ? '' : 'Necesita el firmware 1.5: use «Actualizar», arriba.');
+    const p = this.cur(), gr = p ? Core.camGroups(p) : [[], []];
+    for (const g of [0, 1]) {
+      const v = this.ph[g] / 10, n = $('#phV' + (g + 1)), r = $('#phR' + (g + 1)), dis = !this.phOK || !gr[g].length;
+      [n, r, ...$$(`[data-ph="${g}"]`)].forEach(e => { if (e.disabled !== dis) e.disabled = dis; });
+      if (document.activeElement !== n && n.value !== String(v)) n.value = v;
+      if (+r.value !== clamp(v, -60, 60)) r.value = v;
+      const f = this.pf[g] / 10; setT($('#phT' + (g + 1)), !gr[g].length ? 'este patrón no la usa' : gr[g].map(CH_NAME).join(' y ') + (f ? ` · fijo ${f > 0 ? '+' : ''}${fmt(f, 1)}°` : ''));
+    }
+    const any = this.ph.some(Boolean), all = any || this.pf.some(Boolean);
+    $('#phFix').disabled = !this.phOK || !any; $('#phZero').disabled = !this.phOK || !any; $('#phEd').disabled = !this.phOK || !all;
+  },
+  // cuánto se corre un canal en el dibujo, en pasos (adelantar = ver lo que viene después)
+  phSteps(p, ch) {
+    if (!this.connected || !this.phOK || (p.igf && ch === 3)) return 0;
+    if (this._gd !== p.d) { this._gd = p.d; this._gr = Core.camGroups(p); }
+    const g = this._gr[1].includes(ch) ? 1 : this._gr[0].includes(ch) ? 0 : -1;
+    return g < 0 ? 0 : (this.ph[g] + this.pf[g]) / 10 * p.n / p.cycle;
+  },
   // LED de cada canal: brillo = fracción del tiempo en alto durante el último cuadro (como un LED real a esa velocidad)
   leds(p, a, b) {
     const on = this.connected && this.running && p && this.rpm > 0;
@@ -1541,9 +1583,9 @@ const Live = {
       const el = $('#led' + ch); if (!el) continue;
       let duty = 0;
       if (on) {
-        const n = p.n, span = b - a;
+        const n = p.n, span = b - a, o = this.phSteps(p, ch);
         if (span >= n) { let c = 0; for (let i = 0; i < n; i++) if (Core.bit(p.d[i], ch)) c++; duty = c / n; }
-        else { let c = 0, k = 0; for (let x = Math.floor(a); x <= Math.floor(b); x++, k++) if (Core.bit(p.d[((x % n) + n) % n], ch)) c++; duty = k ? c / k : 0; }
+        else { let c = 0, k = 0; for (let x = Math.floor(a + o); x <= Math.floor(b + o); x++, k++) if (Core.bit(p.d[((x % n) + n) % n], ch)) c++; duty = k ? c / k : 0; }
       }
       // 6 niveles de brillo y solo se escribe si cambió: cada cambio de estilo hace recalcular la página
       const lv = duty <= 0.02 ? 0 : Math.min(5, 1 + Math.floor(duty * 1.6 * 5));
@@ -1673,6 +1715,7 @@ const Live = {
   },
   // tensión del canal (V) en la posición pos (en pasos), según la vista elegida
   volts(p, m, ch, pos, look) {
+    pos += this.phSteps(p, ch);
     const n = p.n, i = ((Math.floor(pos) % n) + n) % n, high = Core.bit(p.d[i], ch);
     const hall = CH_KIND(ch) === 'hall';
     if (look === 'dev') return hall ? (high ? 5 : 0) : (high ? 12 : ($('#mdVrb').checked ? -12 : 0));   // lo que sale del YC600: cuadradas (VR ±12 V como de fábrica)
@@ -1753,6 +1796,7 @@ const Live = {
     clearInterval(this.pollT); clearInterval(this.syncT); this.polling = false; $('#lvModes').style.display = 'none'; $('#lvDevName').textContent = '';
     $('#lvHz').closest('.card').style.display = '';
     this.devPat = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; $('#mdIgfRow').classList.add('hidden');
+    this.ph = [0, 0]; this.pf = [0, 0]; this.phOK = false; this.phUi();
     this.connected = this.running = false; this.yc = false;
     this.ui();
   },
@@ -1790,11 +1834,16 @@ const Live = {
         if (document.activeElement !== $('#mdView') && $('#mdView').value !== td[2]) $('#mdView').value = td[2];
       }
       const fm = l.match(/flt=([0-9A-F]+) cam=(-?\d+)/);
-      if (fm) { this.devFlt = parseInt(fm[1], 16); this.devCam = +fm[2]; setT($('#flNow'), this.devFlt || this.devCam ? 'activas en el equipo' : ''); }
+      if (fm) { this.devFlt = parseInt(fm[1], 16); this.devCam = +fm[2]; setT($('#flNow'), this.devFlt ? 'activas en el equipo' : ''); }
+      const pm = l.match(/ ph=(-?\d+),(-?\d+) pf=(-?\d+),(-?\d+)/);
+      if (pm) { this.phOK = true; this.pf = [+pm[3], +pm[4]]; if (performance.now() - (this.phUserT || 0) > 1500) this.ph = [+pm[1], +pm[2]]; }
+      this.phUi();
       if (pd && this.yc) { const k = +pd[1]; if (this.pid !== k) { this.pid = k; this.getN = (this.getN || 0) + 1; this.cmd('GET'); } }
       if (m || ix) return;
     }
     let mm;
+    if ((mm = l.match(/^OK PHFIX (\d+)/))) { this.pid = null; this.phUserT = 0; toast(`Desfase fijado. Quedó en Mis patrones, posición ${mm[1]}.`, 'ok', 5000); Fw.readPats(); return; }
+    if ((mm = l.match(/^ERR PHFIX (.*)/))) { toast('No se pudo fijar: ' + mm[1], 'bad', 6000); return; }
     if ((mm = l.match(/^OK P \d+ pid=(\d+)/))) { this.pid = +mm[1]; this.devPat = null; this._m = null; this.show(); }
     if ((mm = l.match(/^PAT (\d+) (\d+) ([0-9A-Fa-f]+)/))) {
       if (!this.getN) return;                   /* respuesta a GETS (un patrón guardado que se abre en el editor): no es lo que genera el equipo */
@@ -2364,8 +2413,11 @@ const Fw = {
     if (!pm) return toast('No se pudo leer el patrón', 'bad');
     const n = +pm[2], d = [];
     for (let i = 0; i < n; i++) { const c = parseInt(pm[3].substr(i * 2, 2), 16); d.push(((c & 7) << 3) | ((c >> 3) & 7)); }
-    await Ed.open({ zh: '', en: (nm ? nm[1] : 'EQUIPO ' + this.psel).slice(0, 32), n, d, freq: 10, volt: 1.25, cycle: +pm[1] }, { dirty: true });
-    View.show('editor'); toast('Patrón del equipo abierto en el editor');
+    let p = { zh: '', en: (nm ? nm[1] : 'EQUIPO ' + this.psel).slice(0, 32), n, d, freq: 10, volt: 1.25, cycle: +pm[1] }, msg = 'Patrón del equipo abierto en el editor';
+    const f = r.map(l => l.match(/^PAT .* ph=(-?\d+),(-?\d+)/)).find(Boolean);
+    if (f && (+f[1] || +f[2])) { const b = Core.bakePhase(p, [+f[1], +f[2]]); p = { ...p, n: b.n, d: b.d }; msg += ` con su desfase${b.err >= 0.05 ? ` (a ${fmt(b.err, 1)}° del valor exacto)` : ''}`; }
+    await Ed.open(p, { dirty: true });
+    View.show('editor'); toast(msg);
   },
   async putPat(pp) {
     const p = pp || Ed.p; if (!p) return toast('Abra un patrón en el editor primero.', 'warn');
@@ -2745,7 +2797,7 @@ function showHelp() {
     <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva.</li>
     <li><b>Capturar</b>: abra o pegue (Ctrl+V) una captura del osciloscopio o un CSV/WAV, encierre cada señal con un rectángulo, marque el ciclo de 0° a 720° y presione “Abrir en el editor”.</li>
     <li><b>Rueda</b>: arme ruedas N-M y pulsos de leva por grados. La rueda se dibuja en círculo: clic en un diente para quitarlo, arrastre la leva para moverla, y con el YC600 conectado la genera al instante.</li>
-    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque.</li>
+    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque. <b>Desfase de levas</b> corre cada leva en grados (+ = adelantada) y «Fijar en el patrón» lo deja guardado.</li>
     <li><b>Conectar</b> (arriba a la derecha): un solo botón para el YC600. Si el Studio trae firmware más nuevo, aparece «Actualizar». <b>Equipo</b>: patrones guardados, prueba de salidas y respaldo. Los LED de la barra se encienden igual que los del equipo.</li>
     <li>La barra de arriba muestra siempre el patrón activo, su <b>rueda</b> (por ejemplo <span class="kv">60-2 + leva 1</span>, calculada de la señal igual que en la pantalla del equipo) y las RPM.</li>
   </ol>
@@ -2760,7 +2812,7 @@ function statusBar() {
   setT($('#sbSrc'), live ? (Live.devPat ? `Equipo${Live.devSlot ? ' · posición ' + Live.devSlot : ''}` : 'Editor → equipo') : 'Editor');
   setT($('#sbRpm'), live ? String(Live.rpm) : '—');
   const st = $('#sbState');
-  setT(st, (!live ? 'Sin generar' : Live.running ? (Live.devMode_ && Live.devMode_ !== 'FIJO' ? 'Generando · ' + Live.devMode_.toLowerCase() : 'Generando') : 'Detenido') + (live && (Live.devFlt || Live.devCam) ? ' · con fallas' : ''));
+  setT(st, (!live ? 'Sin generar' : Live.running ? (Live.devMode_ && Live.devMode_ !== 'FIJO' ? 'Generando · ' + Live.devMode_.toLowerCase() : 'Generando') : 'Detenido') + (live && Live.devFlt ? ' · con fallas' : live && Live.ph.some(Boolean) ? ' · leva desfasada' : ''));
   setC(st, 'sb-state' + (live && Live.running ? ' on' : live ? ' stop' : ''));
   Link.ui();
 }

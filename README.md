@@ -35,7 +35,7 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 
 ## Qué hace
 
-**En el equipo (firmware 1.4)**
+**En el equipo (firmware 1.5)**
 - **RPM reales** de 1 a 30 000, controladas con los botones o en vivo desde el Studio.
 - **Más de 200 patrones:** los 100 de fábrica, 111 lugares para patrones propios y la biblioteca Trigger Lab
   (60-2, 36-2, 36-1, 24-1, 12-1, 4-1, con y sin leva, Toyota 4A 4+1, Toyota NE24 + G1/G2/G4, Honda 24+4+1 y
@@ -43,7 +43,9 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 - **Salidas magnéticas bipolares ±12 V** como el equipo original (o 0/12 V), aisladas.
 - **Salidas Hall** con amplitud ajustable por la perilla, **medida y mostrada en pantalla**.
 - **IGF simulado en CH3** para ECU Toyota con encendedor (IGT/IGF), que cortan la inyección sin él.
-- **Fallas en vivo:** leva desfasada (cadena saltada o VVT), sin leva, sin cigüeñal, diente faltante, pulso
+- **Desfase de levas en grados**, con pasos de 0,1°, en vivo y con dos levas por separado: para alinear un patrón,
+  probar un VVT o simular una cadena saltada. Se puede fijar en el patrón.
+- **Fallas en vivo:** sin leva, sin cigüeñal, diente faltante, pulso
   falso, giro inverso, señal intermitente y ruido.
 - **Modos de prueba:** RPM fija, rampa, barrido, ralentí inestable y arranque con compresiones.
 - **Pantalla con las ondas de cigüeñal y leva en vivo** y la rueda reconocida (por ejemplo `60-2 + leva 1`).
@@ -52,7 +54,7 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 
 **En la PC (Trigger Lab Studio)**
 - **Un botón para conectar.** Reconoce el equipo y se reconecta solo.
-- **Probar en vivo:** RPM, modos de prueba, fallas y un osciloscopio virtual que sigue al equipo.
+- **Probar en vivo:** RPM, modos de prueba, desfase de levas, fallas y un osciloscopio virtual que sigue al equipo.
 - **Crear patrones:** editor de 6 canales, **diseñador de ruedas** (N-M más pulsos de leva en grados) y
   **captura desde una imagen** del osciloscopio o desde un CSV/WAV.
 - **Pestaña Equipo:** actualizar el firmware, ver, abrir, guardar y borrar los patrones del equipo, probar las
@@ -132,7 +134,7 @@ La próxima vez que abra el Studio se conecta solo.
 | **OK** abre el menú | **OK** elegir o iniciar |
 | **STOP/ESC** generar o parar | **ESC** volver |
 
-**Menú:** Patrones · Modo prueba · Fallas · Pantalla · Ajustes · Acerca de. El estado de cada opción se ve en
+**Menú:** Patrones · Modo prueba · Fallas · Desfase · Pantalla · Ajustes · Acerca de. El estado de cada opción se ve en
 verde, y las fallas activas en rojo.
 
 ### Desde el Studio
@@ -203,11 +205,11 @@ python3 tests/test_ui.py                     # pruebas de interfaz (playwright y
 ```
 
 El firmware se prueba sin hardware con el simulador de `firmware/yc600-open/trigger-lab/test/`
-(`sim.cpp`, `test_boot.py`).
+(`sim.cpp`, `test_phase.py`, `test_boot.py`).
 
 ## Hoja de ruta
 
-Lo que viene (desfases en grados, VSS, VVT) está en [ROADMAP.md](ROADMAP.md).
+Lo que viene (VSS, salidas auxiliares, VVT dinámico) está en [ROADMAP.md](ROADMAP.md).
 
 ## Cómo contribuir
 
