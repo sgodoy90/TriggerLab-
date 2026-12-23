@@ -9,3 +9,7 @@ firmware/yc600-open/*/test/sim
 __pycache__/
 *.pyc
 firmware/yc600-open/*/test/sim
+node_modules/
+web/dist/
+.wrangler/
+.dev.vars

@@ -188,6 +188,7 @@ src/index.html    interfaz del Studio (plantilla)
 src/core.js       formato .yc, trama USB, generador, detección de ruedas
 src/app.js        interfaz: biblioteca, editor, captura, rueda, en vivo, equipo
 firmware/yc600-open/trigger-lab/   firmware del YC600 (C, STM32F030) y su cargador USB
+web/              sitio web: portada, convertidor con IA y comunidad (ver web/README.md)
 patrones/         patrones .yc de la biblioteca (se compilan dentro del firmware)
 docs/             PROTOCOLO.md (USB y .yc), FIRMWARE.md, HARDWARE.md, INVESTIGACION.md
 tests/            pruebas del núcleo (Node) y de la interfaz (Chrome headless)
@@ -204,6 +205,10 @@ python3 tests/test_ui.py                     # pruebas de interfaz (playwright y
 El firmware se prueba sin hardware con el simulador de `firmware/yc600-open/trigger-lab/test/`
 (`sim.cpp`, `test_boot.py`).
 
+## Hoja de ruta
+
+Lo que viene (desfases en grados, VSS, VVT) está en [ROADMAP.md](ROADMAP.md).
+
 ## Cómo contribuir
 
 - **Patrones de vehículos:** capture la señal real, guárdela como `.yc` en `patrones/` y abra un *pull request*
@@ -213,7 +218,9 @@ El firmware se prueba sin hardware con el simulador de `firmware/yc600-open/trig
 
 ## Licencia
 
-MIT, ver [LICENSE](LICENSE). El software se entrega «tal cual», sin garantías. Este repositorio no incluye
+**GPL-3.0 o posterior**, ver [LICENSE](LICENSE). Puede usarlo, modificarlo y distribuirlo; si distribuye una versión
+modificada, tiene que compartir su código bajo la misma licencia. El nombre y el logo tienen reglas aparte
+([MARCA.md](MARCA.md)). El software se entrega «tal cual», sin garantías. Este repositorio no incluye
 software, firmware, controladores, manuales ni patrones del fabricante del YC600.
 
 ---
@@ -230,4 +237,4 @@ bilingual on-device menu (Spanish/English) and USB firmware updates.
 cannot be backed up). The pattern EEPROM is preserved. Flash once with a J-Link using
 `firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat` (USB power only), then open
 `dist/trigger-lab-studio.html` in Chrome or Edge and click **Conectar**. Not affiliated with the YC600
-manufacturer. MIT License.
+manufacturer. GPL-3.0-or-later.

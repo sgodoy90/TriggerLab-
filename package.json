@@ -2,7 +2,7 @@
   "name": "trigger-lab",
   "version": "1.4.2",
   "description": "Firmware y Studio abiertos para el generador de señales YC600 (cigüeñal y leva)",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "python3 tools/build.py",
     "test": "node tests/test_core.js",

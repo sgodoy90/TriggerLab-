@@ -1,0 +1,24 @@
+# Hoja de ruta
+
+## 1.5 · Desfases angulares
+- Desfase en **grados** (positivo = leva adelantada), con el patrón subdividido al cargarlo (0,75° a 1,5° por paso).
+- **Leva 1** (CH2/CH5) y **leva 2** (CH3/CH6) por separado, desde el equipo y desde el Studio.
+- «**Fijar en el patrón**»: guarda el desfase dentro del patrón.
+
+## 1.6 · Salidas auxiliares en CH3 y CH6
+Solo cuando el patrón cargado no usa esos canales.
+- **VSS**: pulsos por km a una velocidad elegida (Hall por CH3, magnético por CH6).
+- **Frecuencia y PWM libres**, **nivel fijo** y el **IGF** que ya existe, en un mismo menú.
+
+## 1.7 · VVT y tolerancia
+- VVT dinámico: barrido, saltos y curva por RPM.
+- Prueba de tolerancia de sincronía: corre la leva de a 1° y anota el rango que acepta la ECU.
+- Onda VR escalonada (+12 / 0 / −12 V).
+
+## Con hardware adicional
+- Entrada para **IGT** (IGF que responde a cada chispa y medición del avance real) y **OCV** (VVT en lazo cerrado).
+
+## Pendientes
+- El Studio no siempre vuelve a encontrar el YC600 después de apagarlo: revisar si Windows pierde el CH340.
+- Ángulos de Honda 24+4+1 y Toyota NE24: confirmar con capturas de distribuidores reales.
+- Importar formatos propios de osciloscopios (hacen falta archivos de ejemplo).

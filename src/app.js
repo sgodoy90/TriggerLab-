@@ -2765,6 +2765,19 @@ function statusBar() {
   Link.ui();
 }
 
+/* ===================== trigger recibido desde la web: studio/#t=<base64url de {n,d,en,cycle}> ===================== */
+function patFromHash() {
+  const m = location.hash.match(/^#t=([\w-]+)$/);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const n = o.n | 0;
+    if (n < Core.MIN_STEPS || n > Core.MAX_STEPS || !Array.isArray(o.d) || o.d.length !== n || o.d.some(v => !(Number.isInteger(v) && v >= 0 && v <= 63))) throw 0;
+    history.replaceState(null, '', location.pathname);
+    return { zh: '', en: Core.toAscii(o.en).slice(0, 17) || 'TRIGGER WEB', n, d: o.d, freq: 10, volt: 1.25, cycle: o.cycle === 360 ? 360 : 720, shared: true };
+  } catch { toast('El enlace del trigger está dañado', 'bad'); return null; }
+}
+
 /* ===================== arranque ===================== */
 window.addEventListener('DOMContentLoaded', () => {
   $$('.tab').forEach(t => (t.onclick = () => View.show(t.dataset.v)));
@@ -2779,6 +2792,6 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   $('#btnExportMine').onclick = exportMine;
   Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init();
-  const first = Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
-  Ed.open(first, { force: true }).then(() => View.show('editor'));
+  const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
+  Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show('editor'));
 });

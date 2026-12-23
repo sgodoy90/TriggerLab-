@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trigger Lab</title>
+<meta name="claude:search" content="Sitio de Trigger Lab: firmware libre para el generador de señales de cigüeñal y leva YC600. La portada tiene una rueda fónica de acero en 3D que se gira y se edita diente por diente. Incluye un convertidor de capturas de osciloscopio, CSV o WAV a patrones, y una biblioteca de triggers de la comunidad.">
+<meta name="description" content="Señales de cigüeñal y leva para probar ECU en banco. Convierta una captura de osciloscopio en un trigger, compártalo y genérelo con un YC600 y firmware libre.">
+<meta property="og:title" content="Trigger Lab"><meta property="og:description" content="Señales de cigüeñal y leva para probar ECU en banco. Libre y de la comunidad."><meta property="og:image" content="img/og.jpg"><meta property="og:type" content="website">
+<meta name="theme-color" content="#d9140f">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<header class="nav">
+  <a class="logo" href="#inicio" aria-label="Trigger Lab, inicio"><svg viewBox="0 0 330 190" aria-hidden="true"><path class="lt" d="M35 4h221l-35 48h-51L75 185H13l97-133H4z"/><path class="ll" d="M270 4h44l-92 126h105l-39 55H90l90-123h47z"/></svg><span>Trigger Lab</span></a>
+  <nav aria-label="Principal"><a href="#convertir">Convertir</a><a href="#comunidad">Comunidad</a><a href="#equipo">El equipo</a></nav>
+  <a class="btn" href="studio/index.html">Abrir el Studio</a>
+</header>
+
+<main id="contenido">
+<!-- ================= INICIO ================= -->
+<div class="view" id="inicio">
+  <section class="hero">
+    <div class="stage" id="hStage" aria-label="Rueda fónica girando frente a su sensor. Arrástrela para girarla; toque un diente para quitarlo o ponerlo."></div>
+    <div class="say">
+      <h1>Un motor completo, sin el motor.</h1>
+      <p>Trigger Lab le entrega a la ECU las señales de cigüeñal y leva que necesita para creer que está en marcha. Gire la rueda con la mano. Toque un diente para quitarlo y mire qué pasa con la señal.</p>
+      <div class="acts"><a class="btn big ink" id="hOpen" href="studio/index.html">Abrir esta rueda en el Studio</a><a class="btn big line" href="#convertir">Convertir una captura</a></div>
+    </div>
+    <div class="panel"><div class="desk">
+      <div class="who"><strong id="hName">36-1</strong><span id="hTeeth"></span></div>
+      <div class="pre" id="hPre" role="group" aria-label="Ruedas conocidas"></div>
+      <label class="rpm"><span>RPM</span><input type="range" id="hRpm" min="0" max="240" value="42"><output id="hRpmV">42</output></label>
+      <button class="lk" id="hKnock">Quitar un diente al azar</button>
+    </div>
+    <div class="scope"><canvas id="hStrip" aria-hidden="true"></canvas><span class="t1">Cigüeñal, sensor inductivo</span><span class="t2">Leva, sensor Hall</span></div></div>
+  </section>
+
+  <section class="turn">
+    <div class="col">
+      <h2>Lo que vio el osciloscopio, listo para generarse</h2>
+      <p>Suba la foto de la pantalla, una captura o el archivo que exportó. La IA reconoce qué señal es cada una; los grados los mide un algoritmo sobre la imagen, flanco por flanco. Arrastre la línea para comparar.</p>
+      <a class="btn big ink" href="#convertir">Probar con una captura</a>
+    </div>
+    <div class="cmp" id="cmp"><canvas id="cmpC"></canvas><input type="range" id="cmpR" min="0" max="100" value="56" aria-label="Comparar captura y trigger"><i id="cmpL"></i><span class="cl">Su captura</span><span class="cr">El trigger</span></div>
+  </section>
+
+  <section class="wall">
+    <div class="wallh"><h2>Cada motor tiene su rueda</h2><p>Busque la suya, bájela o ábrala en el Studio. Si no está, súbala: le sirve al próximo que tenga esa ECU en el banco.</p><a class="btn big line" href="#comunidad">Ver todos los triggers</a></div>
+    <div class="rail" id="rail" tabindex="0" aria-label="Triggers de la biblioteca"></div>
+  </section>
+
+  <section class="box" id="equipo">
+    <div class="boxi"><figure><img src="img/pantalla.png" width="160" height="128" alt="Pantalla del YC600 con el firmware Trigger Lab: rueda reconocida, RPM y ondas de cigüeñal y leva" loading="lazy"></figure>
+    <div>
+      <h2>El generador que ya tiene, con otro cerebro</h2>
+      <p>Trigger Lab es firmware libre para el YC600. Se graba una vez con un J-Link y después se actualiza por USB desde el Studio.</p>
+      <dl>
+        <div><dt>RPM de verdad</dt><dd>800 en la pantalla son 800 en la ECU. Se mueven en vivo desde la PC o con los botones.</dd></div>
+        <div><dt>Seis canales</dt><dd>Tres Hall con amplitud ajustable y medida, y tres magnéticos aislados de ±12 V.</dd></div>
+        <div><dt>IGF para Toyota</dt><dd>La ECU recibe la confirmación de chispa sin bobina ni encendedor. Probado con la 89661-02170 del 4A-FE.</dd></div>
+        <div><dt>Fallas a pedido</dt><dd>Diente roto, leva corrida, señal que se corta. Actúan mientras genera, para ver cómo reacciona la ECU.</dd></div>
+      </dl>
+      <p class="warn">Grabarlo borra el firmware de fábrica de forma permanente: el chip no permite respaldarlo. Los patrones guardados se conservan.</p>
+      <div class="acts"><a class="btn big ink" data-cfg="guia">Leer la guía de instalación</a><a class="btn big line" data-cfg="servicio">Que me lo instalen</a></div>
+    </div></div>
+  </section>
+</div>
+
+<!-- ================= CONVERTIR ================= -->
+<div class="view" id="convertir" hidden>
+  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto de la pantalla del osciloscopio, una captura, un CSV o un WAV. También la foto de una rueda fónica.</p></div>
+  <div class="work">
+    <div class="bench" id="bench">
+      <div class="drop" id="drop">
+        <label class="btn big ink">Elegir archivo<input type="file" id="cFile" accept="image/*,.csv,.txt,.wav"></label>
+        <p>o arrástrelo aquí, o péguelo con Ctrl+V</p>
+        <button class="lk" id="cSample">Usar una captura de ejemplo</button>
+      </div>
+      <div class="stagewrap" id="cStage" hidden><canvas id="cCanvas"></canvas><div class="scan" id="cScan" hidden></div></div>
+      <div class="tools" id="cTools" hidden><button class="btn" id="cAI" title="La imagen se envía a la IA de Claude para reconocer las señales. No se guarda.">Analizar con IA</button><button class="btn" id="cAdd">Marcar una señal</button><button class="btn" id="cNew">Otro archivo</button><p id="cHint" role="status"></p></div>
+    </div>
+    <aside class="res" id="cRes"></aside>
+  </div>
+</div>
+
+<!-- ================= COMUNIDAD ================= -->
+<div class="view" id="comunidad" hidden>
+  <div class="pagehead"><h1>Triggers de la comunidad</h1><p>Busque por motor, ECU o rueda. Los que alguien comprobó en una ECU lo dicen.</p></div>
+  <div class="find"><input type="search" id="q" placeholder="4A-FE, Honda, 36-2, 89661…" aria-label="Buscar triggers"><div class="tabs" id="tipos" role="group" aria-label="Tipo"></div><a class="btn ink" href="#convertir">Subir un trigger</a></div>
+  <p class="note" id="comNote" role="status"></p>
+  <div class="grid" id="grid"></div>
+  <button class="btn big line more" id="more" hidden>Ver más</button>
+</div>
+</main>
+
+<footer>
+  <div class="fi"><p class="fbig">Libre, para que siga existiendo.</p>
+  <div class="fc"><p>El firmware, el Studio y esta web son software libre bajo la licencia GPL-3.0. Úselos, cámbielos y compártalos; si publica una versión modificada, publique también su código.</p>
+  <p><a data-cfg="repo">Código en GitHub</a><a data-cfg="donar">Apoyar el proyecto</a><a href="studio/index.html">Studio</a><a href="#comunidad">Comunidad</a></p>
+  <p class="fine">Proyecto independiente, sin relación con el fabricante del YC600.</p></div></div>
+</footer>
+<dialog id="dlg"></dialog>
+<div id="human"></div>
+<div id="toast" role="status"></div>
+<script type="module" src="site.js"></script>
+</body>
+</html>

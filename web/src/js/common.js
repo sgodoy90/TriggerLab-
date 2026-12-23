@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { Core, LIBRARY } from './trace.js';
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// crea elementos; el texto siempre entra como texto, nunca como HTML
+export function h(tag, at = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(at)) {
+    if (k.startsWith('on')) e[k] = v; else if (k in e && k !== 'list' && k !== 'form') e[k] = v; else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+export const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+let toastT;
+export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4200); }
+
+/* ---- servidor ---- */
+export const Srv = { on: false, ia: false, sitekey: null, modelo: null };
+export async function api(path, opt = {}) {
+  const r = await fetch('/api/' + path, { ...opt, headers: { ...(opt.body ? { 'content-type': 'application/json' } : {}), ...opt.headers } });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw new Error(j?.error || 'El servidor no respondió. Intente de nuevo.');
+  return j;
+}
+export const ready = api('estado').then(e => Object.assign(Srv, e, { on: true })).catch(() => Srv);
+let tsLoad, tsQueue = Promise.resolve();
+// comprobación anti-robots (Turnstile), solo si el servidor la pide
+export function human() {
+  if (!Srv.sitekey) return Promise.resolve('');
+  tsLoad ||= new Promise((ok, no) => { const s = h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', onload: ok, onerror: () => no(new Error('No se pudo cargar la comprobación anti-robots.')) }); document.head.append(s); });
+  return (tsQueue = tsQueue.catch(() => {}).then(() => tsLoad).then(() => new Promise((ok, no) => {
+    const box = $('#human'); box.replaceChildren(); const el = h('div'); box.append(el);
+    window.turnstile.render(el, { sitekey: Srv.sitekey, callback: t => { ok(t); setTimeout(() => box.replaceChildren(), 400); }, 'error-callback': () => no(new Error('No pasó la comprobación anti-robots.')) });
+  })));
+}
+
+/* ---- patrones ---- */
+export const wheelName = p => Core.wheelLabel(p).label;
+export const studioURL = p => 'studio/index.html#t=' + btoa(JSON.stringify({ n: p.n, d: p.d, cycle: p.cycle, en: Core.toAscii(p.nombre || p.en || '').slice(0, 17) })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export function downloadYC(p) {
+  const y = { zh: '', en: Core.toAscii(p.nombre || 'TRIGGER').slice(0, 17), n: p.n, d: p.d, freq: 10, volt: 1.25 };
+  const a = h('a', { href: URL.createObjectURL(new Blob([Core.serializeYC(y)], { type: 'text/plain' })), download: Core.fileNameYC(y) });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// dónde se probó cada patrón de la biblioteca: solo lo que se comprobó de verdad
+const TESTED = { '4afe': 'Probado en banco con la ECU Toyota 89661-02170 (4A-FE).' };
+export const BASE = LIBRARY.map(l => {
+  const g = Core.generate(l.cfg);
+  return { slug: 'base-' + l.id.replace('+', '-'), base: true, nombre: l.name, titulo: l.title, nota: l.note, n: g.n, d: g.d, cycle: l.cfg.cycle, tipo: l.cat, probado: TESTED[l.id] || '' };
+});
+
+const runs = (p, ch) => { const o = []; let s = -1; for (let i = 0; i <= p.n; i++) { const b = i < p.n && Core.bit(p.d[i], ch); if (b && s < 0) s = i; if (!b && s >= 0) { o.push([s, i]); s = -1; } } return o; };
+export function signals(p) {
+  const used = [1, 2, 3, 4, 5, 6].filter(c => p.d.some(v => Core.bit(v, c))), out = [];
+  for (const c of used) if (!out.some(o => p.d.every(v => Core.bit(v, o) === Core.bit(v, c)))) out.push(c);
+  const k = Core.wheelLabel(p).crank; return out.sort((a, b) => (b === k) - (a === k)).slice(0, 3);
+}
+const NS = 'http://www.w3.org/2000/svg';
+const S = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+// La rueda de un patrón: corona = cigüeñal, anillos interiores = levas. Es su «cara» en toda la web.
+export function wheelSVG(p, size = 200) {
+  const s = S('svg', { viewBox: '-100 -100 200 200', width: size, height: size, class: 'wheel', role: 'img', 'aria-label': 'Rueda ' + wheelName(p) });
+  const sg = signals(p), rev = sg.length < 2 && p.cycle === 360 ? 1 : p.cycle / 360, one = Core.wheelLabel(p).label.includes('/720') ? 1 : rev;
+  const pt = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
+  const gear = (list, n, r0, r1) => {
+    let d = `M${pt(r0, 0)}`;
+    for (const [a, b] of list) { const A = a / n * 2 * Math.PI, B = b / n * 2 * Math.PI, e = (B - A) * 0.12, L = +(B - A > Math.PI); d += `A${r0} ${r0} 0 ${+(A > Math.PI)} 1 ${pt(r0, A)}`; d += `L${pt(r1, A + e)}A${r1} ${r1} 0 ${L} 1 ${pt(r1, B - e)}L${pt(r0, B)}`; }
+    return d;
+  };
+  const arcTo = (r, f) => `A${r} ${r} 0 1 1 ${pt(r, Math.PI)}A${r} ${r} 0 1 1 ${pt(r, 2 * Math.PI)}` + (f || '');
+  if (sg[0]) {
+    // cigüeñal: se dibuja una sola vuelta si la señal da dos por ciclo
+    const seg = p.n / one, list = runs(p, sg[0]).filter(([a, b]) => a < seg && b <= seg + 1e-6);
+    let d = '', last = 0; const r0 = 84, r1 = 97; d = `M${pt(r0, 0)}`;
+    for (const [a, b] of list) {
+      const A = a / seg * 2 * Math.PI, B = Math.min(b / seg * 2 * Math.PI, 2 * Math.PI), e = (B - A) * 0.1;
+      d += `A${r0} ${r0} 0 ${+(A - last > Math.PI)} 1 ${pt(r0, A)}L${pt(r1, A + e)}A${r1} ${r1} 0 ${+(B - A > Math.PI)} 1 ${pt(r1, B - e)}L${pt(r0, B)}`; last = B;
+    }
+    d += `A${r0} ${r0} 0 ${+(2 * Math.PI - last > Math.PI)} 1 ${pt(r0, 2 * Math.PI)}Z` + `M${pt(68, 0)}${arcTo(68)}Z`;
+    s.append(S('path', { d, class: 'wk', 'fill-rule': 'evenodd' }));
+  }
+  sg.slice(1).forEach((c, i) => {
+    const r = 54 - i * 22;
+    s.append(S('circle', { r, class: 'wt' }));
+    for (const [a, b] of runs(p, c)) { const A = a / p.n * 2 * Math.PI, B = b / p.n * 2 * Math.PI; s.append(S('path', { d: `M${pt(r, A)}A${r} ${r} 0 ${+(B - A > Math.PI)} 1 ${pt(r, B)}`, class: 'wc' + i })); }
+  });
+  s.append(S('circle', { r: sg.length > 2 ? 10 : 14, class: 'wh' }));
+  return s;
+}
+// la misma señal, estirada
+export function stripSVG(p, H = 26) {
+  const sg = signals(p), hh = sg.length * H, s = S('svg', { viewBox: `0 0 ${p.n} ${hh}`, preserveAspectRatio: 'none', class: 'strip', 'aria-hidden': 'true' });
+  s.style.height = hh + 'px';
+  sg.forEach((c, i) => {
+    const y1 = i * H + 4, y0 = (i + 1) * H - 4; let d = `M0 ${Core.bit(p.d[0], c) ? y1 : y0}`;
+    for (let k = 1; k < p.n; k++) if (Core.bit(p.d[k], c) !== Core.bit(p.d[k - 1], c)) d += `H${k}V${Core.bit(p.d[k], c) ? y1 : y0}`;
+    s.append(S('path', { d: d + `H${p.n}`, class: 's' + i }));
+  });
+  return s;
+}
