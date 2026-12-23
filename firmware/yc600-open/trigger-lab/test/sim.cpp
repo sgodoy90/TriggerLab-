@@ -79,15 +79,21 @@ uint32_t sim_read(uint32_t a) {
 }
 // TIM3: registros de precarga y sombra
 static uint32_t sh_psc = 0, sh_arr = 0; static std::atomic<bool> tim_kick{false};
+// TIM14 y TIM16 (salidas auxiliares CH3 y CH6), con precarga, sobre el mismo tiempo virtual
+struct Aux { uint32_t base; int irq; uint32_t psc, arr; uint64_t next; };
+static Aux auxt[2] = {{0x40002000u, 19, 0, 0, 0}, {0x40014400u, 21, 0, 0, 0}};
+struct Ae { uint64_t t; uint32_t odr; }; static std::vector<Ae> aev[2]; static uint32_t both_on = 0;
 void sim_write(uint32_t a, uint32_t v) {
   std::lock_guard<std::recursive_mutex> g(regm);
   if (a == 0x40013828u) { std::lock_guard<std::mutex> g2(txm); tx += (char)v; return; }
   if (a == 0xE000E100u) { nvic_en |= v; return; }
   if (a == 0xE000E180u) { nvic_en &= ~v; return; }
   if (a == 0x40000414u && (v & 1)) { sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); tim_kick = true; return; } // EGR UG
+  for (auto &x : auxt) if (a == x.base + 0x14 && (v & 1)) { x.psc = R(x.base + 0x28); x.arr = R(x.base + 0x2C); x.next = vt + (uint64_t)(x.psc + 1) * (x.arr + 1); return; }
   int p = port_of(a);
   if (p >= 0 && a - PBASE[p] == 0x18) {
     uint32_t o = R(PBASE[p] + 0x14); o |= v & 0xFFFF; o &= ~(v >> 16); mem[PBASE[p] + 0x14] = o;
+    if (p == 1 && (((o >> 6) & (o >> 8) & 1) || ((o >> 7) & (o >> 9) & 1) || ((o >> 2) & (o >> 1) & 1))) both_on++;   // las dos mitades de una VR a la vez: nunca
     if (in_isr && p == 1) { std::lock_guard<std::mutex> g3(evm);
       if (!fine.empty() && fine.back().pos == cc_pos && fine.back().upd == !in_cc) fine.back().odr = o; else fine.push_back({cc_pos, o, !in_cc});
       if (in_cc) { i2c_eval(); return; }
@@ -104,6 +110,15 @@ void sim_write(uint32_t a, uint32_t v) {
   if (a == 0x40000410u) { mem[a] = R(a) & v; return; }        // TIM3_SR: los indicadores solo se borran con 0
   mem[a] = v;
   if (p >= 0) i2c_eval();
+}
+static void aux_run(uint64_t until) {            // con regm tomado
+  for (;;) {
+    int b = -1; for (int k = 0; k < 2; k++) { auto &x = auxt[k]; if ((R(x.base) & 1) && (R(x.base + 0xC) & 1) && (nvic_en & (1u << x.irq)) && x.next <= until && (b < 0 || x.next < auxt[b].next)) b = k; }
+    if (b < 0) return;
+    auto &x = auxt[b]; uint64_t t = x.next; x.psc = R(x.base + 0x28); x.arr = R(x.base + 0x2C); x.next = t + (uint64_t)(x.psc + 1) * (x.arr + 1);
+    if (b) TIM16_IRQHandler(); else TIM14_IRQHandler();
+    aev[b].push_back({t, R(0x48000414u)});
+  }
 }
 static std::atomic<bool> done{false};
 // pantalla ST7735 emulada (comandos 2A/2B/2C, 16 bits por píxel) para revisar el diseño
@@ -129,11 +144,10 @@ static void tim_thread() {
   while (!done) {
     bool on;
     { std::lock_guard<std::recursive_mutex> g(regm); on = (R(0x40000400u) & 1) && (R(0x4000040Cu) & 1); }
-    if (!on || !(nvic_en & (1u << 16))) { std::this_thread::sleep_for(std::chrono::microseconds(20)); vt += 960; t0 = clk::now() - std::chrono::nanoseconds(vt / 48 * 1000 / 50); continue; }
+    if (!on || !(nvic_en & (1u << 16))) { std::this_thread::sleep_for(std::chrono::microseconds(20)); { std::lock_guard<std::recursive_mutex> g(regm); aux_run(vt + 960); vt += 960; } t0 = clk::now() - std::chrono::nanoseconds(vt / 48 * 1000 / 50); continue; }
     uint64_t dur;
     { std::lock_guard<std::recursive_mutex> g(regm); if (tim_kick) tim_kick = false; dur = (uint64_t)(sh_psc + 1) * (sh_arr + 1); }
-    vt += dur;
-    { std::lock_guard<std::recursive_mutex> g(regm); sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); in_isr = true; isr_seq++;
+    { std::lock_guard<std::recursive_mutex> g(regm); aux_run(vt + dur); vt += dur; sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); in_isr = true; isr_seq++;
       uint32_t st0 = idx; bool rev = f_rev; static uint64_t turn = 0; turn++; (void)turn;
       cc_pos = rev ? st0 + 1.0 : (double)st0; in_cc = false;
       mem[0x40000410u] = 1; mem[0x40000424u] = 0; TIM3_IRQHandler();
@@ -202,6 +216,19 @@ int main(int argc, char **argv) {
         std::string o; int cnt = 0;
         for (size_t e = e0; e < e1; e++) { int a = (fine[e - 1].odr >> pins[ch]) & 1, b = (fine[e].odr >> pins[ch]) & 1; if (!f_rev ? (!a && b) : (a && !b)) { cnt++; if (cnt <= 6) { char h[20]; snprintf(h, 20, " %.2f", fine[e].pos * deg); o += h; } } }
         if (cnt) printf(" | CH%d %d:%s", ch + 1, cnt, o.c_str());
+      }
+      printf("\n"); continue;
+    }
+    if (c.rfind("AUXCHK", 0) == 0) {    // AUXCHK: frecuencia, % en alto y tiempo en bajo medidos en CH3 y CH6
+      std::lock_guard<std::recursive_mutex> g0(regm); uint32_t o = R(0x48000414u);
+      printf("AUXCHK dobles=%u", both_on);
+      for (int k = 0; k < 2; k++) {
+        auto &v = aev[k]; bool on = R(auxt[k].base) & 1; int pin = k ? 6 : 5;
+        printf(" | CH%d %s", k ? 6 : 3, on ? "" : k ? ((o >> 6) & 1 ? "fijo +12" : (o >> 8) & 1 ? "fijo -12" : "fijo 0") : ((o >> 5) & 1 ? "fijo 0V" : "fijo alto"));
+        size_t n = v.size(); if (!on || n < 3) { if (on) printf("pocos flancos"); v.clear(); continue; }
+        size_t m = (n - 1) / 2 * 2; if (m > 40) m = 40; uint64_t T = v[n - 1].t - v[n - 1 - m].t, hi = 0; uint32_t neg = 0;
+        for (size_t e = n - 1 - m; e < n - 1; e++) { bool h = k ? (v[e].odr >> 6) & 1 : !((v[e].odr >> pin) & 1); if (h) hi += v[e + 1].t - v[e].t; else if (k && ((v[e].odr >> 8) & 1)) neg++; }
+        double per = T / 48e6 / (m / 2); printf("%.3f Hz alto=%.2f%% bajo=%.4f ms neg=%u n=%zu", 1 / per, 100.0 * hi / T, per * 1e3 * (T - hi) / T, neg, n); v.clear();
       }
       printf("\n"); continue;
     }

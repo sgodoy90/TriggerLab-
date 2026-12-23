@@ -6,10 +6,10 @@
 - «**Fijar en el patrón**»: guarda el desfase con el patrón, en Mis patrones.
 - Probado en el simulador. Falta confirmarlo con osciloscopio en el equipo real.
 
-## 1.6 · Salidas auxiliares en CH3 y CH6
-Solo cuando el patrón cargado no usa esos canales.
-- **VSS**: pulsos por km a una velocidad elegida (Hall por CH3, magnético por CH6).
-- **Frecuencia y PWM libres**, **nivel fijo** y el **IGF** que ya existe, en un mismo menú.
+## 1.6 · Señales auxiliares en CH3 y CH6 (hecho)
+- **VSS** en km/h y pulsos por km, **frecuencia y PWM libres**, **flex fuel**, **nivel fijo** y el **IGF**, en un mismo menú.
+- Solo cuando el patrón cargado no usa ese canal.
+- Probado en el simulador. Falta confirmarlo con osciloscopio en el equipo real, sobre todo el CH6 a frecuencias altas.
 
 ## 1.7 · VVT y tolerancia
 - VVT dinámico: barrido, saltos y curva por RPM.

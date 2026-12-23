@@ -16,7 +16,7 @@
  *   W <dir> <hex> <crc32>      -> escribe hasta 256 bytes y verifica  -> OK W <dir> | ERR ...
  *   F <largo> <crc32>          -> comprueba el CRC y escribe registro  -> OK F | ERR crc <calc>
  *   G                          -> arranca el firmware                   -> OK G
- * Licencia: MIT.
+ * Licencia: GPL-3.0 (ver LICENSE en la raíz del repositorio).
  */
 #include <stdint.h>
 #ifndef REG

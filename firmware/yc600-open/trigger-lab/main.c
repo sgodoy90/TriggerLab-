@@ -23,7 +23,7 @@
  *   LCD SWAP | ROT <0-3> | BGR <0|1> | INV <0|1> | OFS <x> <y>   ajuste de la pantalla
  * Las 100 posiciones de la EEPROM solo se leen; los ajustes van a un bloque propio de 16 bytes en 0xFFC0.
  * Nunca activa la protección de lectura.
- * Licencia: MIT.
+ * Licencia: GPL-3.0 (ver LICENSE en la raíz del repositorio).
  */
 #include <stdint.h>
 #include "font.h"
@@ -31,7 +31,7 @@
 #ifndef REG
 #define REG(a) (*(volatile uint32_t *)(a))
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.5.0 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.6.0 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -191,20 +191,51 @@ static volatile uint8_t igf_on = 0, igf_lock = 0;   /* igf_lock: amplitud Hall d
 #define IGF_MAX_MV 7000u
 #define IGF_MIN_MV 3500u
 
+/* Salidas auxiliares: el CH3 (Hall) y el CH6 (VR) pueden dar una señal propia cuando el patrón no los usa.
+   Cada una tiene su temporizador (TIM14 y TIM16) y su par de patas; la interrupción del patrón no las toca, así
+   que no se atrasan entre sí. Índice 0 = CH3, 1 = CH6. ax_p / ax_q son los dos ajustes de cada modo. */
+enum { AX_OFF, AX_VSS, AX_FREQ, AX_FLEX, AX_LVL, AX_N, AX_IGF = AX_N };
+static uint8_t ax_mode[2] = {0, 0};
+static int32_t ax_p[2][AX_N] = {{0, 60, 1000, 10, 0}, {0, 60, 1000, 10, 0}};         /* km/h · Hz×10 · % de etanol · 0/1 */
+static int32_t ax_q[2][AX_N] = {{0, 2548, 50, 25, 0}, {0, 2548, 50, 25, 0}};         /* pulsos/km · % en alto · °C */
+static const int32_t AX_LIM[AX_N][4] = {{0, 0, 0, 0}, {0, 400, 100, 60000}, {1, 100000, 1, 99}, {0, 100, -40, 125}, {0, 1, 0, 0}};
+static const uint8_t AX_BIT[2] = {4u, 32u};
+static const uint32_t AX_PINS[2] = {1u << 5, (1u << 6) | (1u << 8)};
+static const uint32_t AX_TIM[2] = {0x40002000u, 0x40014400u};                         /* TIM14, TIM16 */
+static const uint8_t AX_IRQ[2] = {19, 21};
+static uint8_t ax_own = 0;                                                            /* canales que ahora son auxiliares */
+static volatile uint8_t ax_run[2] = {0, 0}, ax_lv[2] = {0, 0};
+static volatile uint16_t ax_t[2][2];                                                  /* duración en bajo y en alto */
+static uint32_t ax_w[2][2];                                                           /* palabras BSRR en bajo y en alto */
+static uint8_t ax_new = 1; static uint32_t ax_save_t = 0; static uint8_t ax_dirty = 0;
+static uint32_t ax_pins(uint8_t own) { return ((own & 4u) ? AX_PINS[0] : 0u) | ((own & 32u) ? AX_PINS[1] : 0u); }
+static void ax_stop(int k) {
+  uint32_t t = AX_TIM[k]; REG(t + TIM_DIER) = 0; REG(t + TIM_CR1) = 0; REG(t + TIM_SR) = 0; ax_run[k] = 0;
+}
+static void ax_out(uint32_t w) { REG(GB + BSRR) = (w >> 16) << 16; REG(GB + BSRR) = w; }   /* primero apaga; la 2.ª repite el apagado */
+static void ax_isr(int k) {
+  REG(AX_TIM[k] + TIM_SR) = 0; if (!ax_run[k]) return;
+  uint8_t v = ax_lv[k] ^ 1u; ax_lv[k] = v; ax_out(ax_w[k][v]);
+  REG(AX_TIM[k] + TIM_ARR) = ax_t[k][v ^ 1u];                                         /* precarga: vale para el tramo siguiente */
+}
+void TIM14_IRQHandler(void) { ax_isr(0); }
+void TIM16_IRQHandler(void) { ax_isr(1); }
+
 static void wheel_detect(void);
 static uint32_t bsrr_of(uint8_t b) {
-  uint32_t set = 0, all = CHMASK | (vrb ? PARTMASK : 0u);
+  uint32_t set = 0, all = CHMASK | (vrb ? PARTMASK : 0u), ax = ax_pins(ax_own);
   for (int ch = 0; ch < 6; ch++) {
     int hi = (int)(((b ^ inv_eff) >> ch) & 1u);
     if (hi) set |= 1u << CHPIN[ch];
     else if (vrb && VRPART[ch] != 0xFF) set |= 1u << VRPART[ch];   /* canal en bajo: la compañera lleva la salida a −12 V */
   }
+  set &= ~ax; all &= ~ax;                                                               /* las auxiliares no se tocan */
   return set | ((all & ~set) << 16);
 }
 static uint32_t vr_bits(uint8_t chmask) {      /* patas de los canales VR (y sus compañeras) incluidos en chmask */
   uint32_t o = 0;
   for (int ch = 3; ch < 6; ch++) if ((chmask >> ch) & 1u) { o |= 1u << CHPIN[ch]; if (VRPART[ch] != 0xFF) o |= 1u << VRPART[ch]; }
-  return o;
+  return o & ~ax_pins(ax_own);
 }
 static void ch_out(uint8_t v) {
   uint32_t w = lut[v & 0x3Fu];
@@ -355,12 +386,15 @@ static void faults_apply(void);
 static void rebuild_lut(void) {
   /* el IGF del CH3 tiene su propia polaridad («pulsos hacia arriba»): la inversión Hall no lo toca */
   inv_eff = (uint8_t)(inv & m_used & ~(igf_cyl ? 4u : 0u));
+  { uint8_t own = 0;                               /* un canal que usa el patrón deja de ser auxiliar antes de armar la tabla */
+    for (int k = 0; k < 2; k++) { if (ax_mode[k] && !(m_used & AX_BIT[k])) own |= AX_BIT[k]; else if (ax_run[k]) ax_stop(k); }
+    if (own != ax_own) { ax_own = own; ax_new = 1; } }
   REG(NVIC_ICER) = 1u << IRQ_TIM3;                 /* que la interrupción no lea la tabla a medio armar */
   for (uint32_t b = 0; b < 64u; b++) lut[b] = bsrr_of((uint8_t)b);
   REG(NVIC_ISER) = 1u << IRQ_TIM3;
   uint32_t z = vrb ? vr_bits(0x38u) : 0u;          /* en reposo las VR quedan en 0 V (ambas patas abajo) */
   idle_w = (lut[(igf_cyl && igf_lock) ? 4u : 0u] & ~z) | (z << 16);   /* IGF bloqueado: CH3 a 0 V también parado */
-  REG(GB + BSRR) = PARTMASK << 16;                 /* compañeras abajo antes de nada */
+  REG(GB + BSRR) = (PARTMASK & ~ax_pins(ax_own)) << 16;                 /* compañeras abajo antes de nada */
   for (int ch = 3; ch < 6; ch++) pmode(GB, VRPART[ch], 1, 0, 0);
   faults_apply();
 }
@@ -441,6 +475,76 @@ static void igf_build(void) {
   }
   igf_on = cnt ? 1u : 0u;
   REG(NVIC_ISER) = 1u << IRQ_TIM3;
+}
+/* ---- salidas auxiliares: cálculo y arranque ---- */
+static int ax_state(int k) { return !ax_mode[k] ? 0 : (m_used & AX_BIT[k]) ? 2 : run ? 1 : 0; }   /* 2 = el patrón usa el canal */
+static void ax_apply(int k) {
+  if (!(ax_own & AX_BIT[k])) { ax_stop(k); return; }
+  uint32_t t = AX_TIM[k], idle = AX_PINS[k] << 16;                                    /* reposo: CH3 en alto, CH6 en 0 V */
+  /* en el CH3 la pata en 1 lleva la salida a 0 V; en el CH6 la pata da +12 V y su compañera −12 V */
+  uint32_t hi = k ? (1u << 6) | (1u << 24) : 1u << 21, lo = k ? (1u << 22) | (vrb ? 1u << 8 : 1u << 24) : 1u << 5;
+  uint8_t md = ax_mode[k]; int32_t p = ax_p[k][md], q = ax_q[k][md];
+  if (!run) { ax_stop(k); ax_out(idle); return; }
+  if (md == AX_LVL) { ax_stop(k); ax_out(p ? hi : k ? idle : lo); return; }
+  if (md == AX_VSS && !p) { ax_stop(k); ax_out(idle); return; }                        /* 0 km/h */
+  uint32_t clk = (uint32_t)(48000000 + 48 * cal_ppm), T, L;                           /* ticks: periodo y tiempo en bajo */
+  if (md == AX_VSS) { T = (uint32_t)udiv64(mul32(clk, 3600u), (uint32_t)(p * q)); L = T / 2u; }
+  else if (md == AX_FREQ) { T = (uint32_t)udiv64(mul32(clk, 10u), (uint32_t)p); L = T - (uint32_t)udiv64(mul32(T, (uint32_t)q), 100u); }
+  else { T = udivmod(clk, (uint32_t)(50 + p)).q; L = (uint32_t)udiv64(mul32(clk, (uint32_t)(165 + 4 * (q + 40))), 165000u); }  /* 1 ms = −40 °C, 5 ms = 125 °C */
+  if (T < 960u) T = 960u;
+  if (L < 480u) L = 480u;                                                               /* ningún tramo de menos de 10 µs */
+  if (L > T - 480u) L = T - 480u;
+  uint32_t H = T - L, psc = udivmod(H > L ? H : L, 60000u).q; int slow = ax_run[k] && REG(t + TIM_PSC) > 80u;
+  if (psc) { H = udivmod(H, psc + 1u).q; L = udivmod(L, psc + 1u).q; }
+  if (H < 2u) H = 2u;
+  if (L < 2u) L = 2u;
+  REG(NVIC_ICER) = 1u << AX_IRQ[k];
+  ax_w[k][0] = lo; ax_w[k][1] = hi; ax_t[k][0] = (uint16_t)(L - 1u); ax_t[k][1] = (uint16_t)(H - 1u);
+  REG(t + TIM_PSC) = psc;
+  if (ax_run[k] && !slow) REG(t + TIM_ARR) = ax_t[k][ax_lv[k] ^ 1u];                 /* entra en el próximo flanco, sin cortar el pulso */
+  else {                                                                              /* arranque, o el tramo en curso era muy largo */
+    REG(t + TIM_CR1) = 0; ax_lv[k] = 1; ax_out(hi);
+    REG(t + TIM_ARR) = ax_t[k][1]; REG(t + TIM_EGR) = 1u; REG(t + TIM_SR) = 0; REG(t + TIM_ARR) = ax_t[k][1];
+    REG(t + TIM_CR1) = 1u << 7; REG(t + TIM_ARR) = ax_t[k][0];
+    ax_run[k] = 1; REG(t + TIM_DIER) = 1u; REG(t + TIM_CR1) = (1u << 7) | 1u;
+  }
+  REG(NVIC_ISER) = 1u << AX_IRQ[k];
+}
+/* bloque de ajustes 4 (0xFFF0): 'T','4', por canal: modo + bit 16 de p, p (16 bits), q (16 bits); suma */
+#define CFG4_ADDR 0xFFF0u
+static void cfg4_pack(uint8_t *b) {
+  uint8_t s = 'T' + '4'; b[0] = 'T'; b[1] = '4';
+  for (int k = 0; k < 2; k++) { uint8_t *o = b + 2 + 5 * k; uint32_t p = (uint32_t)ax_p[k][ax_mode[k]], q = (uint32_t)ax_q[k][ax_mode[k]];
+    o[0] = (uint8_t)(ax_mode[k] | (((p >> 16) & 1u) << 4)); o[1] = (uint8_t)p; o[2] = (uint8_t)(p >> 8); o[3] = (uint8_t)q; o[4] = (uint8_t)(q >> 8);
+    for (int i = 0; i < 5; i++) s = (uint8_t)(s + o[i]); }
+  b[12] = (uint8_t)~s;
+}
+static void cfg4_save(void) {
+  uint8_t b[13], old[13]; cfg4_pack(b); ax_dirty = 0;
+  int same = ee_read(CFG4_ADDR, old, 13); for (int i = 0; same && i < 13; i++) if (old[i] != b[i]) same = 0;
+  if (!same) ee_write(CFG4_ADDR, b, 13);
+}
+static int ax_valid(uint32_t m, int32_t p, int32_t q) { return m < AX_N && p >= AX_LIM[m][0] && p <= AX_LIM[m][1] && q >= AX_LIM[m][2] && q <= AX_LIM[m][3]; }
+static void cfg4_load(void) {
+  uint8_t b[13], s = 0; if (!ee_read(CFG4_ADDR, b, 13) || b[0] != 'T' || b[1] != '4') return;
+  for (int i = 0; i < 12; i++) s = (uint8_t)(s + b[i]); if (b[12] != (uint8_t)~s) return;
+  for (int k = 0; k < 2; k++) { const uint8_t *o = b + 2 + 5 * k; uint32_t m = o[0] & 15u;
+    int32_t p = (int32_t)(o[1] | (o[2] << 8) | ((uint32_t)(o[0] >> 4) << 16)), q = m == AX_FLEX ? (int16_t)(o[3] | (o[4] << 8)) : (o[3] | (o[4] << 8));
+    if (ax_valid(m, p, q)) { ax_mode[k] = (uint8_t)m; ax_p[k][m] = p; ax_q[k][m] = q; } }
+  if (igf_cyl) ax_mode[0] = 0;
+}
+static void ax_touch(void) { ax_new = 1; ax_dirty = 1; ax_save_t = ms; }
+static void ax_set(int k, uint8_t m) {                                                /* cambia de señal; en el CH3 desplaza al IGF */
+  if (m && !k && igf_cyl) { igf_cyl = 0; igf_build(); igf_lock = 0; cfg3_save(); }
+  ax_mode[k] = m; ax_touch(); rebuild_lut();
+  if (!gen_on) outputs_idle();
+}
+static void ax_igf_wins(void) { if (igf_cyl && ax_mode[0]) ax_set(0, 0); }            /* el IGF también va por el CH3 */
+static void ax_tick(void) {                                                           /* cada 10 ms: sigue a STOP, a la calibración y a ±12 V */
+  static uint8_t r0 = 2, v0 = 2; static int32_t c0 = 0;
+  if ((uint8_t)run != r0 || vrb != v0 || cal_ppm != c0) { r0 = (uint8_t)run; v0 = vrb; c0 = cal_ppm; ax_new = 1; }
+  if (ax_new) { ax_new = 0; ax_apply(0); ax_apply(1); }
+  if (ax_dirty && ms - ax_save_t > 3000u) cfg4_save();                                /* se guarda solo, 3 s después del último cambio */
 }
 static void faults_clear(void) { flt = 0; ft_len = 0; ft_start = 0xFFFF; fx_pos = 0xFFFF; ft_k = 0; f_noise = 0; f_drop = 0; faults_apply(); }
 static void load_pattern(const uint8_t *src, uint16_t n, uint16_t cyc) {
@@ -953,7 +1057,7 @@ static void cfg_load(void) {
 
 /* ---------------- interfaz: pantallas y menú ---------------- */
 #include "logo.h"
-enum { S_SPLASH, S_MAIN, S_MENU, S_PATS, S_MODES, S_PARAM, S_DISP, S_SET, S_ABOUT, S_FAULT, S_GROUPS, S_PHASE };
+enum { S_SPLASH, S_MAIN, S_MENU, S_PATS, S_MODES, S_PARAM, S_DISP, S_SET, S_ABOUT, S_FAULT, S_GROUPS, S_PHASE, S_AUX };
 static int gsel = 0, gb = 0, gc = 0;            /* grupo de patrones: 0 biblioteca, 1 mis patrones, 2 fábrica */
 static const char *GNAMES[2][3] = {{"BIBLIOTECA", "MIS PATRONES", "FABRICA YC600"}, {"LIBRARY", "MY PATTERNS", "FACTORY YC600"}};
 static const char *MODE_SHOW[2][5] = {{"FIJO", "RAMPA", "BARRIDO", "RALENTI", "ARRANQUE"}, {"FIXED", "RAMP", "SWEEP", "IDLE", "CRANK"}};
@@ -1116,14 +1220,15 @@ static void main_update(void) {
 
 /* ---- menú y listas ---- */
 static int sel = 0, top = 0, pmd = M_FIJO, dirty_cfg = 0;
-static const char *MENU_ITEMS[2][8] = {{"Patrones", "Pruebas", "Fallas", "Desfase", "Pantalla", "Ajustes", "Acerca de", "Volver"},
-                                      {"Patterns", "Test mode", "Faults", "Cam phase", "Display", "Settings", "About", "Back"}};
+static const char *MENU_ITEMS[2][9] = {{"Patrones", "Pruebas", "Fallas", "Desfase", "Auxiliares", "Pantalla", "Ajustes", "Acerca de", "Volver"},
+                                      {"Patterns", "Test mode", "Faults", "Cam phase", "Aux outputs", "Display", "Settings", "About", "Back"}};
 static const char *MODE_ITEMS[2][5] = {{"RPM fija", "Rampa", "Barrido", "Ralenti", "Arranque"}, {"Fixed RPM", "Ramp", "Sweep", "Rough idle", "Cranking"}};
 static const uint8_t TDIVS[] = {1, 2, 5, 10, 20, 50};
 static uint32_t rampT = 3000, rampR = 500, swR = 1000;
 static int list_count(void) {
   switch (scr) {
-    case S_MENU: return 8;
+    case S_MENU: return 9;
+    case S_AUX: return 6;
     case S_FAULT: return 8;
     case S_PHASE: return 6;
     case S_PATS: return gc;
@@ -1131,7 +1236,7 @@ static int list_count(void) {
     case S_MODES: return 5;
     case S_PARAM: return pmd == M_FIJO ? 2 : pmd == M_RAMPA ? 3 : pmd == M_BARRIDO ? 4 : pmd == M_RALENTI ? 4 : 3;
     case S_DISP: return 2;
-    case S_SET: return 10;
+    case S_SET: return 8;
   }
   return 0;
 }
@@ -1156,6 +1261,7 @@ static void slot_label(int s, char *o) { /* "35 TOYOTA 4A-FE" (o: 50 caracteres 
 static char *put_d10(char *d, int32_t v) { *d++ = v < 0 ? '-' : '+'; if (v < 0) v = -v; udm_t o = udivmod((uint32_t)v, 10u); d = put_u(d, o.q); *d++ = '.'; return put_u(d, o.r); }
 static char *put_ver(char *d) { const char *s = VERSION; while (*s < '0' || *s > '9' || s[1] != '.') s++; while (*s != ' ') *d++ = *s++; return d; }
 static const uint8_t PH_ST[] = {1, 5, 10, 50}; static uint8_t ph_st = 2; static int ph_msg = 0;   /* paso del ajuste; resultado de «Fijar» */
+static int ax_get(int k) { return !k && igf_cyl ? AX_IGF : ax_mode[k]; }
 static int flt_count(void) { int c = 0; for (uint8_t f = flt; f; f >>= 1) c += f & 1u; return c; }
 static const char *yn(int on) { return on ? TX("Si", "Yes") : "No"; }
 static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empieza el valor y de qué color va */
@@ -1166,9 +1272,10 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       if (i == 1) put_s(v, MODE_SHOW[lang][mode])[0] = 0;
       if (i == 2) { int c = flt_count(); if (!c) put_s(v, TX("Ninguna", "None"))[0] = 0; else { char *d = put_u(v, (uint32_t)c); put_s(d, c == 1 ? TX(" activa", " active") : TX(" activas", " active"))[0] = 0; vc = C_RED; } }
       if (i == 3) { int g = ph10[0] ? 0 : 1; if (ph10[g]) { put_d10(v, ph10[g])[0] = 0; vc = C_ACC; } else if (pb10[0] || pb10[1]) put_s(v, TX("Fijo", "Set"))[0] = 0; else { put_s(v, "0")[0] = 0; vc = C_GRY; } }
-      if (i == 4) put_s(v, view ? TX("Oscilo.", "Scope") : TX("Ciclo", "Cycle"))[0] = 0;
-      if (i == 5) put_s(v, lang ? "English" : "Espanol")[0] = 0;
-      if (i == 6) { put_ver(v)[0] = 0; vc = C_GRY; }
+      if (i == 4) { int a = ax_get(0), b = ax_get(1); char *d = v; if (a) d = put_s(d, "CH3"); if (a && b) *d++ = ' '; if (b) d = put_s(d, "CH6"); if (!a && !b) d = put_s(d, "No"); *d = 0; if (!a && !b) vc = C_GRY; }
+      if (i == 5) put_s(v, view ? TX("Oscilo.", "Scope") : TX("Ciclo", "Cycle"))[0] = 0;
+      if (i == 6) put_s(v, lang ? "English" : "Espanol")[0] = 0;
+      if (i == 7) { put_ver(v)[0] = 0; vc = C_GRY; }
       lr(o, MENU_ITEMS[lang][i], v); break;
     case S_PATS: { char t[50]; slot_label(ulist[gb + i], t); t[19] = 0; put_s(o, t)[0] = 0; row_vs = 19; return; }
     case S_GROUPS: { static const char *GL[2][3] = {{"Biblioteca", "Mis patrones", "Fabrica YC600"}, {"Library", "My patterns", "Factory YC600"}};
@@ -1212,6 +1319,21 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       }
       if (i == 5) lr(o, TX("A cero", "Zero"), "");
       break;
+    case S_AUX: {
+      static const char *MN[2][6] = {{"Apagado", "VSS", "Frecuencia", "Flex fuel", "Nivel", "IGF"}, {"Off", "VSS", "Frequency", "Flex fuel", "Level", "IGF"}};
+      static const char *PL[2][6] = {{"", " Velocidad", " Frec.", " Etanol", " Salida", " Cilindros"}, {"", " Speed", " Freq.", " Ethanol", " Output", " Cylinders"}};
+      static const char *QL[2][6] = {{"", " Pulsos/km", " En alto", " Temp.", "", " Fase"}, {"", " Pulses/km", " High time", " Temp.", "", " Phase"}};
+      int k = i >= 3, m = ax_get(k), r = k ? i - 3 : i; char *d = v;
+      if (!r) { put_s(v, MN[lang][m])[0] = 0; vc = !m ? C_GRY : m != AX_IGF && ax_state(k) == 2 ? C_RED : C_GRN; lr(o, k ? "CH6 VR" : "CH3 Hall", v); break; }
+      if (m == AX_IGF) { d = put_u(d, r == 1 ? igf_cyl : igf_ph); if (r == 2) d = put_s(d, " gr"); }
+      else if (m) {
+        int32_t x = r == 1 ? ax_p[k][m] : ax_q[k][m];
+        if (m == AX_LVL) { if (r == 1) d = put_s(d, x ? TX("Alto", "High") : "0 V"); }
+        else if (m == AX_FREQ && r == 1) { udm_t t = udivmod((uint32_t)x, 10u); d = put_u(d, t.q); if (t.q < 1000u) { *d++ = '.'; d = put_u(d, t.r); } d = put_s(d, " Hz"); }
+        else { if (x < 0) { *d++ = '-'; x = -x; } d = put_u(d, (uint32_t)x); d = put_s(d, m == AX_VSS ? (r == 1 ? " km/h" : "") : (m == AX_FLEX && r == 2) ? " C" : " %"); }
+      }
+      *d = 0; lr(o, r == 1 ? PL[lang][m] : QL[lang][m], v); break;
+    }
     case S_DISP:
       if (i == 0) lr(o, TX("Vista", "View"), view ? TX("Osciloscopio", "Scope") : TX("Ciclo", "Cycle"));
       else { char *d = put_u(v, tdiv_ms); put_s(d, " ms/div")[0] = 0; lr(o, TX("Escala", "Scale"), v); }
@@ -1225,9 +1347,6 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       if (i == 5) lr(o, TX("Idioma/Lang", "Language"), lang ? "English" : "Espanol");
       if (i == 6) lr(o, TX("Salida VR", "VR output"), vrb ? "+/-12V" : "0/12V");
       if (i == 7) { uint32_t dv = udivmod(hall_mv + 50u, 100u).q; char *q = put_u(v, dv / 10u); *q++ = '.'; q = put_u(q, dv % 10u); put_s(q, " V")[0] = 0; lr(o, TX("Amplitud Hall", "Hall level"), v); vc = (igf_cyl && hall_mv > IGF_MAX_MV) ? C_RED : C_GRY; }
-      if (i == 8) { if (igf_cyl) { char *q = put_u(v, igf_cyl); put_s(q, TX(" cil", " cyl"))[0] = 0; } else put_s(v, "No")[0] = 0;
-                    lr(o, "IGF (CH3)", v); if (!igf_cyl) vc = C_GRY; }
-      if (i == 9) { char *q = put_u(v, igf_ph); put_s(q, " gr")[0] = 0; lr(o, TX("IGF fase", "IGF phase"), v); if (!igf_cyl) vc = C_GRY; }
       break;
     default: o[0] = 0; row_vs = 19; return;
   }
@@ -1235,8 +1354,8 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
 }
 static uint16_t pv_n = 0, pv_c = 360; static wheel_t PW; static uint32_t pv_t = 0;
 static void list_update(void) {
-  static const char *TITLES[2][12] = {{"", "", "MENU", "PATRONES", "MODO PRUEBA", "PARAMETROS", "PANTALLA", "AJUSTES", "", "FALLAS", "PATRONES", "DESFASE LEVA"},
-                                      {"", "", "MENU", "PATTERNS", "TEST MODE", "PARAMETERS", "DISPLAY", "SETTINGS", "", "FAULTS", "PATTERNS", "CAM PHASE"}};
+  static const char *TITLES[2][13] = {{"", "", "MENU", "PATRONES", "MODO PRUEBA", "PARAMETROS", "PANTALLA", "AJUSTES", "", "FALLAS", "PATRONES", "DESFASE LEVA", "AUXILIARES"},
+                                      {"", "", "MENU", "PATTERNS", "TEST MODE", "PARAMETERS", "DISPLAY", "SETTINGS", "", "FAULTS", "PATTERNS", "CAM PHASE", "AUX OUTPUTS"}};
   int n = list_count(), vis = scr == S_PATS ? 4 : 6;
   if (sel >= n) sel = n ? n - 1 : 0;
   if (sel < top) top = sel;
@@ -1269,6 +1388,7 @@ static void list_update(void) {
     hint(TX("OK cargar ESC atras", "OK load  ESC back"));
   } else if (scr == S_FAULT) hint(sel == 7 ? TX("OK quitar ESC atras", "OK clear  ESC back") : TX("<> cambia ESC sale", "<> change ESC exit"));
   else if (scr == S_PHASE) hint(sel == 4 ? TX("OK guarda ESC sale", "OK save   ESC exit") : sel == 5 ? TX("OK a cero ESC sale", "OK zero   ESC exit") : TX("+ = leva adelantada", "+ = cam advanced"));
+  else if (scr == S_AUX) { int k = sel >= 3; hint(ax_get(k) != AX_IGF && ax_state(k) == 2 ? TX("Lo usa el patron", "Used by the pattern") : TX("<> cambia ESC sale", "<> change ESC exit")); }
   else if (scr == S_PARAM || scr == S_DISP || scr == S_SET) hint(scr == S_PARAM ? TX("<> cambia OK inicia", "<> change OK start") : TX("<> cambia ESC sale", "<> change ESC exit"));
   else hint(TX("OK elegir ESC atras", "OK select ESC back"));
 }
@@ -1324,9 +1444,9 @@ static void list_key(uint8_t k, int fast) {  /* k: 0 der 1 izq 2 arriba 3 abajo 
   int d = k == 0 ? 1 : k == 1 ? -1 : 0;
   switch (scr) {
     case S_MENU:
-      if (k == 5 || (k == 4 && sel == 7)) { ui_enter(S_MAIN); return; }
+      if (k == 5 || (k == 4 && sel == 8)) { ui_enter(S_MAIN); return; }
       if (k == 4) {
-        static const int GO[] = {S_GROUPS, S_MODES, S_FAULT, S_PHASE, S_DISP, S_SET, S_ABOUT};
+        static const int GO[] = {S_GROUPS, S_MODES, S_FAULT, S_PHASE, S_AUX, S_DISP, S_SET, S_ABOUT};
         int g = GO[sel]; sel = 0; top = 0;
         if (g == S_GROUPS) sel = slot >= LIB_FIRST ? 0 : slot >= USER_FIRST ? 1 : slot ? 2 : 0;
         if (g == S_MODES) sel = mode;
@@ -1378,18 +1498,38 @@ static void list_key(uint8_t k, int fast) {  /* k: 0 der 1 izq 2 arriba 3 abajo 
       if (sel < 2 && gm[sel]) { ph_msg = 0; set_phase(sel, ph10[sel] + d * PH_ST[ph_st] * (fast ? 5 : 1)); }
       if (sel == 2) { int j = ph_st + d; ph_st = (uint8_t)(j < 0 ? 0 : j > 3 ? 3 : j); }
       return;
+    case S_AUX: {
+      if (k == 5 || k == 4) { cfg3_save(); sel = 4; top = 0; ui_enter(S_MENU); return; }
+      if (!d) return;
+      int c = sel >= 3, m = ax_get(c), r = c ? sel - 3 : sel;
+      if (!r) {
+        static const uint8_t OR[] = {AX_OFF, AX_VSS, AX_FREQ, AX_FLEX, AX_LVL, AX_IGF}; int nm = c ? 5 : 6, j = 0; while (OR[j] != m) j++;
+        j += d; if (j < 0) j = nm - 1; if (j >= nm) j = 0;
+        if (OR[j] == AX_IGF) { igf_cyl = 4; ax_igf_wins(); } else { if (!c) igf_cyl = 0; ax_set(c, OR[j]); }
+        if (!c) { igf_build(); igf_lock = 0xFF; igf_guard(); }
+        return;
+      }
+      if (m == AX_IGF) {
+        if (r == 1) { int x = igf_cyl + d; if (x == 7) x += d; igf_cyl = (uint8_t)(x < 2 ? 8 : x > 8 ? 2 : x); }
+        else { int32_t p2 = (int32_t)igf_ph + d * (fast ? 45 : 15); while (p2 < 0) p2 += 720; while (p2 >= 720) p2 -= 720; igf_ph = (uint16_t)p2; }
+        igf_build(); return;
+      }
+      if (!m || (m == AX_LVL && r == 2)) return;
+      int32_t *x = r == 1 ? &ax_p[c][m] : &ax_q[c][m], st = 1; const int32_t *lm = AX_LIM[m] + (r == 1 ? 0 : 2);
+      if (m == AX_FREQ && r == 1) st = *x + (d < 0 ? -1 : 0) >= 10000 ? 100 : *x + (d < 0 ? -1 : 0) >= 1000 ? 10 : 1;   /* 0,1 Hz · 1 Hz desde 100 · 10 Hz desde 1000 */
+      if (fast) st *= (m == AX_VSS && r == 2) ? 50 : (m == AX_FREQ && r == 1) ? 10 : 5;
+      int32_t y = *x + d * st; *x = y < lm[0] ? lm[0] : y > lm[1] ? lm[1] : y; ax_touch();
+      return;
+    }
     case S_DISP:
-      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } sel = 4; top = 0; ui_enter(S_MENU); return; }
+      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } sel = 5; top = 0; ui_enter(S_MENU); return; }
       if (d && sel == 0) { view ^= 1u; dirty_cfg = 1; }
       if (d && sel == 1) { int j = 0; while (j < 5 && TDIVS[j] < tdiv_ms) j++; j += d; if (j < 0) j = 0; if (j > 5) j = 5; tdiv_ms = TDIVS[j]; dirty_cfg = 1; }
       return;
     case S_SET:
-      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } cfg3_save(); sel = 5; top = 0; ui_enter(S_MENU); return; }
+      if (k == 5 || k == 4) { if (dirty_cfg) { cfg_save(); dirty_cfg = 0; } sel = 6; top = 0; ui_enter(S_MENU); return; }
       if (!d) return;
       dirty_cfg = 1;
-      if (sel == 8) { static const uint8_t IC[] = {0, 2, 3, 4, 5, 6, 8}; int j = 0; while (j < 6 && IC[j] != igf_cyl) j++;
-                      j += d; if (j < 0) j = 6; if (j > 6) j = 0; igf_cyl = IC[j]; igf_build(); igf_lock = 0xFF; igf_guard(); }
-      if (sel == 9) { int32_t p2 = (int32_t)igf_ph + d * (fast ? 45 : 15); while (p2 < 0) p2 += 720; while (p2 >= 720) p2 -= 720; igf_ph = (uint16_t)p2; igf_build(); }
       if (sel == 0) { int32_t c = cal_ppm + d * (fast ? 1000 : 100); if (c < -50000) c = -50000; if (c > 50000) c = 50000; cal_ppm = c; set_rate(cur16); }
       if (sel == 1) { inv ^= 0x07u; rebuild_lut(); if (!gen_on) outputs_idle(); }
       if (sel == 2) { inv ^= 0x38u; rebuild_lut(); if (!gen_on) outputs_idle(); }
@@ -1412,7 +1552,7 @@ static void btn_tick(void) {                                    /* cada 10 ms */
   if (!ev) return;
   int fast = (ms - btn_t) > 2000u;
   if (scr == S_SPLASH) return;
-  if (scr == S_ABOUT) { if (down) { sel = 6; top = 0; ui_enter(S_MENU); } return; }
+  if (scr == S_ABOUT) { if (down) { sel = 7; top = 0; ui_enter(S_MENU); } return; }
   if (scr == S_MAIN) {
     if (down & 1u) { int s = next_slot(slot ? slot : 0, 1); if (s) { load_slot(s); dirty_cfg = 1; } }
     if (down & 2u) { int s = next_slot(slot ? slot : 1, -1); if (s) { load_slot(s); dirty_cfg = 1; } }
@@ -1441,12 +1581,14 @@ static uint32_t num(const char *s, int base) {
   return v;
 }
 static int32_t snum(const char *s) { return *s == '-' ? -(int32_t)num(s + 1, 10) : (int32_t)num(s, 10); }
+static void ax_put(int k) { int m = ax_mode[k]; udec((uint32_t)m); uputc(','); sdec(ax_p[k][m]); uputc(','); sdec(ax_q[k][m]); uputc(','); udec((uint32_t)ax_state(k)); }   /* modo, p, q, estado */
 static void status_line(void) {
   uputs("STUDIO-LIVE 1 n="); udec(nsteps); uputs(" cycle="); udec(cycle); uputs(" rpm="); udec((cur16 + 8u) >> 4);
   uputs(" run="); uputc(run ? '1' : '0'); uputs(" mode="); uputs(MODE_NAME[mode]); uputs(" slot="); udec((uint32_t)slot);
   uputs(" idx="); udec(idx); uputs(" pid="); udec(pid);
   uputs(" flt="); uhex(flt, 2); uputs(" cam="); sdec((int32_t)udivmod((uint32_t)(ph10[0] < 0 ? -ph10[0] : ph10[0]) * nsteps + cycle * 5u, cycle * 10u).q * (ph10[0] > 0 ? -1 : 1)); uputs(" tooth="); udec(ft_k); uputs(" hv="); udec(hall_mv); uputs(" tdiv="); udec(tdiv_ms); uputs(" view="); udec(view);
-  uputs(" ph="); sdec(ph10[0]); uputc(','); sdec(ph10[1]); uputs(" pf="); sdec(pb10[0]); uputc(','); sdec(pb10[1]); uputs(" cams="); uputc('0' + (gm[0] ? 1 : 0) + (gm[1] ? 2 : 0)); uputs("\r\n");
+  uputs(" ph="); sdec(ph10[0]); uputc(','); sdec(ph10[1]); uputs(" pf="); sdec(pb10[0]); uputc(','); sdec(pb10[1]); uputs(" cams="); uputc('0' + (gm[0] ? 1 : 0) + (gm[1] ? 2 : 0));
+  uputs(" igf="); udec(igf_cyl); uputs(" aux="); ax_put(0); uputc('/'); ax_put(1); uputs("\r\n");
 }
 static uint32_t crc32_upd(uint32_t c, uint8_t b) { c ^= b; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); return c; }
 static void handle(char *l) {
@@ -1590,10 +1732,23 @@ static void handle(char *l) {
       if (*b) { ph = num(b, 10); b = skip(b); if (*b) { w = num(b, 10); b = skip(b); if (*b) iv = num(b, 10) & 1u; } }
       if ((c != 0 && (c < 2u || c > 8u)) || ph > 719u || w < 1u || w > 180u) { uputs("ERR IGF\r\n"); return; }
       igf_cyl = (uint8_t)c; igf_ph = (uint16_t)ph; igf_w = (uint8_t)w; igf_inv = (uint8_t)iv;
-      igf_build(); igf_lock = 0xFF; igf_guard(); cfg3_save();
+      igf_build(); ax_igf_wins(); igf_lock = 0xFF; igf_guard(); cfg3_save();
     }
     uputs("IGF cyl="); udec(igf_cyl); uputs(" ph="); udec(igf_ph); uputs(" w="); udec(igf_w); uputs(" inv="); udec(igf_inv);
     uputs(" on="); udec(igf_on); uputs(" lock="); udec(igf_lock); uputs(" mv="); udec(hall_mv); uputs("\r\n"); return;
+  }
+  /* AUX [3|6 modo p q]: señal auxiliar. 0 apagada, 1 VSS (km/h, pulsos/km), 2 frecuencia (Hz×10, % en alto), 3 flex (% etanol, °C), 4 nivel (0|1) */
+  if (is_word(l, "AUX")) {
+    const char *a = skip(l);
+    if (*a) {
+      uint32_t c = num(a, 10); int k = c == 6u; a = skip(a); uint32_t m = num(a, 10); const char *b = skip(a);
+      if ((c != 3u && c != 6u) || !*a || m >= AX_N) { uputs("ERR AUX\r\n"); return; }
+      int32_t p = ax_p[k][m], q = ax_q[k][m]; if (*b) { p = snum(b); b = skip(b); if (*b) q = snum(b); }
+      if (!ax_valid(m, p, q)) { uputs("ERR AUX fuera de rango\r\n"); return; }
+      ax_p[k][m] = p; ax_q[k][m] = q; if (ax_mode[k] != m) ax_set(k, (uint8_t)m); else ax_touch();
+    }
+    uputs("AUX"); for (int k = 0; k < 2; k++) { uputs(k ? " 6," : " 3,"); ax_put(k); }
+    uputs("\r\n"); return;
   }
   /* IO <pata> 0|1|Z|U|D|? : diagnóstico de patas libres o de función desconocida (PB1, PB8, PB9, PA0…).
      Nunca toca botones, USB, SWD, canales, pantalla ni EEPROM. */
@@ -1604,7 +1759,7 @@ static void handle(char *l) {
     const uint8_t *ok = port == GA ? OKA : port == GB ? OKB : OKF; int nk = port == GA ? 6 : port == GB ? 5 : 2, good = 0;
     for (int k = 0; port && k < nk; k++) if (ok[k] == n) good = 1;
     if (!good) { uputs("ERR IO pata no permitida\r\n"); return; }
-    if (port == GB && ((PARTMASK >> n) & 1u) && vrb) { uputs("ERR IO es la mitad negativa de una salida VR (desmarque ±12 V para probarla)\r\n"); return; }
+    if (port == GB && ((PARTMASK >> n) & 1u) && (vrb || (ax_pins(ax_own) >> n) & 1u)) { uputs("ERR IO es la mitad negativa de una salida VR (desmarque ±12 V para probarla)\r\n"); return; }
     const char *m = skip(a);
     if (*m == '1') { pmode(port, n, 1, 0, 0); pset(port, n, 1); }
     else if (*m == '0') { pmode(port, n, 1, 0, 0); pset(port, n, 0); }
@@ -1681,7 +1836,8 @@ int main(void) {
   REG(SCB_SHPR3) = (REG(SCB_SHPR3) & 0x00FFFFFFu) | (0x80u << 24);          /* SysTick con menos prioridad que TIM3 */
   REG(RCC + 0x14) |= (1u << 17) | (1u << 18) | (1u << 19) | (1u << 22);
   REG(RCC + 0x18) |= (1u << 14);
-  REG(RCC + 0x1C) |= (1u << 1);                                              /* TIM3 */
+  REG(RCC + 0x18) |= (1u << 17);                                             /* TIM16 */
+  REG(RCC + 0x1C) |= (1u << 1) | (1u << 8);                                  /* TIM3, TIM14 */
   /* salidas de canal en reposo lo antes posible */
   rebuild_lut();
   for (int ch = 0; ch < 6; ch++) pmode(GB, CHPIN[ch], 1, 0, 0);
@@ -1698,13 +1854,15 @@ int main(void) {
   REG(USART1 + 0x00) = (1u << 5) | (1u << 3) | (1u << 2) | 1u;               /* RXNEIE TE RE UE */
   REG(NVIC_IPR + 4u * 4u) = (REG(NVIC_IPR + 16u) & ~0xFFu) | 0x00u;          /* TIM3 (IRQ16): prioridad máxima */
   REG(NVIC_IPR + 24u) = (REG(NVIC_IPR + 24u) & 0x00FFFFFFu) | (0x40u << 24);  /* USART1 (IRQ27) */
+  REG(NVIC_IPR + 16u) = (REG(NVIC_IPR + 16u) & 0x00FFFFFFu) | (0x40u << 24);  /* TIM14 (IRQ19) y TIM16 (IRQ21): debajo de TIM3 */
+  REG(NVIC_IPR + 20u) = (REG(NVIC_IPR + 20u) & 0xFFFF00FFu) | (0x40u << 8);
   REG(NVIC_ISER) = (1u << IRQ_TIM3) | (1u << IRQ_USART1);
   /* botones */
   for (uint32_t n = 3; n <= 7; n++) pmode(GA, n, 0, 1, 0);
   pmode(GB, 0, 0, 1, 0);
   uputs("\r\n" VERSION "\r\n");
   i2c_init();
-  cfg_load(); cfg2_load(); cfg3_load();
+  cfg_load(); cfg2_load(); cfg3_load(); cfg4_load();
   adc_init(); hall_read(); igf_guard();
   rebuild_lut(); outputs_idle();                 /* polaridad y salida VR guardadas */
   scan_slots();
@@ -1725,7 +1883,7 @@ int main(void) {
       else if (llen < sizeof(line) - 1) line[llen++] = (char)c;
       else llen = 0;
     }
-    if (ms - t10 >= 10u) { t10 += 10u; mode_tick(); btn_tick(); }
+    if (ms - t10 >= 10u) { t10 += 10u; mode_tick(); btn_tick(); ax_tick(); }
     if (ms - tui >= 100u) { tui = ms; ui_update(); }
     if (ms - twv >= 40u) { twv = ms; strips_draw(); }
     if (ms - thv >= 250u) { thv = ms; hall_read(); igf_guard(); }
@@ -1757,7 +1915,7 @@ __attribute__((section(".isr_vector"), used)) void (*const vectors[48])(void) = 
   /* IRQ0..IRQ31 */
   Default_Handler, 0, Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
   0, Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler, 0,
-  TIM3_IRQHandler, Default_Handler, 0, Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+  TIM3_IRQHandler, Default_Handler, 0, TIM14_IRQHandler, Default_Handler, TIM16_IRQHandler, Default_Handler, Default_Handler,
   Default_Handler, Default_Handler, Default_Handler, USART1_IRQHandler, Default_Handler, 0, 0, 0,
 };
 #endif

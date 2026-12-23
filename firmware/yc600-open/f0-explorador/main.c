@@ -22,7 +22,7 @@
  *                      las que tienen resistencia externa se manejan con cuidado y las firmes se saltan
  *   MON                informa cambios en todas las patas (con pull-up) hasta recibir cualquier byte
  *   STOP               detiene T/WALK y deja todas las patas como entradas
- * Licencia: MIT.
+ * Licencia: GPL-3.0 (ver LICENSE en la raíz del repositorio).
  */
 #include <stdint.h>
 

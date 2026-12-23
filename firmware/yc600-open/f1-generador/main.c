@@ -22,7 +22,7 @@
  *   I2C · E <dir> <n> · DUMP   lectura de la EEPROM (respaldo desde el Studio)
  *   LCD SWAP | ROT <0-3> | BGR <0|1> | INV <0|1> | OFS <x> <y>   ajuste de la pantalla
  * La EEPROM solo se lee: F1 no escribe en ella. Nunca activa la protección de lectura.
- * Licencia: MIT.
+ * Licencia: GPL-3.0 (ver LICENSE en la raíz del repositorio).
  */
 #include <stdint.h>
 #include "font.h"

@@ -1507,10 +1507,15 @@ const Live = {
       if (!this.connected || !this.yc) return;
       await this.cmd('HALLCAL ' + Math.round(v * 1000)); toast('Medición de la amplitud Hall corregida');
     };
-    ['#mdIgf', '#mdIgfPh', '#mdIgfW', '#mdIgfInv'].forEach(q => ($(q).onchange = () => {
-      this.igfSend();
-      if (q === '#mdIgf' && +$('#mdIgf').value) toast('IGF en CH3: conecte CH3 + a la pata IGF de la ECU y deje la perilla Hall en unos 5 V', 'ok', 7000);
-    }));
+    ['#mdIgf', '#mdIgfPh', '#mdIgfW', '#mdIgfInv'].forEach(q => ($(q).onchange = () => { if (this.igf && this.igf.cyl) this.igfSend(); }));   /* al ocultarse, un campo con foco también dispara «change» */
+    for (const ch of [3, 6]) {
+      $('#axM' + ch).onchange = () => this.axMode(ch, +$('#axM' + ch).value);
+      const rd = q => parseFloat(String($(q).value).replace(',', '.')) || 0;
+      $('#axP' + ch).onchange = () => this.axVal(ch, 0, rd('#axP' + ch));
+      $('#axQ' + ch).onchange = () => this.axVal(ch, 1, rd('#axQ' + ch));
+      $('#axG' + ch).oninput = () => this.axVal(ch, 0, this.axCurve(ch, +$('#axG' + ch).value));
+      $('#axK' + ch).onchange = () => { const v = $('#axK' + ch).value, md = this.aux[ch].m; if (v) this.axVal(ch, md === 1 ? 1 : 0, +v); };
+    }
     $('#mdVrb').onchange = () => { if (this.connected && this.yc) { this.cmd('VRB ' + ($('#mdVrb').checked ? 1 : 0)); toast($('#mdVrb').checked ? 'Salida magnética ±12 V (cruza por cero, como de fábrica)' : 'Salida magnética 0 / +12 V'); } };
     $$('[data-md]').forEach(b => (b.onclick = () => this.devMode(b.dataset.md)));
     $('#lvTdiv').addEventListener('change', () => { this.tdivUserT = performance.now(); if (this.connected && this.yc) this.cmd('TDIV ' + $('#lvTdiv').value); });
@@ -1549,6 +1554,69 @@ const Live = {
     for (let ch = 1; ch <= 6; ch++) { if (ch === 4) lb.append(h('span', { class: 'grp' })); lb.append(h('span', { class: 'led', title: `CH${ch} ${ch <= 3 ? 'Hall' : 'VR'}` }, h('i', { id: 'led' + ch }), 'CH' + ch)); }
     requestAnimationFrame(t => this.frame(t));
   },
+  // ---- señales auxiliares (firmware 1.6): CH3 y CH6 cuando el patrón no los usa. p y q van en las unidades del equipo ----
+  // por modo: [etiqueta, unidad, mín, máx, escala, tope del deslizador] de p y de q
+  AX: { 1: [['Velocidad', 'km/h', 0, 400, 1, 200], ['Pulsos', 'por km', 100, 60000, 1]], 2: [['Frecuencia', 'Hz', 0.1, 10000, 10, 10000], ['En alto', '%', 1, 99, 1]],
+    3: [['Etanol', '%', 0, 100, 1, 100], ['Temp.', '°C', -40, 125, 1]], 4: [['Salida', '', 0, 1, 1, 1]] },
+  AXK: { 1: [['2548', '4 pulsos por vuelta (japonés)'], ['5096', '8 pulsos por vuelta'], ['10192', '16 pulsos por vuelta'], ['2485', 'GM, 4000 por milla'], ['1243', 'GM, 2000 por milla']],
+    2: [['159', 'MAP Ford, a nivel del mar'], ['95', 'MAP Ford, vacío de ralentí']] },
+  aux: { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } }, axOK: false,
+  axMem: { 3: { 1: [60, 2548], 2: [1000, 50], 3: [10, 25], 4: [0, 0] }, 6: { 1: [60, 2548], 2: [1000, 50], 3: [10, 25], 4: [0, 0] } },
+  axCurve(ch, x) { return this.aux[ch].m === 2 ? +(10 ** (x / 1000 * 4)).toPrecision(3) : x; },      /* 1 Hz a 10 kHz en escala logarítmica */
+  axMode(ch, m) {
+    if (!this.connected || !this.yc) return this.axUi();
+    this.axUserT = performance.now();
+    if (m === 5) { $('#mdIgf').value = $('#mdIgf').value || '4'; this.aux[3] = { m: 0, p: 0, q: 0, s: 0 }; this.igfSend(); toast('IGF: conecte CH3 + a la pata IGF de la ECU y deje la perilla Hall en unos 5 V', 'ok', 7000); return this.axUi(); }
+    if (ch === 3 && this.igf && this.igf.cyl) this.igfSend(0);
+    const [p, q] = m ? this.axMem[ch][m] : [0, 0]; this.aux[ch] = { m, p, q, s: m ? 1 : 0 };
+    if (this.axOK) this.axSend(ch, 0);
+    this.axUi();
+  },
+  axVal(ch, i, v) {
+    const a = this.aux[ch], d = this.AX[a.m] && this.AX[a.m][i]; if (!d) return;
+    a[i ? 'q' : 'p'] = Math.round(clamp(v, d[2], d[3]) * d[4]); this.axMem[ch][a.m] = [a.p, a.q];
+    this.axUserT = performance.now(); this.axUi(); this.axSend(ch, 60);
+  },
+  axSend(ch, ms) { clearTimeout(this['_axT' + ch]); this['_axT' + ch] = setTimeout(() => { const a = this.aux[ch]; if (this.connected && this.yc) this.cmd(`AUX ${ch} ${a.m} ${a.p} ${a.q}`); }, ms); },
+  // señal que está saliendo: { f: Hz, hi: fracción en alto } o { lvl: V }; null si no hay
+  axSig(ch) {
+    const a = this.aux[ch]; if (!this.connected || !this.running || !a.m || a.s === 2) return null;
+    const neg = $('#mdVrb').checked ? -12 : 0;
+    if (a.m === 4) return { lvl: a.p ? (ch === 3 ? 5 : 12) : 0 };
+    if (a.m === 1) return a.p ? { f: a.p * a.q / 3600, hi: 0.5, neg } : { lvl: ch === 3 ? 5 : 0 };
+    if (a.m === 2) return { f: a.p / 10, hi: a.q / 100, neg };
+    const f = 50 + a.p; return { f, hi: 1 - (1 + (a.q + 40) * 4 / 165) / 1000 * f, neg };
+  },
+  axUi() {
+    const old = !this.axOK; $('#axB6').classList.toggle('hidden', old);
+    [...$('#axM3').options].forEach(o => { const h = old && +o.value > 0 && +o.value < 5; if (o.hidden !== h) { o.hidden = h; o.disabled = h; } });
+    const igf = !!(this.igf && this.igf.cyl); $('#mdIgfRow').classList.toggle('hidden', !igf);
+    for (const ch of [3, 6]) {
+      const a = this.aux[ch], isIgf = ch === 3 && igf, D = isIgf ? null : this.AX[a.m], sel = $('#axM' + ch), M = String(isIgf ? 5 : a.m);
+      if (document.activeElement !== sel || sel.value !== M) if (sel.value !== M) sel.value = M;
+      ['p', 'q'].forEach((c, i) => {
+        const d = D && D[i], row = $('#axR' + ch + c); row.classList.toggle('hidden', !d); if (!d) return;
+        const el = $('#ax' + (i ? 'Q' : 'P') + ch), v = String(a[c] / d[4]);
+        setT($('#axL' + ch + c), d[0]); setT($('#axU' + ch + c), a.m === 4 ? (a.p ? 'alto' : '0 V') : d[1]);
+        if (el.min !== String(d[2])) { el.min = d[2]; el.max = d[3]; } el.step = a.m === 2 && !i ? 'any' : 1;
+        el.setAttribute('aria-label', d[0] + ' del CH' + ch);
+        if (document.activeElement !== el && el.value !== v) el.value = v;
+      });
+      if (D) { const g = $('#axG' + ch), mx = a.m === 2 ? '1000' : String(D[0][5]), v = String(a.m === 2 ? Math.round(Math.log10(Math.max(1, a.p / 10)) * 250) : a.p);
+        if (g.max !== mx) { g.min = 0; g.max = mx; } if (g.value !== v) g.value = v;
+        const k = $('#axK' + ch), L = this.AXK[a.m]; k.classList.toggle('hidden', !L);
+        if (L && k._m !== a.m) { k._m = a.m; k.replaceChildren(h('option', { value: '' }, 'Valores conocidos'), ...L.map(o => h('option', { value: o[0] }, o[1]))); }
+        const cv = String(a.m === 1 ? a.q : a.p / 10), kv = L && L.some(o => o[0] === cv) ? cv : ''; if (L && k.value !== kv) k.value = kv; }
+      const t = $('#axT' + ch), s = this.axSig(ch); let tx = '', cl = 'small muted';
+      if (isIgf) tx = '';
+      else if (!a.m) tx = ch === 3 ? 'Apagado: el CH3 sigue el patrón como siempre.' : 'Apagado: el CH6 sigue el patrón como siempre.';
+      else if (a.s === 2) { tx = `El patrón cargado usa el CH${ch}: la señal auxiliar espera hasta que cargue otro.`; cl = 'small badc'; }
+      else if (!s) tx = 'El equipo está detenido: sale al pulsar Generar.';
+      else if (s.lvl !== undefined) { tx = `CH${ch}: ${a.m === 1 ? 'vehículo quieto, sin pulsos' : s.lvl ? 'fijo en alto' : 'fijo en 0 V'}.`; cl = 'small okc'; }
+      else { tx = `CH${ch}: ${fmt(s.f, s.f < 100 ? 2 : 1)} Hz, ${fmt(s.hi * 100, 0)} % en alto${ch === 3 && this.hallMv ? ` · amplitud ${fmt(this.hallMv / 1000, 1)} V` : ''}.`; cl = 'small okc'; }
+      setC(t, cl); setT(t, tx);
+    }
+  },
   // ---- desfase de levas (firmware 1.5): ph = ajuste en vivo, pf = fijo con el patrón, en décimas de grado; + = adelantada ----
   ph: [0, 0], pf: [0, 0], phOK: false,
   phSet(g, v) {
@@ -1578,7 +1646,7 @@ const Live = {
   },
   // LED de cada canal: brillo = fracción del tiempo en alto durante el último cuadro (como un LED real a esa velocidad)
   leds(p, a, b) {
-    const on = this.connected && this.running && p && this.rpm > 0;
+    const on = this.connected && this.running && p && this.rpm > 0, on0 = this.connected && this.running;
     for (let ch = 1; ch <= 6; ch++) {
       const el = $('#led' + ch); if (!el) continue;
       let duty = 0;
@@ -1587,6 +1655,7 @@ const Live = {
         if (span >= n) { let c = 0; for (let i = 0; i < n; i++) if (Core.bit(p.d[i], ch)) c++; duty = c / n; }
         else { let c = 0, k = 0; for (let x = Math.floor(a + o); x <= Math.floor(b + o); x++, k++) if (Core.bit(p.d[((x % n) + n) % n], ch)) c++; duty = k ? c / k : 0; }
       }
+      const ax = (ch === 3 || ch === 6) && on0 ? this.axSig(ch) : null; if (ax) duty = ax.lvl !== undefined ? (ax.lvl ? 1 : 0) : ax.f < 12 ? (this.axT * ax.f % 1 < ax.hi ? 1 : 0) : ax.hi;
       // 6 niveles de brillo y solo se escribe si cambió: cada cambio de estilo hace recalcular la página
       const lv = duty <= 0.02 ? 0 : Math.min(5, 1 + Math.floor(duty * 1.6 * 5));
       if (el._lv === lv) continue;
@@ -1635,15 +1704,14 @@ const Live = {
     return q;
   },
   igfHigh() { return !!(this.igf && this.igf.cyl && this.hallMv > 7000); },
-  igfSend() {
-    const cyl = +$('#mdIgf').value, ph = Math.max(0, Math.min(719, Math.round(+$('#mdIgfPh').value || 0))), w = Math.max(1, Math.min(180, Math.round(+$('#mdIgfW').value || 30))), inv = $('#mdIgfInv').checked ? 1 : 0;
-    this.igf = { cyl, ph, w, inv }; this.igfUi();
-    if (this.connected && this.yc) { clearTimeout(this._igfT); this._igfT = setTimeout(() => this.cmd(`IGF ${cyl} ${ph} ${w} ${inv}`), 120); }
+  igfSend(c) {
+    const cyl = c === undefined ? +$('#mdIgf').value : c, ph = Math.max(0, Math.min(719, Math.round(+$('#mdIgfPh').value || 0))), w = Math.max(1, Math.min(180, Math.round(+$('#mdIgfW').value || 30))), inv = $('#mdIgfInv').checked ? 1 : 0;
+    this.igf = { cyl, ph, w, inv }; this.axUserT = performance.now(); this.igfUi(); this.axUi();
+    if (this.connected && this.yc) { clearTimeout(this._igfT); const go = () => this.cmd(`IGF ${cyl} ${ph} ${w} ${inv}`); if (c === undefined) this._igfT = setTimeout(go, 120); else go(); }
   },
   igfUi() {
     const g = this.igf || { cyl: 0 }, el = $('#mdIgfTxt'), mv = this.hallMv || 0;
-    $$('.igfopt').forEach(e => { if (e.disabled !== !g.cyl) e.disabled = !g.cyl; });
-    if (!g.cyl) { setC(el, 'small muted'); setT(el, 'Apagado: el CH3 sigue el patrón como siempre.'); return; }
+    if (!g.cyl) return;
     const v = mv ? fmt(mv / 1000, 1) + ' V' : '—';
     if (mv > 7000) { setC(el, 'small badc'); setT(el, `Amplitud Hall ${v}: demasiado alta para la línea IGF (5 V). El CH3 queda en 0 V hasta que baje la perilla a unos 5 V.`); }
     else if (mv && mv < 3500) { setC(el, 'small accc'); setT(el, `Amplitud Hall ${v}: baja. Suba la perilla a unos 5 V para que la ECU vea el IGF.`); }
@@ -1683,6 +1751,7 @@ const Live = {
     const p = this.igfOver(this.cur()), ph0 = this.phase;
     const moving = !this.connected || (this.running && this.rpm > 0);   /* equipo detenido o en 0 rpm: el osciloscopio también */
     if (p && !this.paused && moving) this.phase = (this.phase + dt * this.sps(this.rpm, p)) % (p.n * 1e6);
+    if (!this.paused) this.axT = ((this.axT || 0) + dt) % 3600;
     this.leds(p, ph0, this.phase < ph0 ? ph0 : this.phase);
     if (p && View.cur === 'live') this.draw(p);
     requestAnimationFrame(t => this.frame(t));
@@ -1725,7 +1794,9 @@ const Live = {
     return (a + (b - a) * f) * vpk;
   },
   draw(p) {
-    const cv = $('#lvScope'), w = Math.max(300, (cv.parentElement.clientWidth || 830) - 30), m = this.model(p), chs = m.chs;
+    const cv = $('#lvScope'), w = Math.max(300, (cv.parentElement.clientWidth || 830) - 30), m = this.model(p), chs = m.chs.slice();
+    for (const c of [3, 6]) if (!chs.includes(c) && this.axSig(c)) chs.push(c);
+    chs.sort();
     const look = $('#lvLook').value, laneH = 86, top = 6, H = Math.max(120, top + chs.length * laneH + 22);
     const ctx = sizeCanvas(cv, w, H);
     ctx.fillStyle = '#0d0f11'; ctx.fillRect(0, 0, w, H);
@@ -1741,9 +1812,9 @@ const Live = {
     if (!chs.length) return;
     const samples = Math.min(w * 3, 4000), vs = new Float32Array(samples + 1);
     chs.forEach((ch, li) => {
-      const y0 = top + li * laneH, hall = CH_KIND(ch) === 'hall', bip = !hall && (look === 'real' || $('#mdVrb').checked);
+      const y0 = top + li * laneH, hall = CH_KIND(ch) === 'hall', ax = m.chs.includes(ch) ? null : this.axSig(ch), bip = !hall && (look === 'real' || $('#mdVrb').checked);
       let vmax = 0;
-      for (let k = 0; k <= samples; k++) { const t = (k / samples - 1) * win; vs[k] = this.volts(p, m, ch, this.phase + t * sps, look); vmax = Math.max(vmax, Math.abs(vs[k])); }
+      for (let k = 0; k <= samples; k++) { const t = (k / samples - 1) * win; vs[k] = ax ? (ax.lvl !== undefined ? ax.lvl : ((((this.axT + t) * ax.f) % 1 + 1) % 1 < ax.hi ? (hall ? 5 : 12) : hall ? 0 : ax.neg)) : this.volts(p, m, ch, this.phase + t * sps, look); vmax = Math.max(vmax, Math.abs(vs[k])); }
       // escala V/div como un osciloscopio (4 divisiones por carril)
       const steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50], need = (bip ? vmax / 1.7 : vmax / 3.2) || 1, vdiv = steps.find(x => x >= need) || 50;
       const pxPerV = (laneH - 10) / 4 / vdiv, zero = bip ? y0 + laneH / 2 : y0 + laneH - 8;
@@ -1765,7 +1836,7 @@ const Live = {
       ctx.font = '12px Bahnschrift, Segoe UI, sans-serif';
       ctx.fillStyle = 'rgba(13,15,17,.82)'; ctx.fillRect(2, y0 + 4, ctx.measureText(lab2).width + 10, 32);
       ctx.fillStyle = CH_COL[ch - 1]; ctx.textAlign = 'left'; ctx.font = '600 12.5px Bahnschrift, Segoe UI, sans-serif';
-      ctx.fillText(`CH${ch} ${p.igf && ch === 3 ? 'IGF' : hall ? 'Hall' : 'VR'}`, 6, y0 + 17);
+      ctx.fillText(`CH${ch} ${ax ? ['', 'VSS', 'Frecuencia', 'Flex fuel', 'Nivel'][this.aux[ch].m] : p.igf && ch === 3 ? 'IGF' : hall ? 'Hall' : 'VR'}`, 6, y0 + 17);
       ctx.font = '12px Bahnschrift, Segoe UI, sans-serif'; ctx.fillStyle = '#a9adb3';
       ctx.fillText(lab2, 6, y0 + 32);
     });
@@ -1795,9 +1866,9 @@ const Live = {
     $('#sbHall').textContent = '—'; $('#mdHall').textContent = '—';
     clearInterval(this.pollT); clearInterval(this.syncT); this.polling = false; $('#lvModes').style.display = 'none'; $('#lvDevName').textContent = '';
     $('#lvHz').closest('.card').style.display = '';
-    this.devPat = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; $('#mdIgfRow').classList.add('hidden');
+    this.devPat = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; this.axOK = false; this.aux = { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } };
     this.ph = [0, 0]; this.pf = [0, 0]; this.phOK = false; this.phUi();
-    this.connected = this.running = false; this.yc = false;
+    this.connected = this.running = false; this.yc = false; this.axUi();
     this.ui();
   },
   onLine(l) {
@@ -1807,8 +1878,8 @@ const Live = {
       if ([...$('#lvTdiv').options].some(o => o.value === cf[5])) $('#lvTdiv').value = cf[5];
       const vb = l.match(/vrb=(\d)/); if (vb) $('#mdVrb').checked = vb[1] === '1';
       const ig = l.match(/igf=(\d+),(\d+),(\d+),(\d)/);
-      if (ig) { $('#mdIgf').value = ig[1]; $('#mdIgfPh').value = ig[2]; $('#mdIgfW').value = ig[3]; $('#mdIgfInv').checked = ig[4] === '1'; this.igf = { cyl: +ig[1], ph: +ig[2], w: +ig[3], inv: +ig[4] }; this.igfUi(); }
-      $('#mdIgfRow').classList.toggle('hidden', !ig);           /* firmware anterior a 1.4: sin IGF */
+      if (ig) { if (+ig[1]) $('#mdIgf').value = ig[1]; $('#mdIgfPh').value = ig[2]; $('#mdIgfW').value = ig[3]; $('#mdIgfInv').checked = ig[4] === '1'; this.igf = { cyl: +ig[1], ph: +ig[2], w: +ig[3], inv: +ig[4] }; this.igfUi(); }
+      $('#axCard').classList.toggle('hidden', !ig); this.axUi();                /* firmware anterior a 1.4: sin IGF ni auxiliares */
       return;
     }
     if (l.startsWith('STUDIO-LIVE')) {
@@ -1838,6 +1909,13 @@ const Live = {
       const pm = l.match(/ ph=(-?\d+),(-?\d+) pf=(-?\d+),(-?\d+)/);
       if (pm) { this.phOK = true; this.pf = [+pm[3], +pm[4]]; if (performance.now() - (this.phUserT || 0) > 1500) this.ph = [+pm[1], +pm[2]]; }
       this.phUi();
+      const am = l.match(/ aux=(\d),(-?\d+),(-?\d+),(\d)\/(\d),(-?\d+),(-?\d+),(\d)/);
+      if (am) {
+        this.axOK = true; const idle = performance.now() - (this.axUserT || 0) > 1500;
+        [3, 6].forEach((ch, i) => { const [m, p, q, s] = am.slice(1 + 4 * i, 5 + 4 * i).map(Number), a = this.aux[ch]; if (idle) { this.aux[ch] = { m, p, q, s }; if (m) this.axMem[ch][m] = [p, q]; } else if (a.m === m) a.s = s; });
+        const ig = l.match(/ igf=(\d)/); if (idle && ig && this.igf && this.igf.cyl !== +ig[1]) this.cmd('CFG');       /* el IGF cambió en el equipo */
+      }
+      if (fm) this.axUi();
       if (pd && this.yc) { const k = +pd[1]; if (this.pid !== k) { this.pid = k; this.getN = (this.getN || 0) + 1; this.cmd('GET'); } }
       if (m || ix) return;
     }
@@ -2797,7 +2875,7 @@ function showHelp() {
     <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva.</li>
     <li><b>Capturar</b>: abra o pegue (Ctrl+V) una captura del osciloscopio o un CSV/WAV, encierre cada señal con un rectángulo, marque el ciclo de 0° a 720° y presione “Abrir en el editor”.</li>
     <li><b>Rueda</b>: arme ruedas N-M y pulsos de leva por grados. La rueda se dibuja en círculo: clic en un diente para quitarlo, arrastre la leva para moverla, y con el YC600 conectado la genera al instante.</li>
-    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque. <b>Desfase de levas</b> corre cada leva en grados (+ = adelantada) y «Fijar en el patrón» lo deja guardado.</li>
+    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque. <b>Desfase de levas</b> corre cada leva en grados (+ = adelantada) y «Fijar en el patrón» lo deja guardado. <b>Señales auxiliares</b> saca por CH3 y CH6 una VSS, una frecuencia o PWM, un sensor flex fuel, un nivel fijo o el IGF.</li>
     <li><b>Conectar</b> (arriba a la derecha): un solo botón para el YC600. Si el Studio trae firmware más nuevo, aparece «Actualizar». <b>Equipo</b>: patrones guardados, prueba de salidas y respaldo. Los LED de la barra se encienden igual que los del equipo.</li>
     <li>La barra de arriba muestra siempre el patrón activo, su <b>rueda</b> (por ejemplo <span class="kv">60-2 + leva 1</span>, calculada de la señal igual que en la pantalla del equipo) y las RPM.</li>
   </ol>

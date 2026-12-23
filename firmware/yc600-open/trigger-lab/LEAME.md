@@ -1,4 +1,4 @@
-# Trigger Lab · firmware para el YC600 (1.5)
+# Trigger Lab · firmware para el YC600 (1.6)
 
 Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigüeñal y leva con
 **RPM reales controladas en vivo**, más de 200 patrones, fallas simuladas y **actualización por USB** desde el Studio.
@@ -11,6 +11,7 @@ Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigü
 - **Más de 200 patrones en tres grupos** (ver «Dónde se guardan los patrones»): los 100 de fábrica, 111 propios
   y la biblioteca Trigger Lab incluida en el firmware. El ciclo 360°/720° se deduce solo; se puede forzar con `CYCLE`.
 - **Desfase de levas en grados**, con pasos de 0,1°, en vivo y con leva 1 y leva 2 por separado (ver «Desfase de levas»).
+- **Señales auxiliares por CH3 y CH6**: VSS, frecuencia o PWM, sensor flex fuel, nivel fijo e IGF (ver «Señales auxiliares»).
 - **Fallas simuladas en vivo**, desde el menú del equipo o desde el Studio: sin leva, sin cigüeñal, quitar el diente k, pulso falso, giro inverso, señal intermitente y ruido. Se pueden
   combinar; la pantalla muestra **FALLA** en rojo mientras haya alguna activa.
 - **Cargador USB propio**: el J-Link se usa una sola vez. Después, el Studio actualiza el firmware por el mismo USB
@@ -44,13 +45,13 @@ Firmware abierto que convierte el YC600 (STM32F030C8T6) en un generador de cigü
 - **Modo prueba**: RPM fija, Rampa, Barrido, Ralentí inestable y Arranque, cada uno con sus parámetros
   (◀ ▶ los cambia, OK inicia). Son los mismos modos que «Probar en vivo» del Studio.
 - **Desfase**: Leva 1 y Leva 2 en grados (◀ ▶), Paso (0,1 / 0,5 / 1 / 5°), Fijar y A cero. Ver «Desfase de levas».
+- **Auxiliares**: señal del CH3 y del CH6, cada una con sus dos valores (◀ ▶). Ver «Señales auxiliares».
 - **Fallas**: Sin leva, Sin cigüeñal, Quitar diente #k, Pulso falso,
   Giro inverso, Intermitente, Ruido y Quitar todas. Actúan al instante, mientras genera.
 - **Pantalla**: vista de ondas (ciclo con cursor u osciloscopio) y escala en ms/div.
 - **Ajustes**: calibración (ppm), invertir Hall (CH1–3), invertir VR (CH4–6), generar al encender, ciclo
   360/720 del patrón cargado.
 - **Invertir Hall / Invertir VR** (en Ajustes): invierte solo los canales que usa el patrón; un canal sin usar queda en reposo (VR en −12 V) y no se enciende su LED. El IGF del CH3 tiene su propia polaridad.
-- **IGF (CH3)** y **IGF fase** (en Ajustes): ver «IGF simulado» más abajo.
 - **Acerca de**: logo, versión y cantidad de patrones.
 - Cada opción muestra a la derecha su estado actual en **verde** (patrón, modo, vista, idioma); las fallas activas
   en **rojo** («Fallas 2 activas»).
@@ -69,7 +70,28 @@ Corre la leva respecto del cigüeñal, para alinear un patrón con la señal rea
   primero lo copia al primer lugar libre de **Mis patrones**; el original no se toca. Fijar otra vez suma al valor guardado.
 - Un firmware anterior a la 1.5 lee el patrón, pero sin su desfase.
 
-Los ajustes y el último patrón se guardan en la EEPROM en un **bloque propio de 16 bytes en 0xFFC0**, fuera de
+## Señales auxiliares
+
+El CH3 (Hall) y el CH6 (magnético) pueden sacar una señal propia, sin relación con el cigüeñal, **si el patrón cargado
+no usa ese canal**. Si lo usa, manda el patrón y la auxiliar vuelve sola al cargar otro.
+
+| Señal | Ajustes | Qué sale |
+|---|---|---|
+| **VSS** | km/h (0–400) y pulsos por km (100–60 000) | Cuadrada al 50 %: 60 km/h a 2548 pulsos/km = 42,47 Hz |
+| **Frecuencia** | 0,1 Hz a 10 kHz y % en alto (1–99) | Frecuencia o PWM libre: MAP o MAF por frecuencia, velocidad de caja o turbo… |
+| **Flex fuel** | % de etanol y temperatura (−40 a 125 °C) | Como el sensor GM/Continental: 50 Hz = 0 %, 150 Hz = 100 %; tiempo en bajo de 1 a 5 ms = −40 a 125 °C |
+| **Nivel** | 0 V / Alto | Un interruptor: el CH3 a 0 V o a la amplitud Hall; el CH6 a 0 V o a +12 V |
+| **IGF** (solo CH3) | cilindros y fase | Ver «IGF simulado». Es la única atada a la rueda |
+
+- **Pulsos por km**: 2548 es el sensor japonés de 4 pulsos (637 vueltas por km); 4000 por milla (GM) = 2485 por km.
+- **Amplitud**: el CH3 usa la misma perilla Hall que CH1 y CH2. El CH6 sale a ±12 V (o 0/12 V), aislado.
+- Siguen aunque el motor esté a **0 rpm** (contacto puesto, motor parado). **STOP** también las apaga.
+- Ningún tramo dura menos de 10 µs: a 10 kHz, el % en alto útil va de 10 a 90.
+- Cada una tiene su temporizador (TIM14 y TIM16): no mueven los flancos del patrón. Se guardan solas a los 3 s.
+
+## Dónde se guardan los ajustes
+
+Los ajustes y el último patrón se guardan en la EEPROM en **bloques propios de 16 bytes desde 0xFFC0** (auxiliares: 0xFFF0), fuera de
 las 100 posiciones del formato original. Solo se escribe cuando algo cambió.
 
 ## Dónde se guardan los patrones
@@ -86,7 +108,7 @@ editor en el primer lugar libre de «Mis patrones» (o en el número que elija),
 ## IGF simulado (ECU Toyota con IGT/IGF)
 
 Las ECU Toyota con encendedor (por ejemplo la 89661-02170 del 4A-FE) cortan la inyección si después de varios IGT
-no reciben el IGF del encendedor. Con **Ajustes → IGF (CH3)** el CH3 deja de seguir el patrón y entrega un pulso
+no reciben el IGF del encendedor. Con **Auxiliares → CH3 Hall: IGF** el CH3 deja de seguir el patrón y entrega un pulso
 por cilindro, atado a la rueda:
 
 - **Conexión**: CH3 + a la pata IGF de la ECU, masa común. Los demás canales como siempre (NE en CH4, G en CH5).
@@ -152,6 +174,7 @@ Para volver a F0 "Explorador" basta con grabar `../f0-explorador/GRABAR-CON-JLIN
 | `LANG 0\|1` | Idioma de la pantalla: 0 español, 1 inglés (`SAVE` lo guarda) |
 | `CFG` | Ajustes actuales (`CFG lang= auto= cal= view= tdiv= inv=`), para que el Studio los muestre |
 | `IGF [cil] [fase] [ancho] [inv]` | IGF simulado en CH3: `IGF 4 30 30 0` = 4 cilindros, pulso a 30° del inicio del patrón, 30° de ancho; `IGF 0` lo apaga; `IGF` solo muestra el estado (`on=`, `lock=` y amplitud) |
+| `AUX [3\|6] [modo] [p] [q]` | Señal auxiliar del CH3 o CH6: `AUX 3 1 60 2548` = VSS a 60 km/h; `AUX 6 2 1595 30` = 159,5 Hz con 30 % en alto; `AUX 3 3 85 25` = E85 a 25 °C; `AUX 6 4 1` = nivel alto; `AUX 3 0` = apagada. Contesta `AUX 3,modo,p,q,estado 6,…` (estado 2 = el patrón usa el canal); `ST` trae lo mismo en `aux=` |
 | `CYCLE 360\|720` | Fuerza el ciclo del patrón cargado |
 | `GET` | Devuelve el patrón cargado (`PAT ciclo n hex`) y `NAME nombre\|rueda`, para que el Studio muestre lo mismo |
 | `VIEW 0\|1` | Pantalla: 0 = ciclo con cursor, 1 = osciloscopio |
