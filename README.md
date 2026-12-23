@@ -1,91 +1,233 @@
 <img src="docs/img/marca/trigger-lab-claro.png" alt="Trigger Lab" height="48">
 
-# Trigger Lab Studio
+# Trigger Lab
 
-**Firmware propio para el generador de señales YC600 y su programa de PC: patrones de cigüeñal y leva, RPM en vivo, salidas VR bipolares ±12 V, IGF simulado para ECU Toyota, fallas, modos de prueba y actualización por USB.**
-Un solo archivo HTML, sin instalar nada, en español.
+**Firmware abierto para el generador de señales YC600 y su programa de PC, Trigger Lab Studio.**
+Convierte el YC600 en un simulador de cigüeñal y leva para banco de ECU con RPM reales controladas en vivo,
+más de 200 patrones, fallas simuladas, salidas magnéticas bipolares ±12 V, IGF para ECU Toyota y actualización
+por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 
-> Proyecto comunitario e independiente. No está afiliado al fabricante del YC600. Es compatible con sus archivos `.yc` y con su protocolo USB.
+> Proyecto comunitario e independiente. No está afiliado al fabricante del YC600 y no incluye su software,
+> firmware, manuales ni patrones.
 
-![Editor](docs/img/editor.png)
+![Pantalla del YC600 con Trigger Lab](docs/img/pantalla-trigger-lab.png)
 
-**Pantalla del YC600 con firmware Trigger Lab** (capturada del simulador): rueda calculada de la señal y ondas de cigüeñal y leva en vivo.
-
-![Pantalla Trigger Lab](docs/img/pantalla-trigger-lab.png)
-
-Menú propio del equipo: patrones con vista previa, modos de prueba y ajustes, sin necesidad de PC.
-
-![Menú](docs/img/menu-trigger-lab.png)
-
-| En vivo | Captura desde imagen |
+| Trigger Lab Studio · Probar en vivo | Editor de patrones |
 |---|---|
-| ![En vivo](docs/img/en-vivo.png) | ![Captura](docs/img/captura.png) |
-
-## Qué hace
-
-- **Biblioteca estándar** con los nombres que usa todo el mundo: 60-2, 60-1, 36-2, 36-1, 24-1, 24-2, 12-1, 4-1, con y sin leva, Toyota 4A 4+1 (distribuidor NE 4 + G 1, probado con la ECU 89661-02170), Toyota NE24 + G1/G2/G4, Honda 24+4+1 y 16+4+1 (CKP + TDC + CYP) y distribuidores Hall.
-- **Editor de 6 canales:** haga clic o arrastre para dibujar. Muestra grados por paso y detecta sola la rueda ("rueda 36-2").
-- **Capturar desde imagen o grabación:** abra o pegue (Ctrl+V) una captura del osciloscopio o un diagrama, o un CSV/WAV exportado. Encierre cada señal y la app reconstruye el patrón: iguala los dientes del cigüeñal y deja la leva en su ángulo.
-- **Generador:** arme ruedas N-M y pulsos de leva escribiendo grados.
-- **Simular fallas:** leva desfasada (cadena saltada, VVT), diente roto o pulso falso, para ver cómo reacciona la ECU.
-- **En vivo:** osciloscopio virtual animado con control de RPM, barridos y la frecuencia en Hz que hay que poner en el YC600, con calibración.
-- **Generador Arduino "Studio Live":** un Nano de USD 5 genera el patrón y obedece la RPM desde la pantalla al instante ([HARDWARE.md](docs/HARDWARE.md)).
-- **Firmware Trigger Lab 1.4 para el YC600** ([LEAME](firmware/yc600-open/trigger-lab/LEAME.md)): RPM reales en vivo, más de 200 patrones (fábrica, propios y biblioteca), modos de prueba, **fallas simuladas** en vivo, menú propio en español e inglés con ondas en pantalla y **actualización por USB desde el Studio** (el J-Link se usa una sola vez).
-  - **Salidas magnéticas bipolares ±12 V** como el equipo original (también 0/12 V).
-  - **Amplitud Hall medida** y mostrada en pantalla.
-  - **IGF simulado en CH3** para ECU Toyota con encendedor (IGT/IGF): un pulso por cilindro con fase y ancho ajustables, y protección si la amplitud pasa de 7 V.
-- **Pestaña Equipo:** actualizar el firmware, ver/abrir/guardar/borrar los patrones del equipo, respaldar la EEPROM y mapear patas.
-- **Laboratorio:** identifica el microcontrolador del YC600, respalda su firmware si el chip lo permite, prueba la recarga en caliente y busca órdenes ocultas, todo con informe para compartir. Es el camino hacia el control de RPM en vivo del propio YC600 ([INVESTIGACION.md](docs/INVESTIGACION.md)).
-- **Guardar en el YC600 por USB** desde el navegador (Chrome/Edge): pestaña Equipo, a cualquier posición. Los `.yc` también funcionan en el programa original.
-
-## Primeros pasos con el firmware Trigger Lab
-
-1. **Una sola vez:** con el YC600 alimentado **solo por USB** y el J-Link en el conector 1×4, doble clic en
-   [`GRABAR-CON-JLINK.bat`](firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat) (graba `trigger-lab-completo.hex`).
-2. Abra `trigger-lab-studio.html` en Chrome/Edge y presione **Conectar** (arriba a la derecha). El Studio reconoce solo
-   el equipo (Trigger Lab, cargador, firmware de fábrica o Arduino) y la próxima vez se conecta solo al abrirlo.
-3. Si el Studio trae un firmware más nuevo, aparece el botón verde **Actualizar a x.y** al lado: un clic y listo.
-4. **Probar en vivo**: RPM, modos de prueba y fallas. **Equipo**: patrones guardados, prueba de salidas y respaldo.
-   Las herramientas de diagnóstico (mapa de patas, terminal, Laboratorio) están en *Mostrar herramientas avanzadas*.
-
-## Uso rápido (firmware de fábrica)
-
-1. Descargue [`dist/trigger-lab-studio.html`](dist/trigger-lab-studio.html) y ábralo con **Chrome** o **Edge** (para el USB).
-2. Elija un patrón de la biblioteca o capture uno.
-3. *Conectar* → pestaña **Equipo** → *Guardar en el equipo* → elija la posición. Con el firmware de fábrica, apague y encienda el equipo para que lo tome.
-
-¿Tiene los patrones del programa original? Use **Abrir carpeta…** sobre la carpeta del YC600 y se cargan en la biblioteca (el prefijo chino se quita).
-
-## Notación de ruedas
-
-`60-2` = 60 posiciones, 2 dientes faltantes (58 dientes reales). El programa original del YC600 escribe la misma rueda como `58+2`. **`58-2` sería otra rueda** (56 dientes) y suele ser una confusión. El buscador entiende las dos notaciones.
-
-## Desarrollo
-
-```
-src/index.html   interfaz (plantilla)
-src/core.js      formato .yc, trama USB, generador, cuantizador, detección de ruedas
-src/app.js       interfaz: biblioteca, editor, captura, generador, en vivo, envío
-firmware/        Arduino "Studio Live" y firmware abierto para el YC600 (yc600-open/trigger-lab = el principal)
-docs/            PROTOCOLO.md (USB y .yc), HARDWARE.md, INVESTIGACION.md, FIRMWARE.md
-tests/           pruebas del núcleo (Node) y de la interfaz (Chrome headless)
-```
-
-```bash
-python3 tools/build.py          # genera dist/trigger-lab-studio.html
-node tests/test_core.js         # pruebas del núcleo
-python3 tests/test_ui.py        # pruebas de interfaz (requiere playwright y Chrome)
-```
-
-## Cómo contribuir
-
-- **Patrones de vehículos:** capture la señal real del vehículo, guárdela como `.yc` y abra un *pull request* en `patrones/` indicando marca, modelo, año, motor, tipo de sensor y quién lo verificó.
-- **Formatos de osciloscopio:** se buscan ejemplos de exportaciones (Hantek, Owon, Micsig, PicoScope `.mat`, ZIP de Rotkee) para sumarlos al importador.
-
-## Licencia
-
-MIT, ver [LICENSE](LICENSE). Este repositorio no incluye software, controladores, manuales, fuentes ni patrones del fabricante.
+| ![En vivo](docs/img/en-vivo.png) | ![Editor](docs/img/editor.png) |
 
 ---
 
-**English (short):** Open-source, single-file web editor for crank/cam trigger patterns. It works with the YC600 signal generator (`.yc` files and its USB protocol, documented in [docs/PROTOCOLO.md](docs/PROTOCOLO.md)) and with an Arduino-based real-time stimulator. It can rebuild patterns from oscilloscope screenshots or CSV/WAV recordings.
+## ⚠️ Lea esto antes de grabar
+
+- **Grabar Trigger Lab borra el firmware de fábrica del YC600 y no hay vuelta atrás.** El chip viene con
+  protección de lectura (RDP nivel 1): su firmware **no se puede leer ni respaldar**, y al conectar el J-Link
+  el chip se desbloquea borrando la flash. Después de eso, el equipo solo funciona con Trigger Lab (o con un
+  firmware que le entregue el fabricante).
+- **Los patrones de la EEPROM no se pierden.** Los 100 patrones de fábrica quedan intactos y Trigger Lab los
+  lee y los genera.
+- **Solo está probado en el YC600 con microcontrolador STM32F030C8T6.** Abra el equipo y confirme el chip
+  antes de grabar. Otras revisiones de la placa pueden tener otras conexiones.
+- **Uso bajo su propia responsabilidad** (ver [Licencia](#licencia)). Pruebe primero en una ECU de banco, no
+  en un vehículo.
+
+---
+
+## Qué hace
+
+**En el equipo (firmware 1.4)**
+- **RPM reales** de 1 a 30 000, controladas con los botones o en vivo desde el Studio.
+- **Más de 200 patrones:** los 100 de fábrica, 111 lugares para patrones propios y la biblioteca Trigger Lab
+  (60-2, 36-2, 36-1, 24-1, 12-1, 4-1, con y sin leva, Toyota 4A 4+1, Toyota NE24 + G1/G2/G4, Honda 24+4+1 y
+  16+4+1, distribuidores Hall…).
+- **Salidas magnéticas bipolares ±12 V** como el equipo original (o 0/12 V), aisladas.
+- **Salidas Hall** con amplitud ajustable por la perilla, **medida y mostrada en pantalla**.
+- **IGF simulado en CH3** para ECU Toyota con encendedor (IGT/IGF), que cortan la inyección sin él.
+- **Fallas en vivo:** leva desfasada (cadena saltada o VVT), sin leva, sin cigüeñal, diente faltante, pulso
+  falso, giro inverso, señal intermitente y ruido.
+- **Modos de prueba:** RPM fija, rampa, barrido, ralentí inestable y arranque con compresiones.
+- **Pantalla con las ondas de cigüeñal y leva en vivo** y la rueda reconocida (por ejemplo `60-2 + leva 1`).
+- **Menú propio en español e inglés.** No hace falta la PC para usarlo.
+- **Actualización por USB:** el J-Link se usa una sola vez.
+
+**En la PC (Trigger Lab Studio)**
+- **Un botón para conectar.** Reconoce el equipo y se reconecta solo.
+- **Probar en vivo:** RPM, modos de prueba, fallas y un osciloscopio virtual que sigue al equipo.
+- **Crear patrones:** editor de 6 canales, **diseñador de ruedas** (N-M más pulsos de leva en grados) y
+  **captura desde una imagen** del osciloscopio o desde un CSV/WAV.
+- **Pestaña Equipo:** actualizar el firmware, ver, abrir, guardar y borrar los patrones del equipo, probar las
+  salidas y respaldar la EEPROM.
+- Compatible con los archivos `.yc` del programa original.
+
+---
+
+## Qué necesita
+
+| Para | Necesita |
+|---|---|
+| Grabar el firmware (**una sola vez**) | Un **J-Link** (V9 o compatible) y el programa **SEGGER J-Link Software** para Windows ([descarga](https://www.segger.com/downloads/jlink/)) |
+| Usar el equipo | Fuente de **12 a 24 V DC** |
+| Usar el Studio | PC con **Google Chrome** o **Microsoft Edge** (usan el USB del navegador) y el cable USB del YC600 |
+
+El YC600 usa un chip USB **CH340**. Windows 10 y 11 suelen instalar el controlador solos; si el equipo no
+aparece como puerto COM, instale el controlador CH340 del fabricante del chip (WCH).
+
+---
+
+## 1. Grabar el firmware (primera vez)
+
+1. Descargue este repositorio (**Code → Download ZIP**) y descomprímalo.
+2. Desconecte la fuente de 12 V. **Alimente el YC600 solo por USB.**
+3. Conecte el J-Link al **conector 1×4** de la placa: `+`, `−`, `SWDIO`, `SWCLK`.
+4. Cierre J-Flash si está abierto y haga doble clic en
+   [`firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat`](firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat).
+5. Espere a que diga **LISTO**. El equipo reinicia con el logo de Trigger Lab.
+
+El archivo que se graba es `trigger-lab-completo.hex` (cargador USB más firmware). Desde ahora, las
+actualizaciones se hacen por USB desde el Studio.
+
+> **No use J-Link Commander ni J-Flash "a mano"** sobre el chip con el perfil `STM32F030C8`, ni active la
+> protección de lectura ("Secure chip"): el `.bat` usa un script que evita desbloqueos y bloqueos
+> accidentales. Detalles en [`tools/jlink/LEAME.md`](tools/jlink/LEAME.md).
+
+## 2. Conectar el Studio
+
+1. Abra [`dist/trigger-lab-studio.html`](dist/trigger-lab-studio.html) con **Chrome** o **Edge**. Puede
+   guardarlo en el escritorio; funciona sin internet.
+2. Encienda el YC600 con su fuente y conecte el USB.
+3. Pulse **Conectar** (arriba a la derecha), elija el **USB-SERIAL CH340** y acepte.
+4. Si el Studio trae un firmware más nuevo, aparece el botón verde **Actualizar a x.y**: un clic y espere sin
+   desconectar.
+
+La próxima vez que abra el Studio se conecta solo.
+
+## 3. Conectar el equipo a la ECU
+
+| Canal | Tipo | Uso habitual | Salida |
+|---|---|---|---|
+| **CH1** | Hall | Cigüeñal (CKP) | 0 V a la amplitud de la perilla (desde 1,2 V hasta ~1 V menos que la fuente; máx. ~14 V) |
+| **CH2** | Hall | Leva (CMP) | igual |
+| **CH3** | Hall | Leva 2 o **IGF** | igual |
+| **CH4** | Magnético (VR) | Cigüeñal (CKP) | ±12 V, aislada |
+| **CH5** | Magnético (VR) | Leva (CMP) | ±12 V, aislada |
+| **CH6** | Magnético (VR) | Leva 2 | ±12 V, aislada |
+
+- Los patrones mandan la misma señal por la salida Hall y la magnética: el cigüeñal sale por CH1 **y** CH4, la
+  leva por CH2 **y** CH5. Use la que corresponda al sensor del vehículo.
+- **Hall:** las masas son comunes. Ajuste la perilla al voltaje que espera la ECU (normalmente 5 V o 12 V). Si
+  los LED Hall no encienden, la perilla está al mínimo.
+- **Magnético:** cada salida es aislada. Conecte `+` y `−` a las dos patas del sensor en la ECU. Si la ECU no
+  sincroniza, pruebe **Ajustes → Invertir VR** (es como dar vuelta los cables del sensor).
+- La onda magnética es cuadrada (±12 V), no senoidal. Las ECU detectan el cruce por cero, así que sincronizan
+  igual.
+
+## 4. Uso diario
+
+### Botones del equipo
+
+| Pantalla principal | En los menús |
+|---|---|
+| ▲ ▼ RPM ±50 (mantener: ±250) | ▲ ▼ moverse |
+| ◀ ▶ patrón anterior o siguiente | ◀ ▶ cambiar el valor |
+| **OK** abre el menú | **OK** elegir o iniciar |
+| **STOP/ESC** generar o parar | **ESC** volver |
+
+**Menú:** Patrones · Modo prueba · Fallas · Pantalla · Ajustes · Acerca de. El estado de cada opción se ve en
+verde, y las fallas activas en rojo.
+
+### Desde el Studio
+- **Elegir un patrón:** búsquelo en la biblioteca de la izquierda (por ejemplo «36-2» o «4A») y pulse
+  **Generar** en *Probar en vivo*.
+- **Cambiar las RPM:** con el control o escribiendo el número. Si las cambia con los botones del equipo, el
+  Studio las sigue.
+- **Modos de prueba y fallas:** en *Probar en vivo*. Actúan al instante y también se ven en la pantalla del
+  equipo.
+- **Guardar un patrón propio en el equipo:** *Equipo → Guardar en el equipo*. Se guarda en «Mis patrones»
+  (números 101 a 211) y queda disponible sin la PC.
+- **Crear un patrón:**
+  - **Editor:** dibuje los dientes con el mouse.
+  - **Rueda:** escriba la rueda (por ejemplo 36-2) y los pulsos de leva en grados.
+  - **Capturar:** abra o pegue (Ctrl+V) una captura del osciloscopio y encierre cada señal.
+
+### IGF para ECU Toyota
+Las ECU Toyota con encendedor (IGT/IGF), por ejemplo la del 4A-FE, **cortan la inyección si no reciben IGF**.
+
+1. Con el multímetro en **CH3 +**, ajuste la perilla Hall a **5 V**. En el Studio, escriba ese valor en
+   *Ajustes del equipo → Amplitud Hall → Corregir*.
+2. Conecte **CH3 +** a la pata **IGF** de la ECU, con masa común. ¡No la confunda con **IGT**!
+3. Active **Ajustes → IGF (CH3): 4 cil** (o 6 u 8). Valores probados: **fase 0°, ancho 30°**.
+
+La pantalla muestra `IGF 5.0V` en verde. Si la amplitud pasa de 7 V, muestra `IGF ALTO` y el CH3 queda en 0 V
+para proteger la ECU. Más detalles en el [LEAME del firmware](firmware/yc600-open/trigger-lab/LEAME.md#igf-simulado-ecu-toyota-con-igtigf).
+
+## 5. Actualizar
+
+Descargue la versión nueva de este repositorio, abra el `dist/trigger-lab-studio.html` nuevo, conecte y pulse
+**Actualizar a x.y**. Sus patrones y ajustes se conservan. Si la actualización se corta, conecte otra vez y
+repítala: el equipo se queda esperando en el cargador.
+
+---
+
+## Problemas frecuentes
+
+| Problema | Solución |
+|---|---|
+| «Conectar» no hace nada | Use **Chrome** o **Edge**. Firefox y Safari no tienen USB serie. |
+| La ventana para elegir el puerto sale vacía | El equipo tiene que estar **encendido con su fuente**: el chip USB se alimenta del equipo. Encienda primero el YC600 y después conecte el USB (o desconecte y vuelva a conectar el cable). Revise en el *Administrador de dispositivos* que aparezca el CH340. |
+| Después de apagar el equipo no se reconecta solo | El navegador olvida el permiso del CH340 cuando desaparece. Pulse **Conectar** una vez. |
+| Los LED Hall no encienden | La perilla de amplitud Hall está al mínimo. |
+| La ECU no reacciona | Revise el canal (Hall o magnético), pruebe **Invertir VR**, confirme que el patrón es el de ese motor y, en Toyota con IGT/IGF, active el **IGF**. |
+| El equipo quedó en «cargador» | Una actualización se cortó. Conecte y pulse **Instalar firmware**. |
+
+---
+
+## Para desarrolladores
+
+```
+src/index.html    interfaz del Studio (plantilla)
+src/core.js       formato .yc, trama USB, generador, detección de ruedas
+src/app.js        interfaz: biblioteca, editor, captura, rueda, en vivo, equipo
+firmware/yc600-open/trigger-lab/   firmware del YC600 (C, STM32F030) y su cargador USB
+patrones/         patrones .yc de la biblioteca (se compilan dentro del firmware)
+docs/             PROTOCOLO.md (USB y .yc), FIRMWARE.md, HARDWARE.md, INVESTIGACION.md
+tests/            pruebas del núcleo (Node) y de la interfaz (Chrome headless)
+```
+
+```bash
+python3 tools/build.py                       # arma dist/trigger-lab-studio.html
+sh firmware/yc600-open/trigger-lab/build.sh  # compila el firmware (clang, thumbv6m)
+python3 tools/mkfirmware.py                  # arma el .hex completo y lo incluye en el Studio
+node tests/test_core.js                      # pruebas del núcleo
+python3 tests/test_ui.py                     # pruebas de interfaz (playwright y Chrome)
+```
+
+El firmware se prueba sin hardware con el simulador de `firmware/yc600-open/trigger-lab/test/`
+(`sim.cpp`, `test_boot.py`).
+
+## Cómo contribuir
+
+- **Patrones de vehículos:** capture la señal real, guárdela como `.yc` en `patrones/` y abra un *pull request*
+  indicando marca, modelo, año, motor, tipo de sensor y quién lo verificó.
+- **Errores y propuestas:** abra un *issue* con el modelo de ECU, el patrón y, si puede, una captura del
+  osciloscopio.
+
+## Licencia
+
+MIT, ver [LICENSE](LICENSE). El software se entrega «tal cual», sin garantías. Este repositorio no incluye
+software, firmware, controladores, manuales ni patrones del fabricante del YC600.
+
+---
+
+## English (short)
+
+**Trigger Lab** is open-source replacement firmware for the YC600 crank/cam signal generator (STM32F030C8T6),
+plus **Trigger Lab Studio**, a single-file web app (Chrome/Edge, Web Serial). Features: real RPM controlled
+live, 200+ patterns (factory, user and built-in library), bipolar ±12 V VR outputs, measured Hall amplitude,
+simulated Toyota IGF on CH3, live fault injection, test modes (ramp, sweep, unstable idle, cranking), a
+bilingual on-device menu (Spanish/English) and USB firmware updates.
+
+**Warning:** flashing Trigger Lab permanently erases the factory firmware (the chip is read-protected and
+cannot be backed up). The pattern EEPROM is preserved. Flash once with a J-Link using
+`firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat` (USB power only), then open
+`dist/trigger-lab-studio.html` in Chrome or Edge and click **Conectar**. Not affiliated with the YC600
+manufacturer. MIT License.

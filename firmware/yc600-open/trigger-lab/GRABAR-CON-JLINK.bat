@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Grabar Trigger Lab firmware 1.0
+title Grabar firmware Trigger Lab
 
 set "JL="
 for /d %%D in ("%ProgramFiles%\SEGGER\JLink*") do if exist "%%~D\JLink.exe" set "JL=%%~D\JLink.exe"
@@ -11,7 +11,7 @@ if not defined JL goto nojl
 if not exist "%~dp0trigger-lab-completo.hex" goto nohex
 
 echo.
-echo  Trigger Lab firmware 1.0 - grabacion por J-Link
+echo  Trigger Lab - grabacion del firmware por J-Link
 echo  ------------------------------------------------
 echo  J-Link:  %JL%
 echo  Archivo: trigger-lab-completo.hex (cargador USB + firmware)
