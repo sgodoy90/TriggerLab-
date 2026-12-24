@@ -30,4 +30,4 @@ Para aportar el patrón de un vehículo, póngalo en `vehiculos/` con un nombre 
 
 | Archivo | Vehículo | Motor | Sensores | Verificado por |
 |---|---|---|---|---|
-| _(vacío: ¡sea el primero!)_ | | | | |
+| HYUNDAI 1.6 GDI.yc | Hyundai Veloster 2013; Kia / Hyundai Soul (AM) 2008–2014 | G4FD 1.6 GDI | Cigüeñal 60-2 inductivo (CH4), leva de admisión Hall (CH2) y de escape Hall (CH3) | Medido sobre registros de PicoScope de [Rotkee](https://rotkee.com/en/waveform-library); falta probarlo en una ECU |

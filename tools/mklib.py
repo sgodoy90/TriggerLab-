@@ -47,7 +47,8 @@ def encode(p, cyc, name):
     return bytes(h + data)
 
 if __name__ == '__main__':
-    files = sorted((root / 'patrones').rglob('*.yc'), key=lambda f: f.stem.upper())
+    # los de vehiculos/ van al final: el equipo recuerda el último patrón por número y no debe correrse al agregar uno
+    files = sorted((root / 'patrones').rglob('*.yc'), key=lambda f: (f.parent.name == 'vehiculos', f.stem.upper()))
     recs = []
     for f in files:
         p = [to_ch(b) for b in parse_yc(f.read_text(encoding='utf-8-sig'))]

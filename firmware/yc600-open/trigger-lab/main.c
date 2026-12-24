@@ -31,7 +31,7 @@
 #ifndef REG
 #define REG(a) (*(volatile uint32_t *)(a))
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.6.0 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.6.1 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
