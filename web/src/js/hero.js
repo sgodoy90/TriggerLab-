@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Core } from './trace.js';
 import { $, $$, h, studioURL } from './common.js';
+import { crearEquipo } from './equipo.js';
 
 const TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
 export const PRESETS = [
@@ -30,7 +31,7 @@ function rebuildSignal() {
   try { const g = Core.generate({ cycle: 720, crank, cam: { on: true, pulses: st.cam, channels: [2, 5] } }); st.pat = { n: g.n, d: g.d, cycle: 720 }; } catch { st.pat = null; }
   const real = st.n - st.gaps.size;
   $('#hName').textContent = st.gaps.size ? groups() : `${st.n} dientes`;
-  $('#hTeeth').textContent = `${real} ${real === 1 ? 'diente' : 'dientes'} de ${st.n} posiciones` + (st.rot === 720 ? ', en el eje del distribuidor' : '');
+  $('#hTeeth').textContent = st.rot === 720 ? 'en el eje del distribuidor' : `${real} ${real === 1 ? 'diente' : 'dientes'} de ${st.n} posiciones`;
   if (st.pat) $('#hOpen').href = studioURL({ ...st.pat, nombre: $('#hName').textContent });
 }
 // 36-2-2-2 y no «36-6»: los huecos se nombran por grupos, como en el taller
@@ -41,6 +42,7 @@ function groups() {
   for (let i = 0, run = 0; i <= st.n; i++) { if (i < st.n && st.gaps.has((start + i) % st.n)) run++; else if (run) { out.push(run); run = 0; } }
   return [st.n, ...out].join('-');
 }
+const crankAt = d => { d = ((d % st.rot) + st.rot) % st.rot; const p = st.rot / st.n, k = Math.floor(d / p); return !st.gaps.has(k) && d - k * p < p / 2; };
 const camAt = d => { d = ((d % 720) + 720) % 720; return st.cam.some(p => (d >= p.start && d < p.start + p.width) || d + 720 < p.start + p.width); };
 
 /* ---- señal: lo nuevo sale del sensor (izquierda) y viaja a la derecha ---- */
@@ -89,7 +91,7 @@ export function startHero() {
   let gl = null;
   try { gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch { host.classList.add('nogl'); }
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 60);
-  let crank, cams, mat, matCam, group = new THREE.Group(), plate;
+  let crank, cams, mat, matCam, group = new THREE.Group(), plate, eq = null;
   if (gl) {
     gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
     host.append(gl.domElement);
@@ -116,6 +118,7 @@ export function startHero() {
       const c = new THREE.Mesh(new THREE.TubeGeometry(cur, 60, .075, 12), blk); c.castShadow = true; g.add(c); return g; };
     group.sensor = sensor([[-1.4, 0], [-1.85, -.1], [-2.15, -.9], [-1.7, -2.2], [-1.9, -3.6], [-1.6, -7]]); group.sensor2 = sensor([[-1.4, 0], [-2, 0], [-3.4, -.3], [-7, 0]]); group.add(group.sensor, group.sensor2);
   }
+  if (gl) { eq = crearEquipo(); scene.add(eq.grupo); }
   const SENS = Math.PI, R = 2.6, CAMPOS = [2.35, 2.35], RC = 1.5;   // sensores a la izquierda de cada rueda
   function rebuild() {
     rebuildSignal();
@@ -141,7 +144,10 @@ export function startHero() {
     cam.position.set(0, 0, wide ? 15.2 : 15.2 * Math.max(1, .82 / cam.aspect)); cam.lookAt(0, 0, 0);
     // en pantallas anchas la rueda se corre a la derecha y sale por abajo; en el teléfono va arriba del texto
     const halfW = Math.tan(rad(13)) * cam.position.z * cam.aspect;
-    group.position.set(wide ? Math.min(halfW - 2.9, halfW * .5) : .3, wide ? -.55 : -.5, 0); group.rotation.set(-.2, wide ? -.42 : -.3, .02); group.scale.setScalar(wide ? 1.06 : .93);
+    group.position.set(wide ? Math.min(halfW - 2.9, halfW * .5) : .3, wide ? -.4 : -.1, 0); group.rotation.set(-.2, wide ? -.42 : -.3, .02); group.scale.setScalar(wide ? 1.06 : .93);
+    // el equipo va delante de las ruedas, abajo a la derecha
+    const zE = 1.9, kE = wide ? .8 : .72, hE = halfW * (cam.position.z - zE) / cam.position.z;   // medio ancho visible a esa profundidad
+    eq.grupo.position.set(Math.min(hE - 2.02 * kE - (wide ? .42 : .1), group.position.x + 1.9), wide ? -1.36 : -1.5, zE); eq.grupo.rotation.set(-.2, wide ? -.3 : -.24, .03); eq.grupo.scale.setScalar(kE);
     const L = group.key; L.target.position.copy(group.position); L.position.set(group.position.x - 4, group.position.y + 6, 8);
     cam.updateProjectionMatrix();
   }
@@ -155,18 +161,23 @@ export function startHero() {
     const l = plate.worldToLocal(p.clone()), g = group.worldToLocal(p.clone()), rr = Math.hypot(l.x, l.y);
     return { r: rr, ang: Math.atan2(g.y, g.x), tooth: Math.floor((((Math.atan2(l.y, l.x) / TAU) * st.n % st.n) + st.n) % st.n) };
   }
-  host.addEventListener('pointerdown', e => { const q = hit(e); if (!q || q.r > R * 1.12) return; host.setPointerCapture(e.pointerId); st.drag = { last: q.ang, moved: 0, q, v: 0, t: performance.now() }; });
+  const enEquipo = e => { if (!eq) return null; const r = gl.domElement.getBoundingClientRect(); m2.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(m2, cam); const o = ray.intersectObject(eq.grupo, true)[0]; return o ? o.object : null; };
+  const orden = a => { const i = PRESETS.findIndex(p => p.id === actual), n = PRESETS.length;
+    if (a === 'der' || a === 'ok') pick(PRESETS[(i + 1) % n]); else if (a === 'izq') pick(PRESETS[(i < 0 ? n - 1 : i + n - 1) % n]); else { sl.value = Math.max(0, Math.min(240, +sl.value + (a === 'mas' ? 10 : -10))); show(); } };
+  host.addEventListener('pointerdown', e => { const m = enEquipo(e); if (m) { if (m.userData.act) { eq.pulsar(m); orden(m.userData.act); } return; } const q = hit(e); if (!q || q.r > R * 1.12) return; host.setPointerCapture(e.pointerId); st.drag = { last: q.ang, moved: 0, q, v: 0, t: performance.now() }; });
   host.addEventListener('pointermove', e => {
+    const m = st.drag ? null : enEquipo(e); if (m) { host.style.cursor = m.userData.act ? 'pointer' : ''; return; }
     const q = hit(e); if (!st.drag) { host.style.cursor = q && q.r < R * 1.06 ? (q.r > R * .86 ? 'pointer' : 'grab') : ''; return; }
     if (!q) return; let da = q.ang - st.drag.last; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU;
     st.drag.last = q.ang; st.drag.moved += Math.abs(da); const d = -da / TAU * st.rot, now = performance.now(); st.theta += d; st.drag.v = d / Math.max(8, now - st.drag.t) * 1000; st.drag.t = now; host.style.cursor = 'grabbing';
   });
   const up = () => { const d = st.drag; st.drag = null; if (!d) return; if (d.moved < .02 && d.q.r > R * .84) toggle(d.q.tooth); else st.vel = Math.max(-2500, Math.min(2500, d.v)); };
   host.addEventListener('pointerup', up); host.addEventListener('pointercancel', () => (st.drag = null));
-  function toggle(k) { st.gaps.has(k) ? st.gaps.delete(k) : st.gaps.add(k); $$('#hPre button').forEach(b => b.setAttribute('aria-pressed', 'false')); rebuild(); }
+  let actual = null;
+  function toggle(k) { actual = null; st.gaps.has(k) ? st.gaps.delete(k) : st.gaps.add(k); $$('#hPre button').forEach(b => b.setAttribute('aria-pressed', 'false')); rebuild(); }
   $('#hKnock').onclick = () => { const l = [...Array(st.n).keys()].filter(k => !st.gaps.has(k)); if (l.length > 1) toggle(l[Math.floor(Math.random() * l.length)]); };
 
-  const pick = p => { Object.assign(st, { n: p.n, gaps: new Set(p.gaps), rot: p.rot || 360, cam: p.cam }); $$('#hPre button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === p.id))); rebuild(); };
+  const pick = p => { actual = p.id; Object.assign(st, { n: p.n, gaps: new Set(p.gaps), rot: p.rot || 360, cam: p.cam }); $$('#hPre button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === p.id))); rebuild(); };
   $('#hPre').append(...PRESETS.map(p => h('button', { 'data-id': p.id, onclick: () => pick(p) }, p.id)));
   const sl = $('#hRpm'), show = () => { st.rpm = +sl.value; $('#hRpmV').textContent = sl.value; };
   sl.oninput = show; if (still) sl.value = 0; show(); pick(PRESETS[1]); layout();
@@ -175,15 +186,15 @@ export function startHero() {
   let on = true, last = 0, vis = true;
   new IntersectionObserver(e => { on = e[0].isIntersecting; if (on && vis) requestAnimationFrame(tick); }).observe($('#inicio .hero'));
   document.addEventListener('visibilitychange', () => { vis = !document.hidden; if (vis && on) requestAnimationFrame(tick); });
-  let queued = false;
+  let queued = false, tEq = 0;
   function tick(t) {
     if (queued) return; const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
     if (!st.drag) { const want = st.rpm * 6; st.vel += (want - st.vel) * (1 - Math.exp(-dt * 1.6)); st.theta += st.vel * dt; } else st.vel = st.drag.v;
     st.theta = ((st.theta % 720) + 720) % 720;
     drawStrip();
-    if (gl) { plate.rotation.z = SENS - rad(st.theta * 360 / st.rot); cams.rotation.z = SENS2 - rad(st.theta / 2); gl.render(scene, cam); }
+    if (gl) { plate.rotation.z = SENS - rad(st.theta * 360 / st.rot); cams.rotation.z = SENS2 - rad(st.theta / 2); if (t - tEq > 45) { tEq = t; eq.dibujar($('#hName').textContent, st.rpm, st.theta, crankAt, camAt, st.n > 30 ? 5400 / st.n : 720); } gl.render(scene, cam); }
     if (on && vis) { queued = true; requestAnimationFrame(x => { queued = false; tick(x); }); }
   }
   requestAnimationFrame(tick);
-  window.__hero = { st, hit, toggle };
+  window.__hero = { st, hit, toggle, eq, cam, enEquipo };
 }
