@@ -44,6 +44,7 @@ function groups() {
 const camAt = d => { d = ((d % 720) + 720) % 720; return st.cam.some(p => (d >= p.start && d < p.start + p.width) || d + 720 < p.start + p.width); };
 
 /* ---- señal: lo nuevo sale del sensor (izquierda) y viaja a la derecha ---- */
+const graf = () => document.documentElement.dataset.tema === 'grafito';
 let cv, cx, cw = 0, chh = 0, dpr = 1;
 function sizeStrip() { const r = cv.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); cw = r.width; chh = r.height; cv.width = cw * dpr; cv.height = chh * dpr; }
 function drawStrip() {
@@ -51,10 +52,10 @@ function drawStrip() {
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, cw, chh);
   const mid = chh * 0.36, A = chh * 0.27 * amp, y1 = chh * 0.76, y0 = chh * 0.93;
   cx.strokeStyle = 'rgba(255,255,255,.14)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(0, mid + .5); cx.lineTo(cw, mid + .5); cx.stroke();
-  cx.lineJoin = 'round'; cx.lineWidth = 2.4; cx.strokeStyle = '#fff'; cx.beginPath();
+  cx.lineJoin = 'round'; cx.lineWidth = 2.4; cx.strokeStyle = graf() ? '#ffb01f' : '#fff'; cx.beginPath();
   for (let x = 0; x <= cw; x += 0.5) { const d = (((st.theta - x * k) % 720) + 720) % 720; cx.lineTo(x, mid - st.table[Math.floor(d * 4) % BINS] * A); }
   cx.stroke();
-  cx.strokeStyle = '#ff4a3d'; cx.beginPath();
+  cx.strokeStyle = graf() ? '#3fd0e0' : '#ff4a3d'; cx.beginPath();
   for (let x = 0; x <= cw; x += 1) cx.lineTo(x, camAt(st.theta - x * k) ? y1 : y0);
   cx.stroke();
 }
@@ -95,7 +96,8 @@ export function startHero() {
     const pm = new THREE.PMREMGenerator(gl); scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.62;
     const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(-4, 6, 7); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 7; key.shadow.bias = -0.0004;
     Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); scene.add(key, key.target); group.key = key;
-    const rim = new THREE.DirectionalLight(0xff3a28, 2.4); rim.position.set(6, -5, 2); scene.add(rim);   // el rojo del fondo, reflejado
+    const rim = new THREE.DirectionalLight(0xff3a28, 2.4); rim.position.set(6, -5, 2); scene.add(rim);   // el fondo, reflejado
+    const tint = () => { rim.color.set(graf() ? 0xbfd0dd : 0xff3a28); rim.intensity = graf() ? 0.9 : 2.4; }; tint(); addEventListener('tema', tint);
     const tex = turned();
     mat = new THREE.MeshStandardMaterial({ color: 0xaab0b5, metalness: 1, roughness: 0.78, roughnessMap: tex, bumpMap: tex, bumpScale: 0.12 });
     matCam = new THREE.MeshStandardMaterial({ color: 0x4a4f55, metalness: 0.9, roughness: 0.42 });
