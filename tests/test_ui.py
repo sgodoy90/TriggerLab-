@@ -138,8 +138,10 @@ async def main():
         await pg.evaluate('window.__f1cmds = []'); await pg.click('#fwOutEnd'); await pg.wait_for_timeout(900)
         oc = await pg.evaluate('window.__f1cmds')
         check('SLOT' in oc and 'R' in oc and ('G' in oc or 'S' in oc), f'al terminar la prueba de salidas vuelve el patrón y la marcha de antes ({oc[:6]})')
-        await pg.click('[data-aux=PB8] >> text=Alto'); await pg.wait_for_timeout(300)
+        check(not await pg.is_visible('[data-aux=PB8] >> text=Alto'), 'las patas auxiliares solo se ven en modo avanzado')
+        await pg.click('#advToggle'); await pg.click('[data-aux=PB8] >> text=Alto'); await pg.wait_for_timeout(300)
         check(await pg.evaluate('window.__f1io || ""') == 'IO PB8 1' and 'lee 1' in await pg.inner_text('#auxPB8'), 'pata auxiliar PB8 en alto desde el Studio')
+        await pg.click('#advToggle')
 
         # patrones guardados en el equipo: listar, guardar el del editor, abrir uno en el editor
         await pg.click('#fwPatsRead'); await pg.wait_for_timeout(500)
