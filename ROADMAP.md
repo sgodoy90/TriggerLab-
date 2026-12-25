@@ -11,6 +11,12 @@
 - Solo cuando el patrón cargado no usa ese canal.
 - Probado en el simulador. Falta confirmarlo con osciloscopio en el equipo real, sobre todo el CH6 a frecuencias altas.
 
+## 1.6.3 · El Studio en fase con el equipo (hecho)
+- El equipo informa su posición exacta y su hora; el osciloscopio del Studio la sigue sin deriva y sin saltos.
+- «**Calibrar con la PC**»: mide el error del reloj del equipo y corrige las RPM, sin osciloscopio.
+- Las fallas, la inversión y la segunda leva se ven en la pantalla del equipo y en el Studio.
+- Probado con el Studio real conectado al firmware simulado (`test/vivo/`). Falta repetirlo en el equipo real.
+
 ## 1.7 · VVT y tolerancia
 - VVT dinámico: barrido, saltos y curva por RPM.
 - Prueba de tolerancia de sincronía: corre la leva de a 1° y anota el rango que acepta la ECU.

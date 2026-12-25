@@ -8,14 +8,18 @@
 #include "../main.c"
 #undef main
 static std::mutex rxm;
-static std::map<uint32_t, uint32_t> mem;
+// VIVO: a la velocidad real y con el puerto serie a 115200, para conectarle el Studio (ver vivo/)
+static bool VIVO = false; static double VEL = 50;
+using mclk = std::chrono::steady_clock; static mclk::time_point tx_free = mclk::now();
+static const auto BYTE_T = std::chrono::nanoseconds(86806);
+static std::map<uint32_t, uint32_t> mem; static std::atomic<int> adc_raw{993};
 static std::deque<char> rx; static std::string tx; static std::mutex txm;
 static const uint32_t PBASE[4] = {0x48000000u, 0x48000400u, 0x48000800u, 0x48001400u};
 static int ext[64];                      // 0 flotante, 1 pull-up externo, 2 a masa (botón pulsado)
 static const int SDA_P = 0x37, SCL_P = 0x36;
 static uint8_t eep[65536];
 static std::atomic<uint32_t> nvic_en{0};
-static thread_local bool in_isr = false;
+static thread_local bool in_isr = false, in_isr_uart = false;
 static uint64_t isr_seq = 0, last_seq = ~0ull;   // una sola muestra por interrupción (la última escritura)
 static std::atomic<uint64_t> vt{0};      // tiempo virtual en ticks de 48 MHz
 struct Ev { uint64_t t; uint32_t odr; };
@@ -54,14 +58,17 @@ static void i2c_eval() {
   }
   prev_sda = sda; prev_scl = scl;
 }
-static std::recursive_mutex regm;
+static std::recursive_mutex regm; static uint32_t sh_psc = 0, sh_arr = 0; static mclk::time_point base_t = mclk::now(); static uint64_t step_vt = 0, step_dur = 1;
 static void lcd_byte(uint8_t b, bool data);
+void sim_idle() { if (VIVO) std::this_thread::sleep_for(std::chrono::microseconds(100)); }
 uint32_t sim_read(uint32_t a) {
+  if (VIVO && a == 0x4001381Cu && !in_isr_uart) std::this_thread::sleep_until(tx_free);      // esperar el puerto sin gastar CPU
   std::lock_guard<std::recursive_mutex> g(regm);
+  if (VIVO && a == 0x40000424u) { double v = std::chrono::duration<double>(mclk::now() - base_t).count() * 48e6 * VEL - (double)step_vt; return v < 0 ? 0 : (uint32_t)(v / (sh_psc + 1)); }
   if (a == 0x40021000u) return R(a) | (1u << 25);
   if (a == 0x40003808u) return 2u;                                            // SPI2: TXE, sin BSY
   if (a == 0x40021004u) return (R(a) & ~0xCu) | ((R(a) & 3u) << 2);
-  if (a == 0x4001381Cu) { std::lock_guard<std::mutex> g2(rxm); return (1u << 7) | (rx.empty() ? 0 : (1u << 5)); }
+  if (a == 0x4001381Cu) { std::lock_guard<std::mutex> g2(rxm); return ((!VIVO || mclk::now() >= tx_free) ? 1u << 7 : 0) | (rx.empty() ? 0 : (1u << 5)); }
   if (a == 0x40013824u) { std::lock_guard<std::mutex> g2(rxm); if (rx.empty()) return 0; char c = rx.front(); rx.pop_front(); return (uint8_t)c; }
   int p = port_of(a);
   if (p >= 0 && a - PBASE[p] == 0x10) {
@@ -78,14 +85,14 @@ uint32_t sim_read(uint32_t a) {
   return R(a);
 }
 // TIM3: registros de precarga y sombra
-static uint32_t sh_psc = 0, sh_arr = 0; static std::atomic<bool> tim_kick{false};
+static std::atomic<bool> tim_kick{false};
 // TIM14 y TIM16 (salidas auxiliares CH3 y CH6), con precarga, sobre el mismo tiempo virtual
 struct Aux { uint32_t base; int irq; uint32_t psc, arr; uint64_t next; };
 static Aux auxt[2] = {{0x40002000u, 19, 0, 0, 0}, {0x40014400u, 21, 0, 0, 0}};
 struct Ae { uint64_t t; uint32_t odr; }; static std::vector<Ae> aev[2]; static uint32_t both_on = 0;
 void sim_write(uint32_t a, uint32_t v) {
   std::lock_guard<std::recursive_mutex> g(regm);
-  if (a == 0x40013828u) { std::lock_guard<std::mutex> g2(txm); tx += (char)v; return; }
+  if (a == 0x40013828u) { std::lock_guard<std::mutex> g2(txm); tx += (char)v; if (VIVO) { auto n = mclk::now(); tx_free = (tx_free > n - BYTE_T ? tx_free : n) + BYTE_T; } return; }
   if (a == 0xE000E100u) { nvic_en |= v; return; }
   if (a == 0xE000E180u) { nvic_en &= ~v; return; }
   if (a == 0x40000414u && (v & 1)) { sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); tim_kick = true; return; } // EGR UG
@@ -103,7 +110,7 @@ void sim_write(uint32_t a, uint32_t v) {
   if (a == 0x40012408u) {   // ADC_CR: calibración instantánea, ADEN → ADRDY, ADSTART → EOC con 0,80 V en PA0
     uint32_t cr = v & ~((1u << 31) | (1u << 2));
     if (v & 1u) mem[0x40012400u] |= 1u;
-    if (v & (1u << 2)) { mem[0x40012400u] |= 1u << 2; mem[0x40012440u] = 993u; }
+    if (v & (1u << 2)) { mem[0x40012400u] |= 1u << 2; mem[0x40012440u] = (uint32_t)adc_raw; }
     mem[a] = cr; return;
   }
   if (a == 0x4000380Cu) { lcd_byte((uint8_t)v, (R(0x48000014u) >> 8) & 1u); return; }
@@ -138,16 +145,17 @@ static void dump_ppm(const char *path) {
   for (int y = 2; y < 130; y++) for (int x = 1; x < 161; x++) { uint16_t c = fb[y][x]; uint8_t rgb[3] = {(uint8_t)((c >> 11) << 3), (uint8_t)(((c >> 5) & 63) << 2), (uint8_t)((c & 31) << 3)}; fwrite(rgb, 1, 3, f); }
   fclose(f);
 }
-static uint32_t cc_lost = 0, cc_n = 0;
+static uint32_t cc_lost = 0, cc_n = 0; 
 static void tim_thread() {
   using clk = std::chrono::steady_clock; auto t0 = clk::now();
   while (!done) {
     bool on;
     { std::lock_guard<std::recursive_mutex> g(regm); on = (R(0x40000400u) & 1) && (R(0x4000040Cu) & 1); }
-    if (!on || !(nvic_en & (1u << 16))) { std::this_thread::sleep_for(std::chrono::microseconds(20)); { std::lock_guard<std::recursive_mutex> g(regm); aux_run(vt + 960); vt += 960; } t0 = clk::now() - std::chrono::nanoseconds(vt / 48 * 1000 / 50); continue; }
+    if (!on || !(nvic_en & (1u << 16))) { std::this_thread::sleep_for(std::chrono::microseconds(20)); { std::lock_guard<std::recursive_mutex> g(regm); aux_run(vt + 960); vt += 960; } t0 = clk::now() - std::chrono::nanoseconds((uint64_t)(vt / 48.0 * 1000 / VEL)); base_t = t0; continue; }
     uint64_t dur;
     { std::lock_guard<std::recursive_mutex> g(regm); if (tim_kick) tim_kick = false; dur = (uint64_t)(sh_psc + 1) * (sh_arr + 1); }
-    { std::lock_guard<std::recursive_mutex> g(regm); aux_run(vt + dur); vt += dur; sh_psc = R(0x40000428u); sh_arr = R(0x4000042Cu); in_isr = true; isr_seq++;
+    if (VIVO) { auto w = t0 + std::chrono::nanoseconds((uint64_t)((vt + dur) / 48.0 * 1000 / VEL)); if (w > clk::now()) std::this_thread::sleep_until(w); }
+    { std::unique_lock<std::recursive_mutex> g(regm); aux_run(vt + dur); vt += dur; sh_psc = R(0x40000428u); step_vt = vt; sh_arr = R(0x4000042Cu); in_isr = true; isr_seq++; step_dur = (uint64_t)(sh_psc + 1) * (sh_arr + 1);
       uint32_t st0 = idx; bool rev = f_rev; static uint64_t turn = 0; turn++; (void)turn;
       cc_pos = rev ? st0 + 1.0 : (double)st0; in_cc = false;
       mem[0x40000410u] = 1; mem[0x40000424u] = 0; TIM3_IRQHandler();
@@ -156,10 +164,12 @@ static void tim_thread() {
         uint32_t di = R(0x4000040Cu) & 6u; if (!di) break;
         uint32_t c1 = (di & 2) ? R(0x40000434u) : 0xFFFFFFFFu, c2 = (di & 4) ? R(0x40000438u) : 0xFFFFFFFFu, c = c1 < c2 ? c1 : c2;
         if (c > sh_arr) { cc_lost++; break; }
+        if (VIVO) { g.unlock(); std::this_thread::sleep_until(t0 + std::chrono::nanoseconds((uint64_t)((vt + (double)c * (sh_psc + 1)) / 48.0 * 1000 / VEL))); g.lock(); if (!(R(0x4000040Cu) & 6u)) break; }
         cc_pos = rev ? st0 + 1.0 - (double)c / (sh_arr + 1) : st0 + (double)c / (sh_arr + 1); in_cc = true;
         mem[0x40000410u] = (c1 == c ? 2u : 0u) | (c2 == c ? 4u : 0u); mem[0x40000424u] = c; TIM3_IRQHandler(); in_cc = false; cc_n++;
       }
       in_isr = false; }
+    if (VIVO) { if (evs.size() > 60000) { std::lock_guard<std::mutex> g3(evm); evs.clear(); fine.clear(); } continue; }
     // ritmo: 1 ms simulado (48 000 ticks) cada 20 µs reales, igual que SysTick
     auto target = t0 + std::chrono::nanoseconds(vt.load() * 1000 / 48 / 50);
     if (target > clk::now() + std::chrono::microseconds(50)) std::this_thread::sleep_until(target);
@@ -189,11 +199,31 @@ int main(int argc, char **argv) {
   put_slot(35, read_yc((dir + "TOYOTA 4A 4+1.yc").c_str()), "TOYOTA 4A-FE", 400);
   put_slot(36, read_yc((dir + "36-2 + LEVA 1.yc").c_str()), "36-2 + LEVA 1", 10);
   eep[0xFF80] = 35;
+  if (argc > 1 && !strcmp(argv[1], "--vivo")) {
+    VIVO = true; VEL = getenv("SIM_RELOJ") ? atof(getenv("SIM_RELOJ")) : 1;       // p. ej. 1.01: el oscilador del equipo adelanta un 1 %
+    if (getenv("SIM_LLENA")) for (int s = 1; s <= 100; s++) { char nm[40]; snprintf(nm, 40, s % 3 ? "BOSCH ME17-9-%d" : "MARCA LARGA MODELO MUY LARGO %d", s); put_slot(s, read_yc((dir + (s % 2 ? "60-2 + LEVA 1.yc" : "36-2.yc")).c_str()), nm, 100); }
+    if (const char *e = getenv("SIM_EEP")) if (FILE *f = fopen(e, "rb")) { (void)!fread(eep, 1, sizeof eep, f); fclose(f); }
+  }
   for (int pin : {0x03, 0x04, 0x05, 0x06, 0x07, 0x10}) ext[pin] = 1;   // botones sueltos
-  std::thread([] { for (;;) { std::this_thread::sleep_for(std::chrono::microseconds(20)); SysTick_Handler(); } }).detach();
-  std::thread([] { for (;;) { bool has; { std::lock_guard<std::mutex> g(rxm); has = !rx.empty(); } if (has) USART1_IRQHandler(); else std::this_thread::sleep_for(std::chrono::microseconds(30)); } }).detach();
+  std::thread([] { auto t = mclk::now(); for (;;) { if (VIVO) { t += std::chrono::nanoseconds((uint64_t)(1e6 / VEL)); std::this_thread::sleep_until(t); } else std::this_thread::sleep_for(std::chrono::microseconds(20)); SysTick_Handler(); } }).detach();
+  std::thread([] { for (;;) { bool has; { std::lock_guard<std::mutex> g(rxm); has = !rx.empty(); } if (has) { in_isr_uart = true; USART1_IRQHandler(); if (VIVO) std::this_thread::sleep_for(std::chrono::microseconds(30)); } else std::this_thread::sleep_for(std::chrono::microseconds(30)); } }).detach();
   std::thread(tim_thread).detach();
   std::thread([] { fw_main(); }).detach();
+  if (VIVO) {   // 0/1 = puerto serie; 3 = órdenes de prueba; 4 = lo que de verdad hace el equipo, cada 5 ms
+    std::thread([] { char b[512]; ssize_t n; while ((n = read(0, b, sizeof b)) > 0) for (ssize_t i = 0; i < n; i++) { std::lock_guard<std::mutex> g(rxm); rx.push_back(b[i]); } _exit(0); }).detach();
+    std::thread([] { for (;;) { std::string o; { std::lock_guard<std::mutex> g(txm); o.swap(tx); } if (o.size()) (void)!write(1, o.data(), o.size()); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } }).detach();
+    std::thread([] { FILE *f = fdopen(3, "r"); char l[256]; while (f && fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0;
+      if (l[0] == '+' || l[0] == '-') { std::lock_guard<std::recursive_mutex> g(regm); ext[strtol(l + 1, 0, 16)] = l[0] == '+' ? 2 : 1; }
+      else if (!strncmp(l, "SHOT ", 5)) { std::string t = std::string(l + 5) + ".tmp"; { std::lock_guard<std::recursive_mutex> g(regm); dump_ppm(t.c_str()); } rename(t.c_str(), l + 5); }
+      else if (!strncmp(l, "ADC ", 4)) adc_raw = atoi(l + 4);
+      else if (!strncmp(l, "EEP ", 4)) { FILE *q = fopen(l + 4, "wb"); fwrite(eep, 1, sizeof eep, q); fclose(q); } } }).detach();
+    for (;;) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); std::string o;
+      { std::lock_guard<std::recursive_mutex> g(regm); double now = std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count();
+        double vn = std::chrono::duration<double>(mclk::now() - base_t).count() * 48e6 * VEL, fr = gen_on ? (vn - (double)step_vt) / (double)step_dur : 0;
+        int out = f_rev ? (idx + 1) % nsteps : (idx + nsteps - 1) % nsteps; char b[200];
+        snprintf(b, 200, "%.2f %.3f %u %u %.3f %d %d %d %d %d %d %u %.3f\n", now, f_rev ? out + 1 - fr : out + fr, nsteps, cycle, cur16 / 16.0, gen_on, ph10[0] + pb10[0], ph10[1] + pb10[1], pid, scr, sel, R(0x48000414u) & 0x3FE, fr); o = b; }
+      if (write(4, o.data(), o.size()) < 0) _exit(0); }
+  }
   // guion: órdenes separadas por '|'; "@N" espera N ms simulados; "+PP"/"-PP" pulsa/suelta la pata PP (hex); "?M ch" mide
   std::string script = argc > 1 ? argv[1] : "?";
   size_t i = 0;

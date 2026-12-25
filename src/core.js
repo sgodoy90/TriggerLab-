@@ -311,14 +311,13 @@ const Core = (() => {
     else if (p.cycle === 720 && seg === n) label = `${R}/720`;
     else if (p.cycle === 720) label = `${R * 2}/720`;
     else label = `${R}`;
-    let cam = -1, ce = 0xFFFF;
-    for (let ch = 0; ch < 6; ch++) {
-      if (ch === best || same(ch, best)) continue;
-      const { r } = rises(ch, n);
-      if (r >= 1 && r < ce) { ce = r; cam = ch; }
+    let cam = -1, cam2 = -1;                                      // levas distintas, por canal: "leva 4+1"
+    for (let ch = 0; ch < 6 && cam2 < 0; ch++) {
+      if (ch === best || same(ch, best) || (cam >= 0 && same(ch, cam))) continue;
+      const { r } = rises(ch, n); if (!r) continue;
+      if (cam < 0) { cam = ch; label += ` + leva ${r}`; } else { cam2 = ch; label += `+${r}`; }
     }
-    if (cam >= 0) label += ` + leva ${ce}`;
-    return { label, crank: best + 1, cam: cam >= 0 ? cam + 1 : -1 };
+    return { label, crank: best + 1, cam: cam >= 0 ? cam + 1 : -1, cam2: cam2 >= 0 ? cam2 + 1 : -1 };
   }
   // Grupos de leva, igual que el firmware (gm): leva 2 = CH3/CH6, leva 1 = los demás que no copian al cigüeñal.
   function camGroups(p) {
@@ -386,7 +385,7 @@ const LIBRARY = [
   // PMS de compresión del cilindro 1: ~477° (por presión en cilindro). En las salidas Hall un 1 es 0 V: los pulsos marcan el tramo BAJO.
   { id: 'gdi16', cat: 'Cigüeñal + leva', name: 'HYUNDAI 1.6 GDI', title: 'Hyundai / Kia 1.6 GDI G4FD (Veloster, Soul, Accent): 60-2 + 2 levas', note: 'Medido sobre un registro real de un Veloster 2013 (70 ciclos, VVT en reposo) y comparado con uno de un Soul. Cigüeñal 60-2 inductivo: CH4. Levas Hall de media luna: admisión en CH2 y escape en CH3. La admisión queda a 0,3° de lo medido y el escape a 1°: para afinarlo, Desfase → Leva 2 = −1,0°. Probado en una ECU real: da RPM y no marca códigos de leva, con la polaridad predeterminada.', cfg: { cycle: 720, crank: W(60, 2), cam: CAM([{ start: 324, width: 357 }], [2]), cam2: CAM([{ start: 96, width: 357 }], [3]) } },
   // --- distribuidor (720°) ---
-  { id: '4afe', cat: 'Distribuidor', name: 'TOYOTA 4A 4+1', title: 'Toyota 4A-FE / 4A-GE viejo / Tercel: distribuidor NE 4 + G 1', note: 'Distribuidor con dos captadores inductivos: NE de 4 lóbulos (uno por cilindro) y G de 1 lóbulo por vuelta del distribuidor (720°). Confirmado en un 4A-FE de banco. Según Toyota, este NE da un pulso cada 180° de cigüeñal y la ECU toma ese pulso como 10° APMS (avance inicial); en motores con inyección simultánea la ECU casi no usa G. G va en el medio entre dos NE (máximo margen); si la ECU no sincroniza, muévala con Fallas → Fase leva. NE en CH4 (magnético) y CH1 (Hall); G en CH5 y CH2.', cfg: { cycle: 720, crank: W(4, 0, 720), cam: CAM([{ start: 127.5, width: 15 }]) } },
+  { id: '4afe', cat: 'Distribuidor', name: 'TOYOTA 4A 4+1', title: 'Toyota 4A-FE / 4A-GE viejo / Tercel: distribuidor NE 4 + G 1', note: 'Distribuidor con dos captadores inductivos: NE de 4 lóbulos (uno por cilindro) y G de 1 lóbulo por vuelta del distribuidor (720°). Confirmado en un 4A-FE de banco. Según Toyota, este NE da un pulso cada 180° de cigüeñal y la ECU toma ese pulso como 10° APMS (avance inicial); en motores con inyección simultánea la ECU casi no usa G. G va en el medio entre dos NE (máximo margen); si la ECU no sincroniza, muévala con Desfase → Leva 1. NE en CH4 (magnético) y CH1 (Hall); G en CH5 y CH2.', cfg: { cycle: 720, crank: W(4, 0, 720), cam: CAM([{ start: 127.5, width: 15 }]) } },
   { id: 'ne24g1', cat: 'Distribuidor', name: 'TOYOTA NE24 G1', title: 'Toyota distribuidor NE 24 + G 1 (4A-GE AE92 en adelante, 2JZ-GE, 4E-FTE…)', note: 'Rueda NE de 24 dientes (a menudo chiquita, abajo) y G de 1 diente por 720°. Cuente los pulsos girando el distribuidor a mano para saber cuál tiene el suyo.', cfg: { cycle: 720, crank: W(24, 0, 720), cam: CAM([{ start: 7.5, width: 15 }]) } },
   { id: 'ne24g4', cat: 'Distribuidor', name: 'TOYOTA NE24 G4', title: 'Toyota NE 24 + G de 4 dientes (algunos 4A-GE y 5A-FE)', note: 'Variante con rueda G de 4 dientes iguales por vuelta del distribuidor. Ángulos de G aproximados: verifique con una captura del vehículo.', cfg: { cycle: 720, crank: W(24, 0, 720), cam: CAM([{ start: 7.5, width: 15 }, { start: 187.5, width: 15 }, { start: 367.5, width: 15 }, { start: 547.5, width: 15 }]) } },
   { id: 'ne24g2', cat: 'Distribuidor', name: 'TOYOTA NE24 G1 G2', title: 'Toyota NE 24 + G1 + G2 (G2 a 360° de G1)', note: 'Distribuidores con dos captadores G (por ejemplo 4A-GE 20V, 3S-GE). G1 en CH2/CH5 y G2 en CH3/CH6, separados 360°.', cfg: { cycle: 720, crank: W(24, 0, 720), cam: CAM([{ start: 7.5, width: 15 }]), cam2: CAM([{ start: 367.5, width: 15 }], [3, 6]) } },

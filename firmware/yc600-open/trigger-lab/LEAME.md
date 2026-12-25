@@ -150,7 +150,7 @@ Para volver a F0 "Explorador" basta con grabar `../f0-explorador/GRABAR-CON-JLIN
 | Orden | Qué hace |
 |---|---|
 | `?` | Identificación y estado (`STUDIO-LIVE 1 n= cycle= rpm= run= mode= slot= idx= pid=`; `idx` = paso actual, `pid` cambia con cada patrón) |
-| `ST` | Solo el estado |
+| `ST` | Solo el estado. `at` = posición en centésimas de paso, `t` = reloj del equipo (ms) en ese instante, `r16` = RPM × 16 |
 | `P <ciclo> <n> <hex>` | Carga un patrón (2–512 pasos; bit0 = CH1 … bit5 = CH6) |
 | `R <rpm>` | RPM fija (0 = quieto) |
 | `G` / `S` | Generar / detener (salidas en reposo) |
@@ -180,7 +180,7 @@ Para volver a F0 "Explorador" basta con grabar `../f0-explorador/GRABAR-CON-JLIN
 | `VIEW 0\|1` | Pantalla: 0 = ciclo con cursor, 1 = osciloscopio |
 | `TDIV <ms>` | Escala de la vista osciloscopio (igual que el Studio: ventana de 10 divisiones) |
 | `INV <hex>` | Invierte canales (bit0 = CH1 …), por si una ECU espera la polaridad contraria |
-| `CAL <ppm>` | Corrige el reloj: si el osciloscopio mide 1 % menos de lo pedido, `CAL -10000` |
+| `CAL <ppm>` | Corrige el reloj (el Studio lo mide solo: «Calibrar con la PC»): si el osciloscopio mide 1 % menos de lo pedido, `CAL -10000` |
 | `SAVE` / `AUTORUN 0\|1` | Guarda los ajustes en el equipo / generar al encender |
 | `I2C`, `E <dir> <n>`, `DUMP` | Lectura y respaldo de la EEPROM (pestaña Firmware abierto) |
 | `LCD SWAP`, `LCD ROT 0-3`, `LCD BGR 0\|1`, `LCD INV 0\|1`, `LCD OFS x y` | Ajustes de pantalla si no se ve bien |
@@ -202,7 +202,8 @@ Estos ajustes duran hasta apagar. Los valores por defecto (`ROT 3`, `OFS 1 2`) s
 
 ```sh
 ./build.sh
-clang++ -std=c++17 -O1 -pthread -o test/sim test/sim.cpp
+clang++ -std=c++17 -O2 -pthread -o test/sim test/sim.cpp
+python3 test/vivo/prueba_vivo.py    # el Studio en Chrome contra este firmware, en tiempo real (antes: npm install en web/)
 cd test && ./sim '@3000|MEASURE|SLOT 1|R 3000|@300|MEASURE|SHOT /tmp/pantalla.ppm' ../../../../patrones/
 ```
 

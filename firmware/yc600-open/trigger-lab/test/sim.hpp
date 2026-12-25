@@ -19,5 +19,7 @@ struct RegRef {
 #define REG(a) (RegRef{(uint32_t)(a)})
 #define REG8(a) (RegRef{(uint32_t)(a)})
 #define SIM 1
+void sim_idle();
+#define SIM_IDLE() sim_idle()
 #define main fw_main
 uint32_t _estack, _sidata, _sdata, _edata, _sbss, _ebss;

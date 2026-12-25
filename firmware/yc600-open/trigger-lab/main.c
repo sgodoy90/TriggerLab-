@@ -33,7 +33,10 @@
 #ifndef REG
 #define REG(a) (*(volatile uint32_t *)(a))
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.6.2 STM32F030C8"
+#ifndef SIM_IDLE
+#define SIM_IDLE()                              /* solo para el simulador: ceder el procesador de la PC */
+#endif
+#define VERSION "YC600-OPEN TRIGGER LAB 1.6.3 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -956,8 +959,8 @@ static void lcd_char(uint32_t x, uint32_t y, char ch, uint16_t fg, uint16_t bg, 
 }
 
 /* ---------------- rueda: descripción calculada de la señal (igual que Core.wheelLabel del Studio) ---------------- */
-typedef struct { char label[24]; int8_t crank, cam; } wheel_t;
-static wheel_t W = {"", -1, -1};          /* del patrón que se está generando */
+typedef struct { char label[24]; int8_t crank, cam, cam2; } wheel_t;
+static wheel_t W = {"", -1, -1, -1};          /* del patrón que se está generando */
 static const uint8_t *WP = pat; static uint16_t WN = 2;
 static uint16_t ch_edges(int ch) { uint16_t c = 0; for (uint16_t i = 0; i < WN; i++) if ((((WP[i] ^ WP[(i + 1) % WN]) >> ch) & 1u)) c++; return c; }
 static int ch_same(int a, int b) { for (uint16_t i = 0; i < WN; i++) if ((((WP[i] >> a) ^ (WP[i] >> b)) & 1u)) return 0; return 1; }
@@ -982,7 +985,7 @@ static void wheel_of(const uint8_t *p, uint16_t n, uint16_t cyc, wheel_t *w) {
   WP = p; WN = n;
   int best = -1; uint16_t be = 0;
   for (int ch = 0; ch < 6; ch++) { uint16_t e = ch_edges(ch); if (e > be) { be = e; best = ch; } }
-  w->crank = (int8_t)best; w->cam = -1;
+  w->crank = (int8_t)best; w->cam = w->cam2 = -1;
   char *d = w->label;
   if (best < 0 || be < 2) { put_s(d, "--")[0] = 0; w->crank = -1; return; }
   uint16_t seg = n;
@@ -997,14 +1000,12 @@ static void wheel_of(const uint8_t *p, uint16_t n, uint16_t cyc, wheel_t *w) {
   else if (cyc == 720 && seg == n) { d = put_u(d, R); d = put_s(d, "/720"); }
   else if (cyc == 720) { d = put_u(d, (uint32_t)R * 2u); d = put_s(d, "/720"); }
   else d = put_u(d, R);
-  uint16_t ce = 0xFFFF; int cam = -1;
-  for (int ch = 0; ch < 6; ch++) {
-    if (ch == best || ch_same(ch, best)) continue;
-    uint16_t mm, r = rises(ch, n, &mm);
-    if (r >= 1 && r < ce) { ce = r; cam = ch; }
+  for (int ch = 0; ch < 6 && w->cam2 < 0; ch++) {                /* levas distintas, por canal: "leva 4+1" */
+    uint16_t mm, r;
+    if (ch == best || ch_same(ch, best) || (w->cam >= 0 && ch_same(ch, w->cam)) || !(r = rises(ch, n, &mm))) continue;
+    if (w->cam < 0) { w->cam = (int8_t)ch; d = put_s(d, " + leva "); } else { w->cam2 = (int8_t)ch; *d++ = '+'; }
+    d = put_u(d, r);
   }
-  w->cam = (int8_t)cam;
-  if (cam >= 0) { d = put_s(d, " + leva "); d = put_u(d, ce); }
   *d = 0;
 }
 static void wheel_txt(const char *s, char *o) {   /* "60-2 + leva 1" -> "60-2 + cam 1" en inglés */
@@ -1151,24 +1152,45 @@ static void splash_progress(uint32_t k, uint32_t n) { if (scr != S_SPLASH) retur
 #define SX 28u
 #define SW 130u
 static uint8_t colv[SW];
-static void strip_buf(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, int ch, uint16_t col, int vw, uint32_t cur_idx, uint32_t sp16, int cursor, uint32_t off) {   /* off: pasos de atraso (desfase de leva) */
+/* nivel de un canal como sale del equipo: con el desfase, las fallas y la inversión (vivo), o tal cual está guardado */
+static uint32_t lvl_at(const uint8_t *p, uint32_t n, uint32_t i, int ch, uint32_t off, int vivo) {
+  uint32_t v = (uint32_t)(p[i >= off ? i - off : i + n - off] >> ch) & 1u;
+  if (!vivo) return v;
+  if ((m_crank >> ch) & 1u) {
+    if (ft_len && (i >= ft_start ? i - ft_start : i + n - ft_start) < ft_len) v = 0;
+    if (i == fx_pos) v = 1;
+  }
+  v = f_drop ? 0u : v & (uint32_t)(f_and >> ch);
+  return (v ^ (uint32_t)(inv_eff >> ch)) & 1u;
+}
+/* off: pasos de atraso (desfase de leva) */
+static void strip_buf(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, int ch, uint16_t col, int vw, uint32_t cur_idx, uint32_t sp16, int cursor, uint32_t off, int vivo) {
   if (ch < 0 || n < 2) { lcd_fill(SX, y, SW, sh, C_BG); return; }
-  WP = p; WN = (uint16_t)n;
-  uint32_t ed = ch_edges(ch), cx = 0xFFFF, prev = 0;
+  uint32_t ed = 0, mi = n, last = n, first = n, cx = 0xFFFF, prev = 0, pv = lvl_at(p, n, n - 1u, ch, 0, 0);
+  for (uint32_t i = 0; i < n; i++) {                              /* flancos y separación mínima entre dientes */
+    uint32_t v = (uint32_t)(p[i] >> ch) & 1u;
+    if (v != pv) { ed++; if (v) { if (last < n && i - last < mi) mi = i - last; if (first == n) first = i; last = i; } }
+    pv = v;
+  }
+  if (first < last && first + n - last < mi) mi = first + n - last;
   int dense = vw ? (uint32_t)(mul32(ed, sp16) >> 8) * 10u > n * 1536u : ed * 10u > SW * 6u;
   for (uint32_t x = 0; x < SW; x++) {
     uint32_t i, k;
     if (!vw) { i = udivmod(x * n, SW).q; k = x ? udivmod(i + n - prev, n).r : 1u; }
-    else { uint32_t back = (uint32_t)(mul32(SW - 1u - x, sp16) >> 16); i = udivmod(cur_idx + n * 64u - udivmod(back, n).r, n).r; k = (sp16 >> 16) + 1u; }
-    if (k > n) k = n;
-    uint32_t i0 = i; i = i >= off ? i - off : i + n - off;
-    uint8_t f = (uint8_t)((p[i] >> ch) & 1u);
-    for (uint32_t t = 0, jj = i; t < k; t++) {
-      uint32_t jp = jj ? jj - 1u : n - 1u;
-      if (((p[jj] >> ch) & 1u) && !((p[jp] >> ch) & 1u)) { f |= 2u; break; }
-      jj = jp;
+    else {                                                        /* hacia la izquierda, lo que ya salió; en giro inverso el índice baja */
+      uint32_t back = udivmod((uint32_t)(mul32(SW - 1u - x, sp16) >> 16), n).r; k = (sp16 >> 16) + 1u;
+      i = vivo && f_rev ? cur_idx + back : cur_idx + n - back; if (i >= n) i -= n;
     }
-    colv[x] = f; prev = i0;
+    if (dense && k < mi) k = mi;                                  /* dientes más finos que un punto: banda llena, y solo el hueco queda oscuro */
+    if (k > n) k = n;
+    prev = i;
+    uint8_t f = (uint8_t)lvl_at(p, n, i, ch, off, vivo);
+    for (uint32_t t = 0, j = i; dense && t < k; t++) {
+      uint32_t jp = j ? j - 1u : n - 1u;
+      if (lvl_at(p, n, j, ch, off, vivo) && !lvl_at(p, n, jp, ch, off, vivo)) { f |= 2u; break; }
+      j = jp;
+    }
+    colv[x] = f;
   }
   if (cursor) cx = udivmod(cur_idx * SW, n).q;
   lcd_window(SX, y, SX + SW - 1, y + sh - 1);
@@ -1182,6 +1204,14 @@ static void strip_buf(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, int
     }
   cs(1);
 }
+/* leva 1 y, si hay otra distinta, las dos en la misma franja: la 2 va abajo, en verde */
+static void cams_draw(uint32_t y, uint32_t sh, const uint8_t *p, uint32_t n, const wheel_t *w, int vw, uint32_t ci, uint32_t sp16, int cursor, int vivo) {
+  if (w->cam2 < 0) { strip_buf(y, sh, p, n, w->cam, C_CYAN, vw, ci, sp16, cursor, vivo ? ph_steps(w->cam) : 0, vivo); return; }
+  uint32_t h = sh / 2u, h2 = sh - h - 1u;
+  strip_buf(y, h, p, n, w->cam, C_CYAN, vw, ci, sp16, cursor, vivo ? ph_steps(w->cam) : 0, vivo);
+  lcd_fill(SX, y + h, SW, 1, C_BG);
+  strip_buf(y + h + 1u, h2, p, n, w->cam2, C_GRN, vw, ci, sp16, cursor, vivo ? ph_steps(w->cam2) : 0, vivo);
+}
 static void strips_draw(void) {
   if (scr != S_MAIN) return;
   uint32_t ci = idx, sp16 = 0;
@@ -1189,17 +1219,24 @@ static void strips_draw(void) {
     uint32_t sps8 = (uint32_t)udiv64((uint64_t)(rpm16 * nsteps) << 8, cycle == 720 ? 1920u : 960u);
     sp16 = (uint32_t)udiv64(mul32(sps8, tdiv_ms * 10u) << 8, 1000u * SW);
   }
-  strip_buf(75, 10, pat, nsteps, W.crank, C_ACC, view, ci, sp16, !view && gen_on, 0);
-  strip_buf(89, 10, pat, nsteps, W.cam, C_CYAN, view, ci, sp16, !view && gen_on, ph_steps(W.cam));
+  strip_buf(75, 10, pat, nsteps, W.crank, C_ACC, view, ci, sp16, !view && gen_on, 0, 1);
+  cams_draw(89, 10, pat, nsteps, &W, view, ci, sp16, !view && gen_on, 1);
 }
 
+/* texto más largo que su lugar: corre solo, un carácter cada 0,25 s, con una pausa en cada punta */
+static const char *marquee(const char *t, uint32_t w, uint32_t t0) {
+  uint32_t n = 0; while (t[n]) n++;
+  if (n <= w) return t;
+  uint32_t k = udivmod((ms - t0) >> 8, n - w + 11u).r;
+  return t + (k < 6u ? 0u : k - 5u > n - w ? n - w : k - 5u);
+}
 /* ---- pantalla principal ---- */
 static void main_update(void) {
   char b[24], *d;
   if (slot) { b[0] = 'P'; d = b + 1; if (slot < 10) *d++ = '0'; d = put_u(d, (uint32_t)slot); *d = 0; }
   else put_s(b, "USB")[0] = 0;
   header("TRIGGER LAB", b);
-  fset(&F_name, pname, C_WHITE, 0);
+  { static uint16_t np; static uint32_t t0; if (np != pid) { np = pid; t0 = ms; } fset(&F_name, marquee(pname, 20, t0), C_WHITE, 0); }
   { char wl[24]; wheel_txt(W.label, wl); fset(&F_wheel, wl, C_ACC, 0); }
   d = put_u(b, (cur16 + 8u) >> 4); *d = 0;
   fset(&F_rpm, b, C_ACC, 1);
@@ -1260,7 +1297,7 @@ static void slot_label(int s, char *o) { /* "35 TOYOTA 4A-FE" (o: 50 caracteres 
   *d = 0;
 }
 /* "+12.5": décimas de grado con signo */
-static char *put_d10(char *d, int32_t v) { *d++ = v < 0 ? '-' : '+'; if (v < 0) v = -v; udm_t o = udivmod((uint32_t)v, 10u); d = put_u(d, o.q); *d++ = '.'; return put_u(d, o.r); }
+static char *put_d10(char *d, int32_t v) { if (v) *d++ = v < 0 ? '-' : '+'; if (v < 0) v = -v; udm_t o = udivmod((uint32_t)v, 10u); d = put_u(d, o.q); *d++ = '.'; return put_u(d, o.r); }
 static char *put_ver(char *d) { const char *s = VERSION; while (*s < '0' || *s > '9' || s[1] != '.') s++; while (*s != ' ') *d++ = *s++; return d; }
 static const uint8_t PH_ST[] = {1, 5, 10, 50}; static uint8_t ph_st = 2; static int ph_msg = 0;   /* paso del ajuste; resultado de «Fijar» */
 static int ax_get(int k) { return !k && igf_cyl ? AX_IGF : ax_mode[k]; }
@@ -1279,7 +1316,9 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       if (i == 6) put_s(v, lang ? "English" : "Espanol")[0] = 0;
       if (i == 7) { put_ver(v)[0] = 0; vc = C_GRY; }
       lr(o, MENU_ITEMS[lang][i], v); break;
-    case S_PATS: { char t[50]; slot_label(ulist[gb + i], t); t[19] = 0; put_s(o, t)[0] = 0; row_vs = 19; return; }
+    case S_PATS: { char t[50]; slot_label(ulist[gb + i], t); const char *q = t;
+      if (i == sel) { static int ls = -1; static uint32_t t0; if (ls != ulist[gb + i]) { ls = ulist[gb + i]; t0 = ms; } q = marquee(t, 19, t0); }
+      int k = 0; while (k < 19 && q[k]) { o[k] = q[k]; k++; } o[k] = 0; row_vs = 19; return; }
     case S_GROUPS: { static const char *GL[2][3] = {{"Biblioteca", "Mis patrones", "Fabrica YC600"}, {"Library", "My patterns", "Factory YC600"}};
       int c = i == 0 ? g_end[2] - g_end[1] : i == 1 ? g_end[1] - g_end[0] : g_end[0];
       put_u(v, (uint32_t)c)[0] = 0; vc = C_GRY; lr(o, GL[lang][i], v); break; }
@@ -1307,7 +1346,7 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
     }
     case S_PHASE:
       if (i < 2) {
-        if (!gm[i]) { put_s(v, TX("sin uso", "unused"))[0] = 0; vc = C_GRY; }
+        if (!gm[i]) { put_s(v, TX("no usa", "unused"))[0] = 0; vc = C_GRY; }
         else { put_d10(v, ph10[i])[0] = 0; vc = ph10[i] ? C_ACC : C_GRN; }
         lr(o, i ? TX("Leva 2 CH3/6", "Cam 2 CH3/6") : TX("Leva 1 CH2/5", "Cam 1 CH2/5"), v);
       }
@@ -1327,7 +1366,7 @@ static void item_text(int i, char *o) {   /* deja en row_vs / row_vc dónde empi
       static const char *QL[2][6] = {{"", " Pulsos/km", " En alto", " Temp.", "", " Fase"}, {"", " Pulses/km", " High time", " Temp.", "", " Phase"}};
       int k = i >= 3, m = ax_get(k), r = k ? i - 3 : i; char *d = v;
       if (!r) { put_s(v, MN[lang][m])[0] = 0; vc = !m ? C_GRY : m != AX_IGF && ax_state(k) == 2 ? C_RED : C_GRN; lr(o, k ? "CH6 VR" : "CH3 Hall", v); break; }
-      if (m == AX_IGF) { d = put_u(d, r == 1 ? igf_cyl : igf_ph); if (r == 2) d = put_s(d, " gr"); }
+      if (m == AX_IGF) { d = put_u(d, r == 1 ? igf_cyl : igf_ph); if (r == 2) d = put_s(d, TX(" gr", " deg")); }
       else if (m) {
         int32_t x = r == 1 ? ax_p[k][m] : ax_q[k][m];
         if (m == AX_LVL) { if (r == 1) d = put_s(d, x ? TX("Alto", "High") : "0 V"); }
@@ -1364,8 +1403,7 @@ static void list_update(void) {
   if (sel >= top + vis) top = sel - vis + 1;
   char rt[8] = "", *d = rt;
   if (scr == S_PATS) { d = put_u(d, (uint32_t)(gc ? sel + 1 : 0)); *d++ = '/'; d = put_u(d, (uint32_t)gc); *d = 0; }
-  if (scr == S_PARAM) put_s(rt, MODE_SHOW[lang][pmd])[0] = 0;
-  header(scr == S_PATS ? GNAMES[lang][gsel] : TITLES[lang][scr], rt);
+  header(scr == S_PATS ? GNAMES[lang][gsel] : scr == S_PARAM ? MODE_SHOW[lang][pmd] : TITLES[lang][scr], rt);
   for (int r = 0; r < vis; r++) {
     int i = top + r; char t[21];
     uint8_t y = (uint8_t)(16 + r * 15);
@@ -1379,15 +1417,15 @@ static void list_update(void) {
       int s = ulist[gb + sel]; uint16_t nn, cc;
       pv_slot = s; pv_n = 0;
       if (slot_read(s, wbuf, &nn, &cc, 0)) { pv_n = nn; pv_c = cc; wheel_of(wbuf, pv_n, pv_c, &PW); }
-      else { put_s(PW.label, "--")[0] = 0; PW.crank = PW.cam = -1; }
+      else { put_s(PW.label, "--")[0] = 0; PW.crank = PW.cam = PW.cam2 = -1; }
       { char wl[24]; wheel_txt(PW.label, wl); row_draw(4, 73, wl, C_ACC, C_BG, 0); }
       lcd_fill(0, 88, 26, 25, C_BG);
       { const char *a = TX("CIG", "CKP"), *c = TX("LEV", "CMP");
         for (int k = 0; k < 3; k++) { lcd_char((uint32_t)k * 8u, 88, a[k], C_GRY, C_BG, 1); if (PW.cam >= 0) lcd_char((uint32_t)k * 8u, 100, c[k], C_GRY, C_BG, 1); } }
-      strip_buf(90, 9, wbuf, pv_n, PW.crank, C_ACC, 0, 0, 0, 0, 0);
-      strip_buf(102, 9, wbuf, pv_n, PW.cam, C_CYAN, 0, 0, 0, 0, 0);
+      strip_buf(90, 9, wbuf, pv_n, PW.crank, C_ACC, 0, 0, 0, 0, 0, 0);
+      cams_draw(102, 9, wbuf, pv_n, &PW, 0, 0, 0, 0, 0);
     }
-    hint(TX("OK cargar ESC atras", "OK load  ESC back"));
+    hint(gc ? TX("OK cargar ESC atras", "OK load  ESC back") : TX("ESC atras", "ESC back"));
   } else if (scr == S_FAULT) hint(sel == 7 ? TX("OK quitar ESC atras", "OK clear  ESC back") : TX("<> cambia ESC sale", "<> change ESC exit"));
   else if (scr == S_PHASE) hint(sel == 4 ? TX("OK guarda ESC sale", "OK save   ESC exit") : sel == 5 ? TX("OK a cero ESC sale", "OK zero   ESC exit") : TX("+ = leva adelantada", "+ = cam advanced"));
   else if (scr == S_AUX) { int k = sel >= 3; hint(ax_get(k) != AX_IGF && ax_state(k) == 2 ? TX("Lo usa el patron", "Used by the pattern") : TX("<> cambia ESC sale", "<> change ESC exit")); }
@@ -1584,11 +1622,26 @@ static uint32_t num(const char *s, int base) {
 }
 static int32_t snum(const char *s) { return *s == '-' ? -(int32_t)num(s + 1, 10) : (int32_t)num(s, 10); }
 static void ax_put(int k) { int m = ax_mode[k]; udec((uint32_t)m); uputc(','); sdec(ax_p[k][m]); uputc(','); sdec(ax_q[k][m]); uputc(','); udec((uint32_t)ax_state(k)); }   /* modo, p, q, estado */
+/* dónde va la señal ahora mismo, en centésimas de paso, y el reloj del equipo en ese instante: con las dos cosas
+   el Studio dibuja en fase aunque el mensaje tarde en llegar */
+static uint32_t pos_now(uint32_t *t) {
+  uint32_t n = nsteps, i, c, a, up;
+  REG(NVIC_ICER) = 1u << IRQ_TIM3;
+  *t = ms; c = REG(TIM3 + TIM_CNT); up = REG(TIM3 + TIM_SR) & 1u; i = idx; a = a_now;
+  if (up) { c = REG(TIM3 + TIM_CNT); a = a_next; }                /* el paso siguiente ya empezó y la interrupción espera */
+  REG(NVIC_ISER) = 1u << IRQ_TIM3;
+  if (!gen_on) return i * 100u;
+  c = c >= a ? 99u : udivmod(c * 100u, a).q;
+  if (f_rev) { if (!up) i++; return udivmod(i * 100u + 100u - c, n * 100u).r; }
+  if (!up) i = i ? i - 1u : n - 1u;
+  return i * 100u + c;
+}
 static void status_line(void) {
+  uint32_t t0, at = pos_now(&t0);
   uputs("STUDIO-LIVE 1 n="); udec(nsteps); uputs(" cycle="); udec(cycle); uputs(" rpm="); udec((cur16 + 8u) >> 4);
   uputs(" run="); uputc(run ? '1' : '0'); uputs(" mode="); uputs(MODE_NAME[mode]); uputs(" slot="); udec((uint32_t)slot);
-  uputs(" idx="); udec(idx); uputs(" pid="); udec(pid);
-  uputs(" flt="); uhex(flt, 2); uputs(" cam="); sdec((int32_t)udivmod((uint32_t)(ph10[0] < 0 ? -ph10[0] : ph10[0]) * nsteps + cycle * 5u, cycle * 10u).q * (ph10[0] > 0 ? -1 : 1)); uputs(" tooth="); udec(ft_k); uputs(" hv="); udec(hall_mv); uputs(" tdiv="); udec(tdiv_ms); uputs(" view="); udec(view);
+  uputs(" idx="); udec(idx); uputs(" pid="); udec(pid); uputs(" at="); udec(at); uputs(" t="); udec(t0); uputs(" r16="); udec(cur16);
+  uputs(" flt="); uhex(flt, 2); uputs(" cam="); sdec((int32_t)udivmod((uint32_t)(ph10[0] < 0 ? -ph10[0] : ph10[0]) * nsteps + cycle * 5u, cycle * 10u).q * (ph10[0] > 0 ? -1 : 1)); uputs(" tooth="); udec(ft_k); uputs(" inv="); uhex(inv, 2); uputs(" hv="); udec(hall_mv); uputs(" tdiv="); udec(tdiv_ms); uputs(" view="); udec(view);
   uputs(" ph="); sdec(ph10[0]); uputc(','); sdec(ph10[1]); uputs(" pf="); sdec(pb10[0]); uputc(','); sdec(pb10[1]); uputs(" cams="); uputc('0' + (gm[0] ? 1 : 0) + (gm[1] ? 2 : 0));
   uputs(" igf="); udec(igf_cyl); uputs(" aux="); ax_put(0); uputc('/'); ax_put(1); uputs("\r\n");
 }
@@ -1882,7 +1935,7 @@ int main(void) {
   ui_enter(S_MAIN); ui_update();
   uint32_t t10 = ms, tui = ms, twv = ms, tcfg = ms, thv = ms; uint32_t llen = 0; int ldrop = 0;
   for (;;) {
-    int c;
+    int c; SIM_IDLE();
     while ((c = ugetc()) >= 0) {
       if (c == '\r' || c == '\n') { if (ldrop) { ldrop = 0; uputs("ERR largo\r\n"); } else if (llen) { line[llen] = 0; handle(line); } llen = 0; }
       else if (ldrop) continue;                                /* renglón demasiado largo: se descarta entero, la cola no es una orden */
