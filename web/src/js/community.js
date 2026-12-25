@@ -84,6 +84,6 @@ export function initCommunity() {
   $('#tipos').append(...TIPOS.map(([v, l]) => h('button', { 'aria-pressed': String(!v), onclick: e => { S.tipo = v; $$('#tipos button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); load(); } }, l)));
   let t; $('#q').oninput = e => { S.q = e.target.value; clearTimeout(t); t = setTimeout(load, 220); };
   $('#more').onclick = () => load(true);
-  const pick = ['4afe', '60-2c', 'honda24', '36-2c3', '36-1c', 'ne24g2', '24-1c', '12-1c', 'hall4-1', '36-2c'];
+  const pick = ['4afe', 'gdi16', '60-2c', 'honda24', '36-2c3', '36-1c', 'ne24g2', '24-1c', '12-1c', 'hall4-1', '36-2c'];
   $('#rail').append(...pick.map(id => BASE.find(b => b.slug === 'base-' + id)).filter(Boolean).map(t => h('button', { onclick: () => detail(t) }, wheelSVG(t, 230), h('b', {}, t.nombre), h('span', {}, t.probado ? 'Probado en una ECU' : wheelName(t)))));
 }

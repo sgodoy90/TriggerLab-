@@ -25,12 +25,13 @@ npx wrangler login
 npx wrangler d1 create triggerlab          # copiar el database_id en wrangler.jsonc
 npx wrangler d1 execute triggerlab --remote --file worker/schema.sql
 npm run deploy
-npx wrangler secret put SAL                # cualquier texto largo al azar
+npx wrangler secret put SAL                # obligatorio: cualquier texto largo al azar, y no cambiarlo después
 npx wrangler secret put ADMIN              # contraseña de moderación, larga
 npx wrangler secret put ANTHROPIC_API_KEY  # sin esto la web funciona igual, pero sin IA
 ```
 
-El dominio propio se agrega en Cloudflare: Workers → triggerlab → Settings → Domains.
+El dominio propio se agrega en Cloudflare: Workers → triggerlab → Settings → Domains. Después, escribirlo en `sitio` de
+`src/config.js` (sin eso, WhatsApp y Facebook muestran los enlaces sin imagen) y el correo en `contacto`, y volver a publicar.
 
 **Anti-robots (recomendado antes de difundirla):** crear un widget en Cloudflare Turnstile, poner su clave pública en
 `TURNSTILE_SITEKEY` (`wrangler.jsonc`) y la privada con `npx wrangler secret put TURNSTILE_SECRET`.
@@ -51,6 +52,7 @@ curl -H "Authorization: Bearer $ADMIN" -d '{"slug":"…","accion":"mostrar"}' ht
 
 ## Privacidad
 
-La IP no se guarda: se usa una huella irreversible para los límites y los votos. Las capturas se vuelven a codificar en el
+La IP no se guarda: se usa una huella con sal para los límites (se borran a la semana) y los votos. En IPv6 cuenta la red /64.
+Lo que se le dice al visitante está en `#privacidad` (`src/index.html`): si cambia lo que se guarda, cambiarlo ahí también. Las capturas se vuelven a codificar en el
 navegador, así que no llevan ubicación ni datos del teléfono. La imagen que se analiza con IA se envía a la API de Claude y
 no queda en la base; solo se guarda una captura si la persona la adjunta al compartir.

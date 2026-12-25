@@ -253,6 +253,10 @@ async def main():
         check(not await pg.evaluate('Live.connected') and 'attn' in await pg.get_attribute('#connBtn', 'class'), 'equipo apagado: «Conectar» queda resaltado')
         await pg.evaluate('window.__serialFire("connect")'); await pg.wait_for_timeout(4500)
         check(await pg.evaluate('Live.connected') and await pg.evaluate('Link.kind') == 'tl', 'equipo prendido de nuevo: se reconecta solo')
+        # el navegador se queda trabado (un aviso abierto, la pestaña de fondo): eso no es un equipo mudo
+        await pg.evaluate("() => { window.__relinks = 0; const r = Link.relink; Link.relink = function () { window.__relinks++; return r.call(this); }; }")
+        await pg.evaluate("() => { const t = performance.now(); while (performance.now() - t < 5000); }"); await pg.wait_for_timeout(1500)
+        check(await pg.evaluate('window.__relinks') == 0 and await pg.evaluate('Live.connected'), 'una pausa larga del navegador no desconecta el equipo')
         # micro apagado con el USB alimentado por el cable: el Studio lo nota y se reconecta solo al volver
         await pg.evaluate('window.__mcuOff = true'); await pg.wait_for_timeout(4500)
         check(not await pg.evaluate('Live.connected') and 'Buscando' in await pg.inner_text('#connPill'), 'equipo mudo: el Studio suelta el puerto y lo busca')
@@ -266,6 +270,21 @@ async def main():
         check(await pg.evaluate('Link.kind') == 'tl', 'conectar otra vez después de desconectar')
         await pg.screenshot(path=str(SHOTS / 'envivo-f1.png'))
         await pg.click('#connBtn')
+        # nombres que vienen de un archivo ajeno: siempre texto
+        await pg.evaluate("""async () => { const q = Core.serializeYC({ n: 2, d: [9, 0], en: 'X', freq: 10, volt: 1 }).replace('1,X', '40,<img src=x onerror="window.__xss=1">MALO'); await importYCFiles([new File([q], 'a.yc')]); }""")
+        nm = await pg.evaluate("Lib.items[0].en"); check(len(nm) <= 17, f'nombre importado recortado a 17 ({nm})')
+        await pg.evaluate("Lib.items[0].en = '<img src=x onerror=\"window.__xss=1\">'; Lib.cat = 'Mis patrones'; Lib.render()")
+        await pg.evaluate("document.querySelector('#libList .danger').click()"); await pg.wait_for_timeout(400)
+        check('<img' in await pg.inner_text('#dlgB') and not await pg.evaluate('!!window.__xss'), 'el nombre de un patrón nunca se ejecuta como HTML')
+        await pg.click('#dlgA .pri'); await pg.wait_for_timeout(200)
+        # dos diálogos seguidos: el cierre del primero no cancela el segundo
+        r = await pg.evaluate("""async () => { const a = dialog('A', 'a'); document.querySelector('#dlgA .pri').click(); await a; const b = dialog('B', 'b'); let fin = false; b.then(() => (fin = true)); await sleep(200); const ab = document.querySelector('#dlg').open && !fin; document.querySelector('#dlgA .pri').click(); return [ab, await b]; }""")
+        check(r == [True, True], 'dos diálogos seguidos no se pisan')
+        # repetir ×2 y enlace de la web pegado con el Studio abierto
+        await pg.evaluate("Ed.open({ en: 'A', n: 8, d: [9,0,9,0,9,0,0,0], cycle: 360 }, { force: true })"); a = await pg.is_enabled('#btnDouble'); await pg.click('#btnDouble')
+        check(a and await pg.evaluate('Ed.p.n + "/" + Ed.p.cycle') == '16/720' and await pg.is_disabled('#btnDouble'), 'repetir ×2 pasa de 360° a 720° y ahí se apaga')
+        await pg.evaluate("Ed.dirty = false; location.hash = 't=' + btoa(JSON.stringify({ n: 4, d: [9, 0, 9, 18], cycle: 720, en: 'DE LA WEB' }))"); await pg.wait_for_timeout(300)
+        check(await pg.input_value('#edName') == 'DE LA WEB', 'un enlace de trigger se abre con el Studio ya abierto')
         check(not [e for e in errs if not e.startswith('FALLO')], 'sin errores de JavaScript')
         await b.close()
         fails = [e for e in errs]

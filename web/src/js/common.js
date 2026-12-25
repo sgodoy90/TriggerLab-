@@ -47,7 +47,7 @@ export function downloadYC(p) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 // dónde se probó cada patrón de la biblioteca: solo lo que se comprobó de verdad
-const TESTED = { '4afe': 'Probado en banco con la ECU Toyota 89661-02170 (4A-FE).' };
+const TESTED = { '4afe': 'Probado en banco con la ECU Toyota 89661-02170 (4A-FE).', gdi16: 'Probado en una ECU real: da RPM y no marca códigos de leva.' };
 export const BASE = LIBRARY.map(l => {
   const g = Core.generate(l.cfg);
   return { slug: 'base-' + l.id.replace('+', '-'), base: true, nombre: l.name, titulo: l.title, nota: l.note, n: g.n, d: g.d, cycle: l.cfg.cycle, tipo: l.cat, probado: TESTED[l.id] || '' };

@@ -12,7 +12,14 @@ const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const today = () => new Date().toISOString().slice(0, 10);
 // quién: huella irreversible de la IP, para límites y votos. La IP no se guarda.
-const who = (rq, env) => sha((env.SAL || 'sin-sal') + '|' + (rq.headers.get('cf-connecting-ip') || 'local')).then(h => h.slice(0, 24));
+// Sin SAL la huella se podría revertir probando todas las IP, así que sin ella no se acepta nada.
+const who = (rq, env) => { if (!env.SAL) { console.error('Falta el secreto SAL'); throw new Bad('El servidor está sin terminar de configurar.', 503); } return sha(env.SAL + '|' + red(rq.headers.get('cf-connecting-ip') || 'local')).then(h => h.slice(0, 24)); };
+// en IPv6 una sola conexión tiene millones de direcciones: cuenta la red (/64), no la dirección
+export function red(ip) {
+  if (!ip.includes(':') || /^::ffff:[\d.]+$/i.test(ip)) return ip.replace(/^::ffff:/i, '');
+  const [a, b] = ip.split('::'), l = a ? a.split(':') : [], r = b ? b.split(':') : [], t = b === undefined ? l : [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r];
+  return t.slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(':') + '::/64';
+}
 
 async function body(rq, max) {
   if (+(rq.headers.get('content-length') || 0) > max) throw new Bad('El archivo es demasiado grande.', 413);
@@ -22,10 +29,15 @@ async function body(rq, max) {
 }
 async function human(rq, env, token) {
   if (!env.TURNSTILE_SECRET) return;
+  if (!env.TURNSTILE_SITEKEY) { console.error('Hay TURNSTILE_SECRET pero falta TURNSTILE_SITEKEY'); throw new Bad('El servidor está sin terminar de configurar.', 503); }
   const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: String(token || ''), remoteip: rq.headers.get('cf-connecting-ip') || '' }) }).then(r => r.json()).catch(() => null);
   if (!r?.success) throw new Bad('No pasó la comprobación anti-robots. Recargue la página e intente de nuevo.', 403);
 }
-const spend = async (env, que) => (await env.DB.prepare('INSERT INTO usos (dia, que, n) VALUES (?1, ?2, 1) ON CONFLICT (dia, que) DO UPDATE SET n = n + 1 RETURNING n').bind(today(), que).first()).n;
+const spend = async (env, que) => {
+  const n = (await env.DB.prepare('INSERT INTO usos (dia, que, n) VALUES (?1, ?2, 1) ON CONFLICT (dia, que) DO UPDATE SET n = n + 1 RETURNING n').bind(today(), que).first()).n;
+  if (n === 1) await env.DB.prepare('DELETE FROM usos WHERE dia < ?1').bind(new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)).run();   // los contadores viejos no se guardan
+  return n;
+};
 const refund = (env, que) => env.DB.prepare('UPDATE usos SET n = n - 1 WHERE dia = ?1 AND que = ?2').bind(today(), que).run();
 
 /* ---------- triggers ---------- */

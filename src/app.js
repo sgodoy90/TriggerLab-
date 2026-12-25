@@ -52,7 +52,7 @@ function dialog(title, body, buttons = [{ label: 'Aceptar', value: true, pri: tr
   const a = $('#dlgA'); a.innerHTML = '';
   return new Promise(res => {
     for (const bt of buttons) a.append(h('button', { class: 'btn' + (bt.pri ? ' pri' : ''), onclick: () => { d.close(); res(bt.value); } }, bt.label));
-    d.onclose = () => res(null);
+    d.onclose = () => { if (!d.open) res(null); };   /* el «close» de un diálogo anterior llega tarde: no es de este */
     d.showModal();
     const inp = b.querySelector('input'); if (inp) { inp.focus(); inp.select?.(); }
   });
@@ -257,7 +257,7 @@ const Lib = {
         h('button', { class: 'btn ic', title: 'Descargar .yc', onclick: e => { e.stopPropagation(); download(Core.fileNameYC(it), Core.serializeYC(it)); } }, '⤓'),
         it.src === 'user' ? h('button', { class: 'btn ic danger', title: 'Borrar', onclick: async e => {
           e.stopPropagation();
-          if (await dialog('Borrar patrón', `¿Borrar “${patName(it)}” de Mis patrones?`, [{ label: 'Cancelar', value: false }, { label: 'Borrar', value: true, pri: true }])) this.remove(it.id);
+          if (await dialog('Borrar patrón', h('p', {}, `¿Borrar “${patName(it)}” de Mis patrones?`), [{ label: 'Cancelar', value: false }, { label: 'Borrar', value: true, pri: true }])) this.remove(it.id);
         } }, '✕') : null);
       const chs = usedChannels(it).map(CH_NAME).join(' ');
       const el = h('div', { class: 'lib-item' + (this.selId === it.id ? ' on' : ''), title: it.note || it.file || '', onclick: () => Ed.open(it) },
@@ -352,7 +352,7 @@ const Ed = {
     $('#edRes').innerHTML = `${fmt(p.cycle / p.n, 2)}° por paso`;
     drawLCD($('#lcd'), p);
     $('#btnUndo').disabled = !this.hist.length; $('#btnRedo').disabled = !this.fut.length;
-    $('#btnDouble').disabled = p.n * 2 > Core.MAX_STEPS;
+    $('#btnDouble').disabled = p.n * 2 > Core.MAX_STEPS || p.cycle !== 360;
     this.stats();
     if (typeof Live !== 'undefined') Live.onPattern();
   },
@@ -479,7 +479,7 @@ const Ed = {
     if (op === 'left') p.d = [...p.d.slice(1), p.d[0]];
     if (op === 'right') p.d = [p.d[p.n - 1], ...p.d.slice(0, -1)];
     if (op === 'clear') p.d = p.d.map(() => 0);
-    if (op === 'double' && p.n * 2 <= Core.MAX_STEPS) { p.d = [...p.d, ...p.d]; p.n *= 2; if (p.cycle === 360) p.cycle = 720; this.fit(); }
+    if (op === 'double' && p.cycle === 360 && p.n * 2 <= Core.MAX_STEPS) { p.d = [...p.d, ...p.d]; p.n *= 2; p.cycle = 720; this.fit(); }
     this.touch(); this.fields();
   },
   async resize() {
@@ -1683,7 +1683,7 @@ const Live = {
       ? `Calibrado: 1 Hz = ${fmt(this.cal.k, 3)} pasos por segundo (medido con ${this.cal.hz} Hz → ${this.cal.rpm} rpm).`
       : 'Sin calibrar: se asume 1 Hz = 1 paso por segundo. Calibre una vez para que el valor sea exacto.');
     const cyc = 60000 / this.rpm * p.cycle / 360;
-    setT($("#lvInfo"), `${this.rpm} rpm · ciclo de ${fmt(cyc, 1)} ms · ${fmt(this.sps(this.rpm, p), 0)} pasos/s`);
+    setT($("#lvInfo"), `${this.rpm} rpm · ${this.rpm ? `ciclo de ${fmt(cyc, 1)} ms` : 'quieto'} · ${fmt(this.sps(this.rpm, p), 0)} pasos/s`);
   },
   cur() { return (this.connected && this.devPat) || Ed.p; },
   // IGF simulado en CH3: el osciloscopio y los LED lo muestran como sale del equipo (misma cuenta que igf_build del firmware).
@@ -1856,8 +1856,9 @@ const Live = {
     if (this.yc) {
       this.getN = 0; this.cmd('CFG');                         /* lee escala, vista e idioma del equipo; no los pisa */
       clearInterval(this.syncT); this.syncT = setInterval(() => {
-        if (this.connected && !Link.hold && !Fw.updating && Link.kind === 'tl' && performance.now() - (Link.lastRx || 0) > 3000) return Link.relink();   /* 3 s sin respuesta */
-        if (this.connected && !this.polling && !Link.hold) { this.stT = performance.now(); this.cmd('ST'); }
+        // cuatro preguntas seguidas sin respuesta. No alcanza con el reloj: con la pestaña de fondo o un aviso abierto el navegador frena todo
+        if (this.connected && !Link.hold && !Fw.updating && Link.kind === 'tl' && Link.miss >= 4 && performance.now() - (Link.lastRx || 0) > 2500) return Link.relink();
+        if (this.connected && !this.polling && !Link.hold) { this.stT = performance.now(); Link.miss++; this.cmd('ST'); }
       }, 700);
       this.cmd('ST');
     } else { this.sendPattern(); this.cmd('R ' + this.rpm); this.cmd('G'); this.running = true; this.ui(); }
@@ -1950,7 +1951,7 @@ const Live = {
     this.sweep = null;
     this.cmd(c);
     clearInterval(this.pollT); this.polling = md !== 'fix';
-    if (this.polling) this.pollT = setInterval(() => { if (this.connected && !Link.hold) { this.stT = performance.now(); this.cmd('ST'); } }, 250); else $('#mdNow').textContent = '';
+    if (this.polling) this.pollT = setInterval(() => { if (this.connected && !Link.hold) { this.stT = performance.now(); Link.miss++; this.cmd('ST'); } }, 250); else $('#mdNow').textContent = '';
   },
   async cmd(c) {
     if (!this.connected) return;
@@ -2346,6 +2347,7 @@ const Fw = {
     if (!this.connected || this.inBoot) return;
     this.outPrev = { slot: Live.devSlot || 0, rpm: Live.rpm, run: Live.running, pat: Live.devPat };
     await this.cmd('P 360 6 010204081020', /^(OK P|ERR)/, 2000);
+    Live.pid = null;                                            /* que «En vivo» vuelva a leer qué está saliendo */
     await this.cmd('R 10', /^(OK R|ERR)/, 2000); await this.cmd('G', /^(OK G|ERR)/, 2000);
     const t0 = performance.now();
     this.outT = setInterval(() => { const k = Math.floor((performance.now() - t0) / 1000) % 6; $('#fwOutNow').textContent = `Ahora: CH${k + 1} ${k < 3 ? '(Hall)' : '(VR)'}`; }, 200);
@@ -2359,6 +2361,7 @@ const Fw = {
       else await Live.sendPattern(o.pat || Ed.p);              /* el patrón venía del Studio (sin posición): se reenvía */
       await this.cmd('R ' + (o.rpm || 800), /^(OK R|ERR)/, 2000);
       await this.cmd(o.run ? 'G' : 'S', /^(OK G|OK S|ERR)/, 2000);
+      Live.pid = null;
     }
     this.ui();
   },
@@ -2379,7 +2382,7 @@ const Fw = {
       if (m[3] === '0' && this.mon) { this.btnPin = m[1]; $('#fwBtnPin').innerHTML = `<span>Cambió <b>${m[1]}</b> (pata ${m[2]})${this.notes[m[1]] ? ' · ya anotado: ' + this.notes[m[1]] : ''}. ¿Qué botón fue?</span>`; }
     }
   },
-  async send(t) { if (!Link.port) return; this.log('→ ' + t); await Link.write(t + '\n'); },
+  async send(t) { if (!Link.port) return; this.log('→ ' + t); try { await Link.write(t + '\n'); } catch (e) { this.log('Error al escribir: ' + e.message); } },
   cmd(t, until, timeout = 3000) {
     Link.hold++;                       // mientras espera respuesta, «En vivo» no pregunta el estado
     return new Promise(res => {
@@ -2557,7 +2560,7 @@ const Fw = {
       if (id) Link.identified('tl', id);
       toast('Firmware actualizado');
     } catch (e) {
-      set('No se completó: ' + e.message + '. El equipo quedó en el cargador; puede reintentar.', null);
+      set('No se completó: ' + e.message + (this.inBoot ? '. El equipo quedó en el cargador; puede reintentar.' : '. El firmware del equipo no se tocó.'), null);
       toast('Actualización no completada: ' + e.message, 'bad', 8000);
     } finally { this.updating = false; Link.hold = Math.max(0, Link.hold - 1); this.ui(); Link.ui(); }
   },
@@ -2576,7 +2579,7 @@ const Fw = {
 //   arduino Arduino Studio Live             → «Probar en vivo»
 //   fab     YC600 con firmware de fábrica   → «Fábrica»
 const Link = {
-  port: null, writer: null, reader: null, closing: false, connecting: false, kind: null, id: '', ver: '', line: '', lines: [], raw: [], hold: 0,
+  port: null, writer: null, reader: null, closing: false, connecting: false, kind: null, id: '', ver: '', line: '', lines: [], raw: [], hold: 0, miss: 0,
   init() {
     $('#connBtn').onclick = e => (this.kind ? this.disconnect() : this.connect({ all: e.shiftKey }));
     $('#connUpd').onclick = () => this.updateNow();
@@ -2678,7 +2681,7 @@ const Link = {
     }
   },
   onLine(l) {
-    this.lastRx = performance.now();
+    this.lastRx = performance.now(); this.miss = 0;
     this.lines.push(l); if (this.lines.length > 200) this.lines.shift();
     // el equipo se reinició (se apagó y prendió con el USB conectado): volver a sincronizar todo
     if (this.kind === 'tl' && /^YC600-OPEN .*TRIGGER LAB/.test(l) && !Fw.updating && !this.connecting && performance.now() - (this.idT || 0) > 1500) { this.identified('tl', l); return; }
@@ -2751,7 +2754,7 @@ const Link = {
     this.ui();
   },
   identified(kind, id) {
-    const was = this.kind; this.idT = performance.now(); this.lastRx = performance.now();
+    const was = this.kind; this.idT = this.lastRx = performance.now(); this.miss = 0;
     this.kind = kind; this.id = id.replace(/^YC600-OPEN /, '').replace(/ STM32\w+$/, ''); this.ver = ((id.match(/TRIGGER LAB ([\d.]+)/) || [])[1]) || '?';
     const gen = /TRIGGER LAB/.test(id);              // el F0 «Explorador» de diagnóstico no genera señales
     if (!gen) this.ver = (id.match(/(F\d) /) || [])[1] || '?';
@@ -2836,7 +2839,7 @@ async function importYCFiles(files, into = 'user') {
       p.cycle = inferCycle(p);
       p.file = f.webkitRelativePath || f.name;
       if (p.zh) { stripped++; p.zh = ''; } // sin prefijos chinos: el nombre queda solo en ASCII
-      if (!p.en.trim()) p.en = Core.toAscii(f.name.replace(/\.yc$/i, '')).trim().slice(0, 17) || 'IMPORTADO';
+      p.en = Core.toAscii(p.en).trim().slice(0, Core.MAX_EN) || Core.toAscii(f.name.replace(/\.yc$/i, '')).trim().slice(0, Core.MAX_EN) || 'IMPORTADO';
       pats.push(p); ok++;
     } catch (e) { bad.push(f.name); }
   }
@@ -2924,4 +2927,5 @@ window.addEventListener('DOMContentLoaded', () => {
   Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
   Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show('editor'));
+  window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */
 });

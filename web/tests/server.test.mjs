@@ -53,3 +53,12 @@ test('IA: pedido correcto, respuesta saneada, límite y reintegro si falla', asy
   assert.equal((await post('/api/analizar', { imagen: JPG })).s, 200); assert.equal((await post('/api/analizar', { imagen: JPG })).s, 429);
   assert.equal((await post('/api/analizar', { imagen: 'no' })).s, 400);
 });
+
+test('cabeceras de seguridad en las direcciones que de verdad se abren', async () => {
+  for (const [p, c] of [['/', "script-src 'self'"], ['/studio/', "connect-src 'none'"]]) { const r = await fetch(U + p); assert.equal(r.status, 200); assert.ok((r.headers.get('content-security-policy') || '').includes(c), p); assert.equal(r.headers.get('x-frame-options'), 'DENY'); }
+});
+test('una red IPv6 cuenta como una sola persona; sin SAL no se acepta nada', async () => {
+  const m = await import('../worker/index.js');
+  assert.equal(m.red('2001:db8:1:2::1'), m.red('2001:0db8:0001:0002:ffff:1:2:3')); assert.notEqual(m.red('2001:db8:1:2::1'), m.red('2001:db8:1:3::1')); assert.equal(m.red('190.1.2.3'), '190.1.2.3'); assert.equal(m.red('::ffff:190.1.2.3'), '190.1.2.3');
+  const rq = new Request('https://x.test/api/triggers', { method: 'POST', body: JSON.stringify(T1) }), r = await m.default.fetch(rq, {}); assert.equal(r.status, 503);
+});

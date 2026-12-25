@@ -21,7 +21,9 @@
  *   CYCLE 360|720 · INV <hex> · CAL <ppm> · ST
  *   I2C · E <dir> <n> · DUMP   lectura de la EEPROM (respaldo desde el Studio)
  *   LCD SWAP | ROT <0-3> | BGR <0|1> | INV <0|1> | OFS <x> <y>   ajuste de la pantalla
- * Las 100 posiciones de la EEPROM solo se leen; los ajustes van a un bloque propio de 16 bytes en 0xFFC0.
+ *   PUT · DEL · GETS       guardar, borrar y leer un patrón   PH · PHFIX   desfase de levas
+ *   IGF · AUX · FAULT      señales auxiliares y fallas        BOOT         pasar al cargador (la lista completa, en LEAME.md)
+ * Las 100 posiciones de fábrica solo se escriben con un PUT o un DEL explícito. Los ajustes van en bloques propios desde 0xFFC0.
  * Nunca activa la protección de lectura.
  * Licencia: GPL-3.0 (ver LICENSE en la raíz del repositorio).
  */
@@ -31,7 +33,7 @@
 #ifndef REG
 #define REG(a) (*(volatile uint32_t *)(a))
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.6.1 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.6.2 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -1637,6 +1639,7 @@ static void handle(char *l) {
   if (is_word(l, "SLOT")) {
     uint32_t s = num(skip(l), 10);
     if (!load_slot((int)s)) { uputs("ERR SLOT\r\n"); return; }
+    dirty_cfg = 1;                                             /* al encender vuelve a este, igual que si se elige con los botones */
     uputs("OK SLOT "); udec(s); uputs(" n="); udec(nsteps); uputs(" cycle="); udec(cycle); uputc(' '); uputs(pname); uputs("\r\n"); return;
   }
   if (is_word(l, "LIST")) {
@@ -1711,6 +1714,8 @@ static void handle(char *l) {
   }
   if (is_word(l, "VIEW")) { view = (uint8_t)(num(skip(l), 10) & 1u); uputs("OK VIEW\r\n"); return; }
   if (is_word(l, "BOOT")) {                                    /* entrar al cargador para actualizar por USB */
+    if (ax_dirty) cfg4_save();                                 /* lo que estaba por guardarse no se pierde al actualizar */
+    if (dirty_cfg) { cfg_save(); dirty_cfg = 0; }
     uputs("OK BOOT\r\n"); delay_ms(20);
     run = 0; gen_stop(); outputs_idle();
 #ifndef SIM
@@ -1779,7 +1784,7 @@ static void handle(char *l) {
   if (is_word(l, "LANG")) { lang = (uint8_t)(num(skip(l), 10) & 1u); if (scr != S_SPLASH) ui_enter(scr); uputs("OK LANG\r\n"); return; }
   if (is_word(l, "AUTORUN")) { autorun = (uint8_t)(num(skip(l), 10) & 1u); uputs("OK AUTORUN\r\n"); return; }
   if (is_word(l, "TDIV")) { uint32_t t = num(skip(l), 10); if (t < 1 || t > 200) { uputs("ERR TDIV\r\n"); return; } tdiv_ms = t; uputs("OK TDIV\r\n"); return; }
-  if (is_word(l, "CYCLE")) { uint32_t c = num(skip(l), 10); if (c != 360 && c != 720) { uputs("ERR CYCLE\r\n"); return; } cycle = (uint16_t)c; pid++; set_rate(cur16); wheel_detect(); uputs("OK CYCLE\r\n"); return; }
+  if (is_word(l, "CYCLE")) { uint32_t c = num(skip(l), 10); if (c != 360 && c != 720) { uputs("ERR CYCLE\r\n"); return; } cycle = (uint16_t)c; pid++; set_rate(cur16); wheel_detect(); igf_build(); uputs("OK CYCLE\r\n"); return; }
   if (is_word(l, "INV")) { inv = (uint8_t)(num(skip(l), 16) & 0x3F); rebuild_lut(); if (!gen_on) outputs_idle(); uputs("OK INV "); uhex(inv, 2); uputs("\r\n"); return; }
   if (is_word(l, "CAL")) { int32_t c = snum(skip(l)); if (c < -50000 || c > 50000) { uputs("ERR CAL\r\n"); return; } cal_ppm = c; set_rate(cur16); uputs("OK CAL "); sdec(c); uputs("\r\n"); return; }
   if (is_word(l, "I2C")) {
@@ -1875,13 +1880,14 @@ int main(void) {
   if (!run) { gen_stop(); outputs_idle(); }
   while (ms - t_splash < 1300u) {}
   ui_enter(S_MAIN); ui_update();
-  uint32_t t10 = ms, tui = ms, twv = ms, tcfg = ms, thv = ms; uint32_t llen = 0;
+  uint32_t t10 = ms, tui = ms, twv = ms, tcfg = ms, thv = ms; uint32_t llen = 0; int ldrop = 0;
   for (;;) {
     int c;
     while ((c = ugetc()) >= 0) {
-      if (c == '\r' || c == '\n') { if (llen) { line[llen] = 0; handle(line); llen = 0; } }
+      if (c == '\r' || c == '\n') { if (ldrop) { ldrop = 0; uputs("ERR largo\r\n"); } else if (llen) { line[llen] = 0; handle(line); } llen = 0; }
+      else if (ldrop) continue;                                /* renglón demasiado largo: se descarta entero, la cola no es una orden */
       else if (llen < sizeof(line) - 1) line[llen++] = (char)c;
-      else llen = 0;
+      else ldrop = 1;
     }
     if (ms - t10 >= 10u) { t10 += 10u; mode_tick(); btn_tick(); ax_tick(); }
     if (ms - tui >= 100u) { tui = ms; ui_update(); }

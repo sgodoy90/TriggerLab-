@@ -46,4 +46,11 @@ o = sim(B + 'AUX 3 2 100000 25|AUX 6 3 85 -20|@4500|E FFF0 13|AUX 6 1 401 2548|A
 e = bytes.fromhex(re.search(r'^E FFF0:([0-9A-F]+)', o, re.M)[1])
 ok(e[:2] == b'T4' and e[2:7] == bytes([0x12, 0xA0, 0x86, 25, 0]) and e[7:12] == bytes([3, 85, 0, 0xEC, 0xFF]) and (sum(e[:12]) + e[12]) & 255 == 255, 'se guarda solo en la EEPROM, en su bloque', e.hex())
 ok(o.count('ERR AUX') == 6 and re.findall(r'^AUX .*$', o, re.M)[-1].startswith('AUX 3,2,100000,25,1 6,3,85,-20,1'), 'valores fuera de rango: rechazados sin cambiar nada', o[-300:])
+# 1.6.2: detalles del protocolo
+o = sim('@1200|HALLCAL 5000|SLOT 319|R 800|G|IGF 4 0 30 0|CYCLE 360|@900|IGFCHK')
+ok('IGF pulsos=2 en grados' in o, 'cambiar el ciclo por USB rehace los pulsos del IGF', o[-200:])
+o = sim('@1200|' + 'A' * 1064 + 'S|@200|ST')
+ok('ERR largo' in o and 'OK S' not in o and re.search(r'run=1', o), 'la cola de un renglón demasiado largo no se toma como orden', o[-300:])
+o = sim('@1200|SLOT 305|AUX 3 1 77 2548|BOOT|@300|E FFC0 16|E FFF0 13'); a, b = (bytes.fromhex(x) for x in re.findall(r'^E FF[CF]0:([0-9A-F]+)', o, re.M))
+ok(a[7] | a[14] << 8 == 305 and b[2] & 15 == 1 and b[3] == 77, 'antes de actualizar se guardan el patrón elegido y las auxiliares', a.hex() + ' ' + b.hex())
 print('TODO OK' if not bad else f'{len(bad)} FALLOS'); sys.exit(bool(bad))

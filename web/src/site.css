@@ -69,6 +69,7 @@ dl{margin:34px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:
 .box .btn.line:first-child{margin-left:0}
 /* convertir */
 .pagehead{padding:clamp(30px,5vw,70px) var(--g) 28px}.pagehead h1{font-size:clamp(36px,5.6vw,86px)}.pagehead p{margin-top:16px;font-size:19px;color:var(--ink2)}
+.legal{padding:10px var(--g) clamp(60px,8vw,120px);max-width:calc(70ch + 2*var(--g))}.legal h2{font-size:clamp(24px,2.6vw,34px);margin:44px 0 0}.legal p{margin-top:14px;font-size:18px;line-height:1.55}
 .work{display:grid;grid-template-columns:minmax(0,1fr) 400px;border-top:1px solid var(--line);align-items:stretch;min-height:560px}
 .bench{background:var(--ink);color:#fff;display:flex;flex-direction:column;min-height:480px}
 .drop{flex:1;display:grid;place-content:center;justify-items:center;gap:14px;margin:22px;border:2px dashed #5a5e63;text-align:center;padding:20px}.bench.over .drop{border-color:#fff;background:#fff1}.drop .btn{background:var(--red)}.drop .btn:hover{background:#fff;color:var(--ink)}.drop input{position:absolute;opacity:0;width:1px;height:1px}.btn:focus-within{outline:3px solid #fff;outline-offset:3px}

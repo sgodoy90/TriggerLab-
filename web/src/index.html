@@ -108,12 +108,32 @@
   <div class="grid" id="grid"></div>
   <button class="btn big line more" id="more" hidden>Ver más</button>
 </div>
+
+<!-- ================= PRIVACIDAD Y CONDICIONES ================= -->
+<div class="view" id="privacidad" hidden>
+  <div class="pagehead"><h1>Privacidad y condiciones</h1><p>Corto y en claro: qué se guarda, qué no, y a qué se compromete cada uno.</p></div>
+  <div class="legal">
+    <h2>Qué se guarda</h2>
+    <p>No hay cuentas, publicidad ni programas que lo sigan. Si comparte un trigger, se guarda lo que escribió en el formulario, el patrón y, solo si usted la adjunta, la captura.</p>
+    <p>Su dirección IP no se guarda. Se guarda una huella hecha a partir de ella, que sirve para poner límites diarios y para contar uno solo por persona en «Lo probé y funcionó» y en «Reportar». Los contadores diarios se borran a la semana; la de esos dos avisos dura lo que dure el trigger.</p>
+    <p>«Guardar para mí» deja el trigger en su navegador, no en el servidor. El Studio también trabaja en su computadora: sus patrones y lo que habla con el equipo no salen de ahí.</p>
+    <h2>Las imágenes y la IA</h2>
+    <p>Medir una captura ocurre en su navegador. La imagen sale de su computadora solo en dos casos. Si la adjunta al compartir, se guarda con el trigger. Si pulsa «Analizar con IA», se envía a la API de Claude, de Anthropic, que la procesa según sus propias condiciones, y esta web no la guarda. No suba imágenes con datos personales, placas ni números de chasis.</p>
+    <p>La web y su base de datos funcionan en Cloudflare, que como cualquier alojamiento ve las conexiones. Al compartir o avisar puede aparecer su comprobación contra robots.</p>
+    <h2>Lo que comparte</h2>
+    <p>Comparta solo lo que sea suyo o pueda compartir. Al hacerlo, permite que cualquiera lo use, lo cambie y lo vuelva a compartir. Un trigger «privado» no sale en la lista, pero lo abre cualquiera que tenga el enlace.</p>
+    <p>Puede borrarlo cuando quiera desde «Los míos», en el mismo navegador con que lo subió. Lo que otros reporten se puede ocultar o borrar.</p>
+    <h2>Úselo con criterio</h2>
+    <p>Los triggers los suben personas y pueden tener errores. Pruébelos en una ECU de banco, nunca en un vehículo en marcha. El firmware y el Studio se entregan sin garantía, como dice la licencia GPL-3.0. Grabar el firmware borra el de fábrica para siempre.</p>
+    <p><a class="btn big line" data-cfg="contacto">Escribir por una duda o para retirar algo</a></p>
+  </div>
+</div>
 </main>
 
 <footer>
   <div class="fi"><p class="fbig">Libre, para que siga existiendo.</p>
   <div class="fc"><p>El firmware, el Studio y esta web son software libre bajo la licencia GPL-3.0. Úselos, cámbielos y compártalos; si publica una versión modificada, publique también su código.</p>
-  <p><a data-cfg="repo">GitHub</a><a data-cfg="donar">Apoyar el proyecto</a><a href="studio/index.html">Studio</a><a href="#comunidad">Comunidad</a></p>
+  <p><a data-cfg="repo">GitHub</a><a data-cfg="donar">Apoyar el proyecto</a><a href="studio/index.html">Studio</a><a href="#comunidad">Comunidad</a><a href="#privacidad">Privacidad y condiciones</a><a data-cfg="contacto">Contacto</a></p>
   <p class="fine">Proyecto independiente, sin relación con el fabricante del YC600.</p></div></div>
 </footer>
 <dialog id="dlg"></dialog>

@@ -13,7 +13,7 @@ class IA(BaseHTTPRequestHandler):
 threading.Thread(target=HTTPServer(('127.0.0.1', 8794), IA).serve_forever, daemon=True).start()
 shutil.rmtree('/tmp/tl-e2e', ignore_errors=True); env = {**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}
 subprocess.run(['npx', 'wrangler', 'd1', 'execute', 'triggerlab', '--local', '--persist-to', '/tmp/tl-e2e', '--file', 'worker/schema.sql'], cwd=CWD, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-srv = subprocess.Popen(['npx', 'wrangler', 'dev', '--port', '8793', '--ip', '127.0.0.1', '--persist-to', '/tmp/tl-e2e', '--var', 'ANTHROPIC_API_KEY:x', '--var', 'ANTHROPIC_URL:http://127.0.0.1:8794'], cwd=CWD, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+srv = subprocess.Popen(['npx', 'wrangler', 'dev', '--port', '8793', '--ip', '127.0.0.1', '--persist-to', '/tmp/tl-e2e', '--var', 'ANTHROPIC_API_KEY:x', '--var', 'ANTHROPIC_URL:http://127.0.0.1:8794', '--var', 'SAL:e2e'], cwd=CWD, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 async def main():
     for _ in range(80):
         try: urllib.request.urlopen(U + '/api/estado'); break
@@ -29,7 +29,7 @@ async def main():
         REPLY['senales'][0]['dientes'] = 60; await pg.click('#cAI'); await pg.wait_for_selector('.agree.no'); ck('se midió 36-2' in await pg.inner_text('.agree'), 'si la IA se equivoca, se avisa y vale la medición')
         await pg.fill('#cName', 'Corolla de prueba'); await pg.click('text=Compartir'); await pg.fill('#pMar', 'Toyota'); await pg.fill('#pMot', '1ZZ-FE'); await pg.fill('#pNot', '<img src=x onerror=alert(1)>'); await pg.check('#pFoto'); await pg.check('.dform input[required][type=checkbox]'); await pg.screenshot(path=SH / 'e-form.png')
         await pg.click('.dform button[type=submit]'); await pg.wait_for_selector('.dd h2'); ck(await pg.inner_text('.dd h2') == 'Corolla de prueba', 'se comparte y se abre'); ck(await pg.locator('.dd img:not(.evid)').count() == 0, 'el texto ajeno no se ejecuta como HTML')
-        await pg.wait_for_timeout(600); ck(await pg.evaluate("document.querySelector('.evid').naturalWidth") > 100, 'la captura adjunta se ve'); await pg.click('text=Lo probé y funcionó'); await pg.wait_for_timeout(500)
+        await pg.wait_for_timeout(600); ck(await pg.evaluate("document.querySelector('.evid').naturalWidth") > 100, 'la captura adjunta se ve'); await pg.click('.dd button:has-text("Lo probé")'); await pg.wait_for_timeout(500)
         await pg.goto(U + '/#comunidad'); await pg.reload(); await pg.fill('#q', '1zz'); await pg.wait_for_timeout(900); ck(await pg.locator('.card').count() == 1 and 'Probado en una ECU' in await pg.inner_text('.card'), 'aparece en la comunidad, probado')
         slug = (await pg.evaluate("fetch('/api/triggers?q=1zz').then(r=>r.json())"))['triggers'][0]['slug']; await pg.goto(U + '/t/' + slug); await pg.wait_for_selector('.dd h2'); ck(await pg.inner_text('.dd h2') == 'Corolla de prueba', 'el enlace compartido abre el trigger')
         await pg.click('.dd a.ink'); await pg.wait_for_selector('#sbName'); await pg.wait_for_timeout(600); ck('36-2' in await pg.inner_text('#sbWheel'), 'se abre en el Studio')
@@ -37,7 +37,7 @@ async def main():
         csv = 't,A,B\n' + '\n'.join(f'{i/1000},{0 if int(i/20)%36==35 else (5 if i/20%1<.5 else 0)},{5 if 400<i%1440<800 else 0}' for i in range(4500)); await pg.click('#cNew'); await pg.set_input_files('#cFile', {'name': 'osc.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()}); await pg.wait_for_timeout(500); ck(await pg.inner_text('#rName') == '36-1 + leva 1', 'archivo CSV → 36-1 + leva 1'); await pg.screenshot(path=SH / 'e-csv.png')
         ck(not err, f'sin errores en la consola {err[:3]}')
         m = await b.new_page(viewport={'width': 390, 'height': 844})
-        for v in ['inicio', 'convertir', 'comunidad']:
+        for v in ['inicio', 'convertir', 'comunidad', 'privacidad']:
             await m.goto(U + '/#' + v); await m.reload(); await m.wait_for_timeout(1500)
             if v == 'convertir': await m.click('#cSample'); await m.wait_for_timeout(800)
             ck(await m.evaluate('document.documentElement.scrollWidth') <= 390, f'{v} entra en un teléfono'); await m.screenshot(path=SH / f'm-{v}.png', full_page=v != 'comunidad')
