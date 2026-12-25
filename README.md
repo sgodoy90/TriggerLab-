@@ -21,8 +21,8 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 ## ⚠️ Lea esto antes de grabar
 
 - **Grabar Trigger Lab borra el firmware de fábrica del YC600 y no hay vuelta atrás.** El chip viene con
-  protección de lectura (RDP nivel 1): su firmware **no se puede leer ni respaldar**, y al conectar el J-Link
-  el chip se desbloquea borrando la flash. Después de eso, el equipo solo funciona con Trigger Lab (o con un
+  protección de lectura (RDP nivel 1): su firmware **no se puede leer ni respaldar**, y para grabarlo
+  hay que quitar esa protección, lo que borra la flash. Después de eso, el equipo solo funciona con Trigger Lab (o con un
   firmware que le entregue el fabricante).
 - **Los patrones de la EEPROM no se pierden.** Los 100 patrones de fábrica quedan intactos y Trigger Lab los
   lee y los genera.
@@ -81,19 +81,33 @@ aparece como puerto COM, instale el controlador CH340 del fabricante del chip (W
 
 ## 1. Grabar el firmware (primera vez)
 
-1. Descargue este repositorio (**Code → Download ZIP**) y descomprímalo.
-2. Desconecte la fuente de 12 V. **Alimente el YC600 solo por USB.**
-3. Conecte el J-Link al **conector 1×4** de la placa: `+`, `−`, `SWDIO`, `SWCLK`.
-4. Cierre J-Flash si está abierto y haga doble clic en
-   [`firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat`](firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat).
-5. Espere a que diga **LISTO**. El equipo reinicia con el logo de Trigger Lab.
+![Dónde se conecta](web/src/img/grabar-placa.jpg)
 
-El archivo que se graba es `trigger-lab-completo.hex` (cargador USB más firmware). Desde ahora, las
-actualizaciones se hacen por USB desde el Studio.
+1. Instale el programa de SEGGER (ver la tabla de arriba) y baje
+   [`dist/Trigger Lab Grabador.exe`](dist/Trigger%20Lab%20Grabador.exe). Trae el firmware adentro.
+2. Abra el equipo y conecte los cuatro hilos del J-Link al conector marcado `+` y `−`:
 
-> **No use J-Link Commander ni J-Flash "a mano"** sobre el chip con el perfil `STM32F030C8`, ni active la
-> protección de lectura ("Secure chip"): el `.bat` usa un script que evita desbloqueos y bloqueos
-> accidentales. Detalles en [`tools/jlink/LEAME.md`](tools/jlink/LEAME.md).
+   | En la placa | J-Link (20 pines) |
+   |---|---|
+   | 1 (cuadrada, `+`) | 1 · VTref |
+   | 2 · SWDIO | 7 · SWDIO |
+   | 3 · SWCLK | 9 · SWCLK |
+   | 4 (`−`) | 4 · GND |
+
+   Guíese por el nombre: en el J-Link las señales pueden venir en el orden contrario (espejo). Si SWDIO y SWCLK quedan
+   cambiados no se daña nada, solo no conecta.
+3. Desconecte la fuente de 12 V. **Encienda el YC600 solo por USB** y conecte el J-Link a la PC.
+4. Abra el grabador y presione **Comprobar conexión**: solo lee, no graba. Con los cuatro pasos en verde, marque la
+   casilla y presione **Grabar**.
+5. Al terminar, quite el J-Link y encienda el equipo con su fuente: tiene que salir el logo de Trigger Lab.
+
+La guía completa, con fotos y para usar sin internet, está en
+[`dist/Guia primera grabacion.html`](dist/Guia%20primera%20grabacion.html). Desde aquí, las actualizaciones se hacen por
+USB desde el Studio.
+
+> **No use J-Link Commander ni J-Flash "a mano"** con el perfil `STM32F030C8`: borran un chip de fábrica sin preguntar.
+> El grabador lo evita, y solo quita la protección de fábrica cuando usted marca la casilla. Tampoco active la protección
+> de lectura ("Secure chip"). Detalles en [`tools/jlink/LEAME.md`](tools/jlink/LEAME.md).
 
 ## 2. Conectar el Studio
 
@@ -209,6 +223,8 @@ tests/            pruebas del núcleo (Node) y de la interfaz (Chrome headless)
 python3 tools/build.py                       # arma dist/trigger-lab-studio.html
 sh firmware/yc600-open/trigger-lab/build.sh  # compila el firmware (clang, thumbv6m)
 python3 tools/mkfirmware.py                  # arma el .hex completo y lo incluye en el Studio
+python3 tools/mkgrabador.py                  # arma el grabador para Windows (pip install ziglang pillow)
+sh tools/grabador/prueba/correr.sh           # lo prueba en Wine contra un J-Link simulado
 node tests/test_core.js                      # pruebas del núcleo
 python3 tests/test_ui.py                     # pruebas de interfaz (playwright y Chrome)
 ```
@@ -246,6 +262,6 @@ bilingual on-device menu (Spanish/English) and USB firmware updates.
 
 **Warning:** flashing Trigger Lab permanently erases the factory firmware (the chip is read-protected and
 cannot be backed up). The pattern EEPROM is preserved. Flash once with a J-Link using
-`firmware/yc600-open/trigger-lab/GRABAR-CON-JLINK.bat` (USB power only), then open
+`dist/Trigger Lab Grabador.exe` (Windows, USB power only), then open
 `dist/trigger-lab-studio.html` in Chrome or Edge and click **Conectar**. Not affiliated with the YC600
 manufacturer. GPL-3.0-or-later.

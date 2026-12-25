@@ -22,6 +22,11 @@ Por eso estos scripts se retiraron. Los `.bat` que quedan solo muestran este avi
 - No use herramientas que "conecten" con un perfil de STM32 en modo automático sin confirmar antes que no
   desbloquean.
 
+## Para grabar Trigger Lab en un equipo de fábrica
+Use `dist/Trigger Lab Grabador.exe` (código en `tools/grabador/`). Conecta con `yc600-swd.JLinkScript`, así el J-Link no
+desbloquea nada por su cuenta. La protección se quita solo si la persona marca la casilla, escribiendo las opciones del
+chip como indica el manual RM0360; el único valor que escribe es `0xAA` (sin protección).
+
 ## Equipos ya desbloqueados
 El chip queda vacío y sin protección, y la placa y la EEPROM de patrones quedan intactas. Para volver a
 usar el equipo hay que cargar un firmware: el del fabricante (si lo entrega) o el firmware abierto de

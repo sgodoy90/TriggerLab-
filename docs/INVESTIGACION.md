@@ -12,7 +12,7 @@
 | U4 | **CH340N** (SOP-8) | USB-C ↔ serie. Solo tiene RTS (no DTR). Sale al STM32 por R30/R31 (10 kΩ) |
 | U5 | **AT24C512C** (marca "ATMLH540 / 2FC…", 64 KB, I²C) | Memoria de los 99 patrones |
 | J2 | Conector 1×4 junto a U5: "+" = 3 V … GND | **I²C de la EEPROM** (3 V, SDA, SCL, GND): por confirmar el orden de SDA/SCL |
-| sin ref. | Conector 1×4 abajo del STM32, marcado "+" y "−", pistas directas al micro | **Programación del STM32**: SWD (patas 34/37) o serie del cargador (patas 30/31), por confirmar |
+| sin ref. | Conector 1×4 abajo del STM32, marcado "+" y "−", pistas directas al micro | **SWD del STM32** (confirmado): 1 `+` 3,3 V · 2 SWDIO (pata 34) · 3 SWCLK (pata 37) · 4 `−` GND. Paso 2,54 mm |
 | P1–P12 | Optoacopladores UMW 817C (PC817) | Aislamiento de las salidas |
 | FPC1 | Conector flexible | Pantalla LCD |
 | U1 | CJT1117B-3.3 | Regulador de 3,3 V |

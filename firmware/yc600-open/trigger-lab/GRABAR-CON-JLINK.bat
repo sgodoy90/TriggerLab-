@@ -21,7 +21,7 @@ echo  firmware se actualiza por USB desde Trigger Lab Studio.
 echo.
 echo  Antes de seguir:
 echo   - YC600 encendido SOLO por USB (sin los 12 V)
-echo   - J-Link conectado al conector 1x4 (+ - SWDIO SWCLK)
+echo   - J-Link conectado al conector 1x4 (+ SWDIO SWCLK -)
 echo   - Cierre J-Flash si esta abierto
 echo.
 pause
@@ -49,7 +49,9 @@ exit /b 0
 
 :fallo
 echo  ERROR: no se pudo grabar (codigo %RC%).
-echo  Copie todo el texto de esta ventana y envielo.
+echo  Si el YC600 tiene el firmware de fabrica, viene protegido y este
+echo  archivo no lo desbloquea: use Trigger Lab Grabador.exe (carpeta dist).
+echo  Si no, copie todo el texto de esta ventana y envielo.
 pause
 exit /b 1
 
