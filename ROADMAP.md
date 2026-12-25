@@ -17,7 +17,11 @@
 - Las fallas, la inversión y la segunda leva se ven en la pantalla del equipo y en el Studio.
 - Probado con el Studio real conectado al firmware simulado (`test/vivo/`). Falta repetirlo en el equipo real.
 
-## 1.7 · VVT y tolerancia
+## 1.7 · El dibujo es el equipo (hecho)
+- «Probar en vivo» nuevo: el dibujo del YC600 muestra la pantalla de verdad y sus botones manejan el equipo.
+- Las seis salidas como pistas, con la onda quieta: se arrastra una leva para desfasarla y se hace clic en un diente para quitarlo.
+
+## 1.8 · VVT y tolerancia
 - VVT dinámico: barrido, saltos y curva por RPM.
 - Prueba de tolerancia de sincronía: corre la leva de a 1° y anota el rango que acepta la ECU.
 - Onda VR escalonada (+12 / 0 / −12 V).

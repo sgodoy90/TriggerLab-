@@ -150,6 +150,8 @@ Para volver a F0 "Explorador" basta con grabar `../f0-explorador/GRABAR-CON-JLIN
 | Orden | Qué hace |
 |---|---|
 | `?` | Identificación y estado (`STUDIO-LIVE 1 n= cycle= rpm= run= mode= slot= idx= pid=`; `idx` = paso actual, `pid` cambia con cada patrón) |
+| `KEY <0-5>` | Pulsa un botón: 0 derecha, 1 izquierda, 2 arriba, 3 abajo, 4 OK, 5 STOP |
+| `SCR [suma]` | Lo que hay escrito en la pantalla (texto, lugar y color). Con la suma anterior, contesta `SCR =` si no cambió |
 | `ST` | Solo el estado. `at` = posición en centésimas de paso, `t` = reloj del equipo (ms) en ese instante, `r16` = RPM × 16 |
 | `P <ciclo> <n> <hex>` | Carga un patrón (2–512 pasos; bit0 = CH1 … bit5 = CH6) |
 | `R <rpm>` | RPM fija (0 = quieto) |
@@ -203,6 +205,7 @@ Estos ajustes duran hasta apagar. Los valores por defecto (`ROT 3`, `OFS 1 2`) s
 ```sh
 ./build.sh
 clang++ -std=c++17 -O2 -pthread -o test/sim test/sim.cpp
+python3 test/vivo/prueba_espejo.py  # el dibujo del Studio: pantalla igual píxel por píxel y botones de verdad
 python3 test/vivo/prueba_vivo.py    # el Studio en Chrome contra este firmware, en tiempo real (antes: npm install en web/)
 cd test && ./sim '@3000|MEASURE|SLOT 1|R 3000|@300|MEASURE|SHOT /tmp/pantalla.ppm' ../../../../patrones/
 ```

@@ -36,7 +36,7 @@
 #ifndef SIM_IDLE
 #define SIM_IDLE()                              /* solo para el simulador: ceder el procesador de la PC */
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.6.3 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.7.0 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -1580,17 +1580,8 @@ static void list_key(uint8_t k, int fast) {  /* k: 0 der 1 izq 2 arriba 3 abajo 
       return;
   }
 }
-static void btn_tick(void) {                                    /* cada 10 ms */
-  static uint8_t last = 0;
-  uint8_t raw = btn_read(), st = (uint8_t)(raw & last); last = raw;   /* dos lecturas seguidas = pulsado */
-  uint8_t down = (uint8_t)(st & ~btn_prev);
-  btn_prev = st;
-  if (down) { btn_t = ms; btn_rep = ms + 400u; }
-  uint8_t rep = 0;
-  if ((st & 0x0Fu) && !down && (int32_t)(ms - btn_rep) >= 0) { rep = (uint8_t)(st & 0x0Fu); btn_rep = ms + ((ms - btn_t) > 2000u ? 40u : 90u); }
-  uint8_t ev = (uint8_t)(down | rep);
-  if (!ev) return;
-  int fast = (ms - btn_t) > 2000u;
+/* efecto de los botones, vengan de la placa o del dibujo del equipo en el Studio (orden KEY) */
+static void btn_event(uint8_t ev, uint8_t down, uint8_t st, int fast) {
   if (scr == S_SPLASH) return;
   if (scr == S_ABOUT) { if (down) { sel = 7; top = 0; ui_enter(S_MENU); } return; }
   if (scr == S_MAIN) {
@@ -1609,6 +1600,18 @@ static void btn_tick(void) {                                    /* cada 10 ms */
   }
   for (uint8_t k = 0; k < 6; k++) if (ev & (1u << k)) { list_key(k, fast); break; }
   ui_update();
+}
+static void btn_tick(void) {                                    /* cada 10 ms */
+  static uint8_t last = 0;
+  uint8_t raw = btn_read(), st = (uint8_t)(raw & last); last = raw;   /* dos lecturas seguidas = pulsado */
+  uint8_t down = (uint8_t)(st & ~btn_prev);
+  btn_prev = st;
+  if (down) { btn_t = ms; btn_rep = ms + 400u; }
+  uint8_t rep = 0;
+  if ((st & 0x0Fu) && !down && (int32_t)(ms - btn_rep) >= 0) { rep = (uint8_t)(st & 0x0Fu); btn_rep = ms + ((ms - btn_t) > 2000u ? 40u : 90u); }
+  uint8_t ev = (uint8_t)(down | rep);
+  if (!ev) return;
+  btn_event(ev, down, st, (ms - btn_t) > 2000u);
 }
 
 /* ---------------- órdenes por USB ---------------- */
@@ -1645,10 +1648,37 @@ static void status_line(void) {
   uputs(" ph="); sdec(ph10[0]); uputc(','); sdec(ph10[1]); uputs(" pf="); sdec(pb10[0]); uputc(','); sdec(pb10[1]); uputs(" cams="); uputc('0' + (gm[0] ? 1 : 0) + (gm[1] ? 2 : 0));
   uputs(" igf="); udec(igf_cyl); uputs(" aux="); ax_put(0); uputc('/'); ax_put(1); uputs("\r\n");
 }
+/* SCR [suma]: lo que hay escrito en la pantalla, para verla y manejarla desde el Studio. Si la suma no cambió, solo «SCR =».
+   Cada texto: tabulador, x, y, escala, color, fondo (hex) y las letras. Las ondas las dibuja el Studio, que ya tiene la señal. */
+static uint32_t scr_sum; static int scr_tx;
+static void scr_c(char c) { scr_sum = (scr_sum << 5) + (scr_sum >> 27) + (uint8_t)c; if (scr_tx) uputc(c); }
+static void scr_h(uint32_t v, int d) { for (int i = d - 1; i >= 0; i--) scr_c("0123456789ABCDEF"[(v >> (4 * i)) & 15u]); }
+static void scr_item(uint32_t x, uint32_t y, uint32_t sc, uint16_t fg, uint16_t bg, const char *t, int n) {
+  scr_c('\t'); scr_h(x, 2); scr_h(y, 2); scr_h(sc, 1); scr_h(fg, 4); scr_h(bg, 4);
+  for (int i = 0; i < n; i++) scr_c(t[i] >= 32 && t[i] < 127 ? t[i] : ' ');
+}
+static void scr_all(void) {
+  scr_h((uint32_t)scr, 1); scr_c(' '); scr_h(scr == S_PATS && gc && pv_slot > 0 ? (uint32_t)pv_slot : 0u, 3);
+  for (unsigned k = 0; k < (scr == S_MAIN ? NFIELDS : 2u); k++) { field_t *f = FIELDS[k]; scr_item(f->x, f->y, f->sc, f->sfg, f->bg, f->shown, f->len); }
+  if (scr != S_MAIN && scr != S_ABOUT) for (int r = 0; r < ROWS; r++) if (rw_txt[r][0] >= 32) {
+    scr_item(6, rw_y[r], 1, rw_fg[r], rw_bg[r], rw_txt[r], rw_vs[r]);
+    if (rw_vs[r] < 19) scr_item(6u + rw_vs[r] * 8u, rw_y[r], 1, rw_vc[r], rw_bg[r], rw_txt[r] + rw_vs[r], 19 - rw_vs[r]);
+  }
+}
 static uint32_t crc32_upd(uint32_t c, uint8_t b) { c ^= b; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); return c; }
 static void handle(char *l) {
   if (l[0] == '?') { uputs(VERSION "\r\n"); status_line(); return; }
   if (is_word(l, "ST")) { status_line(); return; }
+  if (is_word(l, "SCR")) {
+    scr_tx = 0; scr_sum = 0; scr_all(); uint32_t sm = scr_sum;
+    if (num(skip(l), 16) == sm) { uputs("SCR =\r\n"); return; }
+    uputs("SCR "); uhex(sm, 8); uputc(' '); scr_tx = 1; scr_all(); uputs("\t.\r\n"); return;
+  }
+  /* KEY <0 der|1 izq|2 arriba|3 abajo|4 ok|5 stop>: como pulsar ese botón */
+  if (is_word(l, "KEY")) {
+    uint32_t k = num(skip(l), 10); if (k > 5u || !*skip(l)) { uputs("ERR KEY\r\n"); return; }
+    uint8_t b = (uint8_t)(1u << k); btn_event(b, b, b, 0); ui_update(); uputs("OK KEY\r\n"); return;
+  }
   if (is_word(l, "G")) { run = 1; set_rate(cur16); uputs("OK G\r\n"); return; }
   if (is_word(l, "S") || is_word(l, "STOP")) { run = 0; gen_stop(); outputs_idle(); uputs("OK S\r\n"); return; }
   if (is_word(l, "R")) {

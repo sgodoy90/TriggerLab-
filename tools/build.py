@@ -7,6 +7,14 @@ src = root / 'src'
 html = (src / 'index.html').read_text(encoding='utf-8')
 html = html.replace('/*__CORE__*/', (src / 'core.js').read_text(encoding='utf-8'))
 html = html.replace('/*__APP__*/', (src / 'app.js').read_text(encoding='utf-8'))
+# el dibujo del equipo y la fuente de su pantalla son los mismos de la web
+import re as _r
+web = root / 'web/src'
+html = html.replace('/*__VIVO_CSS__*/', (src / 'vivo.css').read_text(encoding='utf-8'))
+fuente = _r.search(r"from\('([0-9A-F]+)'", (web / 'js/fuente.js').read_text(encoding='utf-8')).group(1)
+html = html.replace('/*__VIVO__*/', (src / 'vivo.js').read_text(encoding='utf-8').replace('__FUENTE__', fuente))
+html = html.replace('__EQB__', _r.search(r'<svg class="eqb".*?</svg>', (web / 'index.html').read_text(encoding='utf-8'), _r.S).group(0))
+html = html.replace('__EQUIPO__', 'data:image/svg+xml;base64,' + base64.b64encode((web / 'img/equipo.svg').read_bytes()).decode())
 fw = root / 'firmware/yc600-open/trigger-lab/trigger-lab-app.bin'
 if fw.exists():
     import re as _re

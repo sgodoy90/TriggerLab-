@@ -21,7 +21,7 @@ async def igual(pg, t, *cmds):
             a = o >> PIN[ch] & 1; real = (1 - a if ch == 3 and r['igf'] else a) if ch < 4 else (1 if a else -1 if o >> PAR[ch] & 1 else 0)
             if real not in [int(np.sign(q)) for q in v[ch - 1]]: mal.setdefault(ch, []).append(round(x[1] % 1, 2))
     ck(len(T) > 150 and r['n'] == T[0][2] and len(sum(mal.values(), [])) <= len(T) * .01, f'{t}: {len(T)} instantes, seis canales iguales' + (f' · en el flanco {mal}' if mal else ''))
-async def fase(pg, t, *cmds, tol, espera=9000):
+async def fase(pg, t, *cmds, tol, espera=13000):
     for c in cmds: await pg.evaluate('c => Live.cmd(c)', c)
     await pg.wait_for_timeout(espera); tel()
     await pg.evaluate("() => { window.__s = []; const f = () => { const p = Live.cur(); if (!window.__s) return; __s.push([performance.timeOrigin + Live.phT, Live.phase, Live.rpm]); requestAnimationFrame(f); }; requestAnimationFrame(f); }"); await pg.wait_for_timeout(5000)
@@ -45,7 +45,7 @@ async def main():
             ck(not err, f'sin errores de JavaScript {err[:2]}'); await b.close()
     with Puente(SIM_RELOJ='1.013'):
         async with async_playwright() as pw:
-            b, pg, err = await studio(pw); await pg.click('.tab[data-v=live]'); await pg.evaluate("Live.cmd('SLOT 319')"); await pg.evaluate('Live.setRpm(800)')
+            b, pg, err = await studio(pw); await pg.click('.tab[data-v=live]'); await pg.evaluate("$('#lvAj').open = true; Live.cmd('SLOT 319')"); await pg.evaluate('Live.setRpm(800)')
             async def real():
                 tel(); await pg.wait_for_timeout(4000); T = np.array(tel()); f = np.unwrap(T[:, 1] * 2 * np.pi / T[0, 2]) / 2 / np.pi * T[0, 3]; return np.polyfit(T[:, 0] - T[0, 0], f, 1)[0] * 1000 / 6
             a = await real(); await pg.wait_for_function("!document.querySelector('#mdCalAuto').disabled", timeout=60000); await pg.click('#mdCalAuto'); await pg.wait_for_timeout(1200); d = await real()

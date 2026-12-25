@@ -1635,7 +1635,7 @@ const Live = {
     clearTimeout(this['_phT' + g]); this['_phT' + g] = setTimeout(() => this.cmd(`PH ${g + 1} ${this.ph[g]}`), 60);
   },
   phUi() {
-    $('#phCard').classList.toggle('off', !this.phOK); setT($('#phOld'), this.phOK ? '' : 'Necesita el firmware 1.5: use «Actualizar», arriba.');
+    $('#phCard').classList.toggle('off', !this.phOK); setT($('#phOld'), this.phOK ? '' : ' Necesita el firmware 1.5: use «Actualizar», arriba.');
     const p = this.cur(), gr = p ? Core.camGroups(p) : [[], []];
     for (const g of [0, 1]) {
       const v = this.ph[g] / 10, n = $('#phV' + (g + 1)), r = $('#phR' + (g + 1)), dis = !this.phOK || !gr[g].length;
@@ -1657,7 +1657,7 @@ const Live = {
   },
   // LED de cada canal: brillo = fracción del tiempo en alto durante el último cuadro (como un LED real a esa velocidad)
   leds(p, a, b) {
-    const on = this.connected && this.running && p && this.rpm > 0, on0 = this.connected && this.running;
+    const on = (this.connected ? this.running : !this.paused) && p && this.rpm > 0, on0 = this.connected && this.running;      /* sin equipo, los del dibujo siguen la simulación */
     for (let ch = 1; ch <= 6; ch++) {
       const el = $('#led' + ch); if (!el) continue;
       let duty = 0;
@@ -1668,7 +1668,9 @@ const Live = {
       }
       const ax = (ch === 3 || ch === 6) && on0 ? this.axSig(ch) : null; if (ax) duty = ax.lvl !== undefined ? (ax.lvl ? 1 : 0) : ax.f < 12 ? (this.axT * ax.f % 1 < ax.hi ? 1 : 0) : ax.hi;
       // 6 niveles de brillo y solo se escribe si cambió: cada cambio de estilo hace recalcular la página
-      const lv = duty <= 0.02 ? 0 : Math.min(5, 1 + Math.floor(duty * 1.6 * 5));
+      let lv = duty <= 0.02 ? 0 : Math.min(5, 1 + Math.floor(duty * 1.6 * 5));
+      if (el._sim !== lv) { el._sim = lv; Eq.led(ch, lv); }
+      if (!this.connected) lv = 0;
       if (el._lv === lv) continue;
       el._lv = lv;
       const col = CH_COL[ch - 1];
@@ -1694,7 +1696,7 @@ const Live = {
       ? `Calibrado: 1 Hz = ${fmt(this.cal.k, 3)} pasos por segundo (medido con ${this.cal.hz} Hz → ${this.cal.rpm} rpm).`
       : 'Sin calibrar: se asume 1 Hz = 1 paso por segundo. Calibre una vez para que el valor sea exacto.');
     const cyc = 60000 / this.rpm * p.cycle / 360;
-    setT($("#lvInfo"), `${this.rpm} rpm · ${this.rpm ? `ciclo de ${fmt(cyc, 1)} ms` : 'quieto'} · ${fmt(this.sps(this.rpm, p), 0)} pasos/s`);
+    setT($("#lvInfo"), `${this.rpm ? `Un ciclo cada ${fmt(cyc, 1)} ms` : 'Motor quieto'} · ${fmt(this.sps(this.rpm, p), 0)} pasos/s`);
   },
   cur() { return (this.connected && this.devPat) || Ed.p; },
   // IGF simulado en CH3: el osciloscopio y los LED lo muestran como sale del equipo (misma cuenta que igf_build del firmware).
@@ -1759,12 +1761,13 @@ const Live = {
     const h = performance.now() - len * 0.0868, a = this.ck && t >= this.ck.at(-1).t ? this.ck : (this.sy = null, this.ck = []);
     a.push({ h, t }); if (a.length > 90) a.shift();
     const o = this.sy, span = t - a[0].t, best = (l, k) => l.reduce((q, x) => (x.h - k * x.t < q.h - k * q.t ? x : q));
-    let k = o ? o.k : 1;
-    if (span > 2500) for (let i = 0; i < 3; i++) {                     /* recta apoyada por debajo en los puntos del principio y del final */
+    let k = o ? o.k : store.get('tl.reloj', 1);
+    if (span > 10000) for (let i = 0; i < 3; i++) {                     /* recta apoyada por debajo en los puntos del principio y del final */
       const u = best(a.filter(x => x.t < a[0].t + span / 3), k), v = best(a.filter(x => x.t > t - span / 3), k);
       k = clamp((v.h - u.h) / (v.t - u.t), 0.96, 1.04);
     }
-    const f = best(a, k), dt = o ? t - o.t : 0;
+    if (span > 30000 && Math.abs(k - store.get('tl.reloj', 1)) > 2e-4) store.set('tl.reloj', k);        /* la próxima vez arranca ya sabiendo cómo anda este reloj */
+    const f = best(span > 10000 ? a : a.slice(-7), k), dt = o ? t - o.t : 0;
     this.sy = { at, t, k, off: f.h - k * f.t, rpm, acc: this.polling && this.devMode_ !== 'ARRANQUE' && dt > 0 && dt < 700 ? clamp((rpm - o.rpm) / dt, -60, 60) : 0, h: performance.now() };
   },
   // corrección del oscilador medida contra el reloj de la PC, en ppm (hace falta medio minuto de mensajes)
@@ -1813,14 +1816,15 @@ const Live = {
     const p = this.igfOver(this.faultOver(this.cur())), ph0 = this.phase, dir = this.connected && this.devFlt & 16 ? -1 : 1;
     const moving = !this.connected || (this.running && this.rpm > 0);   /* equipo detenido o en 0 rpm: el osciloscopio también */
     if (p && !this.paused && moving) {
-      const now = (this.phT = performance.now()), synced = this.sy && this.connected && this.sy.h > (this.rpmUserT || 0) + 80 && now - this.sy.h < 3000, q = synced ? this.devAt(now, p) : null;
+      const now = performance.now(), dn = Math.min(0.2, (now - (this.phT || now)) / 1000), synced = this.sy && this.connected && this.sy.h > (this.rpmUserT || 0) + 80 && now - this.sy.h < 3000, q = synced ? this.devAt(now, p) : null;
       if (q && this.polling) this.rpm = Math.round(q.rpm);
-      this.phase = (this.phase + dir * dt * this.sps(q ? q.rpm : this.rpm, p)) % (p.n * 1e6);
+      this.phT = now;
+      this.phase = (this.phase + dir * dn * this.sps(q ? q.rpm : this.rpm, p)) % (p.n * 1e6);
       if (q) this.near(q.pos, p.n, 0.25);
     }
     if (!this.paused) this.axT = ((this.axT || 0) + dt) % 3600;
     this.leds(p, Math.min(ph0, this.phase), Math.max(ph0, this.phase), dt);
-    if (p && View.cur === 'live') this.draw(p);
+    if (p && View.cur === 'live') { this.draw(p); Eq.cuadro(ts, p); }
     requestAnimationFrame(t => this.frame(t));
   },
   // --- señal real de un sensor inductivo (VR): v ∝ dΦ/dt. Cada flanco del diente es una campana gaussiana;
@@ -1862,53 +1866,42 @@ const Live = {
     const a = t.v[k], b = t.v[(k + 1) % t.N], vpk = Math.min(120, 4.4e-4 * this.rpm * 6 / t.sigma);
     return (a + (b - a) * f) * vpk;
   },
+  // La onda queda quieta: cada barrido empieza en el primer diente después del hueco (disparo). «Un ciclo» va en grados; «Tiempo», en ms/div.
+  vista: 'ciclo',
+  ventana(p) { return this.vista === 'ciclo' ? (this.rpm ? 60 / this.rpm * p.cycle / 360 : 0) : +$('#lvTdiv').value / 100; },      // segundos a lo ancho
+  xPos(x, p) { const r = this.connected && this.devFlt & 16 ? -1 : 1; return r * x * (this.vista === 'ciclo' ? p.n : this.ventana(p) * this.sps(this.rpm, p)); },
+  anchoGrados(p) { return this.vista === 'ciclo' ? p.cycle : this.ventana(p) * this.rpm * 6; },
   draw(p) {
-    const cv = $('#lvScope'), w = Math.max(300, (cv.parentElement.clientWidth || 830) - 30), m = this.model(p), chs = [...new Set([...m.chs, ...(p.chs || [])])];
-    for (const c of [3, 6]) if (!chs.includes(c) && this.axSig(c)) chs.push(c);
-    chs.sort();
-    const look = $('#lvLook').value, laneH = 86, top = 6, H = Math.max(120, top + chs.length * laneH + 22);
-    const ctx = sizeCanvas(cv, w, H);
-    ctx.fillStyle = '#0d0f11'; ctx.fillRect(0, 0, w, H);
-    const tdiv = +$('#lvTdiv').value, win = tdiv * 10 / 1000, sps = this.sps(this.rpm, p);
-    // retícula de osciloscopio: 10 divisiones, subdivisiones punteadas
-    for (let k = 0; k <= 10; k++) {
-      const x = Math.round(w * k / 10) + 0.5;
-      ctx.strokeStyle = k === 5 ? '#2b333b' : '#1f252b'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, H - 20); ctx.stroke();
-    }
-    ctx.fillStyle = '#757c85'; ctx.font = '12px Bahnschrift, Segoe UI, sans-serif'; ctx.textAlign = 'left';
-    ctx.fillText(`${tdiv} ms/div`, 6, H - 6);
-    ctx.textAlign = 'right'; ctx.fillText(`${this.rpm} rpm · ${look === 'real' ? 'sensor real' : 'salida del YC600'}`, w - 6, H - 6);
-    if (!chs.length) return;
-    const samples = Math.min(w * 3, 4000), vs = new Float32Array(samples + 1);
-    chs.forEach((ch, li) => {
-      const y0 = top + li * laneH, hall = CH_KIND(ch) === 'hall', ax = m.chs.includes(ch) || (p.chs && p.chs.includes(ch)) ? null : this.axSig(ch), bip = !hall && (look === 'real' || $('#mdVrb').checked);
-      let vmax = 0;
-      for (let k = 0; k <= samples; k++) { const t = (k / samples - 1) * win, dr = this.connected && this.devFlt & 16 ? -1 : 1; vs[k] = ax ? (ax.lvl !== undefined ? ax.lvl : ((((this.axT + t) * ax.f) % 1 + 1) % 1 < ax.hi ? (hall ? this.hallV() : 12) : hall ? 0 : ax.neg)) : this.volts(p, m, ch, this.phase + dr * t * sps, look); vmax = Math.max(vmax, Math.abs(vs[k])); }
-      // escala V/div como un osciloscopio (4 divisiones por carril)
-      const steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50], need = (bip ? vmax / 1.7 : vmax / 3.2) || 1, vdiv = steps.find(x => x >= need) || 50;
-      const pxPerV = (laneH - 10) / 4 / vdiv, zero = bip ? y0 + laneH / 2 : y0 + laneH - 8;
-      ctx.strokeStyle = '#1f252b'; ctx.setLineDash([2, 4]);
-      for (let d = 0; d <= 4; d++) { const y = Math.round(y0 + 5 + d * (laneH - 10) / 4) + 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-      ctx.setLineDash([]);
-      ctx.fillStyle = CH_COL[ch - 1]; ctx.fillRect(0, zero - 0.5, 4, 1);           // marcador del 0 V
-      ctx.strokeStyle = CH_COL[ch - 1]; ctx.lineWidth = 1.6; ctx.beginPath();
-      let prevY = null;
-      for (let k = 0; k <= samples; k++) {
-        const x = w * k / samples, y = zero - vs[k] * pxPerV;
-        if (prevY === null) ctx.moveTo(x, y);
-        else if (!bip && y !== prevY) { ctx.lineTo(x, prevY); ctx.lineTo(x, y); }
-        else ctx.lineTo(x, y);
-        prevY = y;
+    const cv = $('#lvScope'), box = $('#osc'), w = Math.max(200, box.clientWidth), H = box.clientHeight, m = this.model(p), base = p.base || p;
+    const chs = [...new Set([...m.chs, ...(p.chs || [])])]; for (const c of [3, 6]) if (!chs.includes(c) && (this.axSig(c) || (this.connected && this.aux[c].m))) chs.push(c);
+    Eq.cabezas(base, chs); if (!Eq.lan || !H) return;
+    const look = $('#lvLook').value, ctx = sizeCanvas(cv, w, H), ciclo = this.vista === 'ciclo', win = this.ventana(p), top = 0;
+    ctx.fillStyle = '#0b0d0f'; ctx.fillRect(0, 0, w, H);
+    const div = ciclo ? p.cycle / 90 : 10; ctx.font = '12px Bahnschrift, Segoe UI, sans-serif';
+    for (let k = 1; k < div; k++) { const x = Math.round(w * k / div) + 0.5; ctx.strokeStyle = ciclo && k === 4 ? '#3a434c' : '#1d2328'; ctx.beginPath(); ctx.moveTo(x, 22); ctx.lineTo(x, H); ctx.stroke(); }
+    const cur = this.rpm > 0 && (!this.connected || this.running), frac = ((this.phase % p.n) + p.n) % p.n / p.n, rev = this.connected && this.devFlt & 16;
+    for (const L of Eq.lan) {
+      const ch = L.ch, y0 = L.y, col = CH_COL[ch - 1]; ctx.strokeStyle = '#20252a'; ctx.beginPath(); ctx.moveTo(0, y0 + L.h - 0.5); ctx.lineTo(w, y0 + L.h - 0.5); ctx.stroke();
+      if (!chs.includes(ch)) { ctx.strokeStyle = '#2a2f35'; ctx.beginPath(); ctx.moveTo(0, y0 + L.h / 2); ctx.lineTo(w, y0 + L.h / 2); ctx.stroke(); continue; }
+      const hall = CH_KIND(ch) === 'hall', propio = m.chs.includes(ch) || (p.chs && p.chs.includes(ch)), ax = propio ? null : this.axSig(ch), off = p.off && p.off.includes(ch) && !(p.igf && ch === 3), bip = !hall && (look === 'real' || $('#mdVrb').checked);
+      const hh = Math.min(L.h - 26, 120), yT = y0 + (L.h - hh) / 2, N = Math.min(Math.round(w * 2), 3600), vs = new Float32Array(N + 1); let vmax = 0;
+      for (let k = 0; k <= N; k++) { const x = k / N; vs[k] = !propio && !ax ? 0 : ax ? (ax.lvl !== undefined ? ax.lvl : (x * win * ax.f % 1 < ax.hi ? (hall ? this.hallV() : 12) : hall ? 0 : ax.neg)) : this.volts(p, m, ch, this.xPos(x, p) + 1e-4, look); vmax = Math.max(vmax, Math.abs(vs[k])); }
+      const top_ = look === 'real' || !hall ? vmax || 1 : Math.max(vmax, 1), z = bip ? yT + hh / 2 : yT + hh, esc = (bip ? hh / 2 : hh) / top_, Y = v => z - v * esc;
+      if (bip) { ctx.strokeStyle = '#ffffff1a'; ctx.beginPath(); ctx.moveTo(0, z); ctx.lineTo(w, z); ctx.stroke(); }
+      if (propio && this.devTooth && this.devFlt & 4 && this.connected && Core.wheelLabel(base).crank > 0) {      // el diente que falta, punteado
+        ctx.setLineDash([3, 4]); ctx.strokeStyle = '#ff5d5d'; let on = null;
+        for (let k = 0; k <= N; k++) { const i = ((Math.floor(this.xPos(k / N, p)) % p.n) + p.n) % p.n, f = Core.bit(base.d[i], ch) && !Core.bit(p.d[i], ch) && !off && !(this.inv >> (ch - 1) & 1) && k < N; if (f && on === null) on = k; if (!f && on !== null) { ctx.strokeRect(on / N * w, yT + 1, (k - on) / N * w, hh - 2); on = null; } }
+        ctx.setLineDash([]);
       }
-      ctx.stroke();
-      const lab2 = p.off && p.off.includes(ch) && !(p.igf && ch === 3) ? 'cortado por la falla' : `${vdiv} V/div${bip ? ` · ${fmt(vmax, vmax < 10 ? 1 : 0)} V pico` : ''}`;
-      ctx.font = '12px Bahnschrift, Segoe UI, sans-serif';
-      ctx.fillStyle = 'rgba(13,15,17,.82)'; ctx.fillRect(2, y0 + 4, ctx.measureText(lab2).width + 10, 32);
-      ctx.fillStyle = CH_COL[ch - 1]; ctx.textAlign = 'left'; ctx.font = '600 12.5px Bahnschrift, Segoe UI, sans-serif';
-      ctx.fillText(`CH${ch} ${ax ? ['', 'VSS', 'Frecuencia', 'Flex fuel', 'Nivel'][this.aux[ch].m] : p.igf && ch === 3 ? 'IGF' : hall ? 'Hall' : 'VR'}`, 6, y0 + 17);
-      ctx.font = '12px Bahnschrift, Segoe UI, sans-serif'; ctx.fillStyle = '#a9adb3';
-      ctx.fillText(lab2, 6, y0 + 32);
-    });
+      const P = new Path2D(); let pv = null; for (let k = 0; k <= N; k++) { const x = w * k / N, y = Y(vs[k]); if (pv === null) P.moveTo(x, y); else if ((look === 'dev' || hall) && y !== pv) { P.lineTo(x, pv); P.lineTo(x, y); } else if (y !== pv || k === N || look === 'real') P.lineTo(x, y); pv = y; }
+      const A = new Path2D(P); A.lineTo(w, z); A.lineTo(0, z); A.closePath(); ctx.fillStyle = col + '1c'; ctx.fill(A);
+      ctx.strokeStyle = off ? col + '88' : col; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke(P); ctx.lineWidth = 1;
+      setT(L.cv, off ? 'cortado por la falla' : !propio && ax ? ['', 'VSS', 'Frecuencia', 'Flex fuel', 'Nivel fijo'][this.aux[ch].m] : p.igf && ch === 3 ? 'IGF, 0 a ' + fmt(vmax, 1) + ' V' : bip ? `±${fmt(vmax, vmax < 10 ? 1 : 0)} V` : `0 a ${fmt(vmax, vmax < 10 ? 1 : 0)} V`);
+    }
+    if (cur && ciclo && !this.paused) {                                                                    // el rayo que recorre el ciclo: claro lo recién dibujado, más oscuro lo que está por salir
+      const x = (rev ? 1 - frac : frac) * w; if (this.rpm < 1500) { const g = ctx.createLinearGradient(x, 0, x + w * 0.6, 0); g.addColorStop(0, 'rgba(11,13,15,.5)'); g.addColorStop(1, 'rgba(11,13,15,0)'); ctx.fillStyle = g; ctx.fillRect(x, 22, w * 0.6, H); ctx.fillStyle = '#ffffffb0'; ctx.fillRect(x - 0.75, 22, 1.5, H); }
+    }
+    ctx.fillStyle = '#7d858e'; ctx.textAlign = 'center'; for (let k = 1; k < div; k++) ctx.fillText(ciclo ? k * 90 + '°' : fmt(k * +$('#lvTdiv').value, 0) + (k === 1 ? ' ms' : ''), w * k / div, 15);
   },
   // --- Arduino "Studio Live" ---
   log(s) { const el = $('#lvLog'); el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; },
@@ -1920,7 +1913,7 @@ const Live = {
   attach(kind) {             // lo llama Link al reconocer el equipo
     this.yc = kind === 'tl'; this.connected = true; this.hello = true; this.follow = !this.yc; this.ui();
     $('#lvDevName').textContent = this.yc ? '· YC600 Trigger Lab' : '· Arduino Studio Live';
-    $('#lvModes').style.display = this.yc ? '' : 'none'; $('#lvHelp').classList.add('hidden');
+    $('#lvModes').style.display = this.yc ? '' : 'none'; $('#lvHelp').classList.add('hidden'); $('#lvSwRow').classList.toggle('hidden', this.yc); $('#v-live').classList.toggle('yc', this.yc); $('#v-live').classList.add('con'); Eq.olvidar(); Eq.modo('FIJO');
     $('#lvHz').closest('.card').style.display = this.yc ? 'none' : '';   /* el cálculo de Hz es solo para el firmware de fábrica */
     if (this.yc) {
       this.getN = 0; this.cmd('CFG');                         /* lee escala, vista e idioma del equipo; no los pisa */
@@ -1934,15 +1927,18 @@ const Live = {
   },
   detach() {
     $('#sbHall').textContent = '—'; $('#mdHall').textContent = '—'; $('#lvHelp').classList.remove('hidden');
-    this.poll(false); clearInterval(this.syncT); this.ck = this.sy = this._fo = null; this.devFlt = this.devTooth = this.inv = 0; $('#lvModes').style.display = 'none'; $('#lvDevName').textContent = '';
+    this.poll(false); clearInterval(this.syncT); this.ck = this.sy = this._fo = null; this.devFlt = this.devTooth = this.inv = 0; $('#lvModes').style.display = 'none'; $('#lvSwRow').classList.remove('hidden'); $('#v-live').classList.remove('yc', 'con'); $('#lvDevName').textContent = ''; Eq.olvidar();
     $('#lvHz').closest('.card').style.display = '';
     this.devPat = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; this.axOK = false; this.aux = { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } };
     this.ph = [0, 0]; this.pf = [0, 0]; this.phOK = false; this.phUi();
-    this.connected = this.running = false; this.yc = false; this.axUi();
+    this.connected = this.running = false; this.yc = false; this.axUi(); this.show();
     this.ui();
   },
   onLine(l) {
     let cf;
+    if (l.startsWith('SCR ')) return Eq.onScr(l);
+    if (l === 'ERR orden' && Eq.nuevo === null) { Eq.nuevo = false; return; }                     /* firmware anterior a 1.7 */
+    if (l === 'OK KEY') return;
     if ((cf = l.match(/^CFG lang=(\d) auto=(\d) cal=(-?\d+) view=(\d) tdiv=(\d+)/))) {
       $('#mdLang').value = cf[1]; $('#mdAuto').checked = cf[2] === '1'; $('#mdCal').value = this.devCal = +cf[3]; $('#mdView').value = cf[4];
       if ([...$('#lvTdiv').options].some(o => o.value === cf[5])) $('#lvTdiv').value = cf[5];
@@ -1950,7 +1946,7 @@ const Live = {
       const vi = l.match(/ inv=([0-9A-F]+)/); if (vi) this.inv = parseInt(vi[1], 16);
       const ig = l.match(/igf=(\d+),(\d+),(\d+),(\d)/);
       if (ig) { if (+ig[1]) $('#mdIgf').value = ig[1]; $('#mdIgfPh').value = ig[2]; $('#mdIgfW').value = ig[3]; $('#mdIgfInv').checked = ig[4] === '1'; this.igf = { cyl: +ig[1], ph: +ig[2], w: +ig[3], inv: +ig[4] }; this.igfUi(); }
-      $('#axCard').classList.toggle('hidden', !ig); this.axUi();                /* firmware anterior a 1.4: sin IGF ni auxiliares */
+      $('#axCard').classList.toggle('hidden', !ig); $('#v-live').classList.toggle('noaux', !ig); this.axUi();                /* firmware anterior a 1.4: sin IGF ni auxiliares */
       return;
     }
     if (l.startsWith('STUDIO-LIVE')) {
@@ -1963,7 +1959,7 @@ const Live = {
       if (m) this.devRpm = devR;
       const follow = devMoved && this.yc && !this.polling && !this.sweep && performance.now() - (this.rpmUserT || 0) > 1500 && devR !== this.rpm;
       if (m && (this.polling || follow)) { this.rpm = +m[1]; if (+$('#lvRpm').value !== this.rpm) $('#lvRpm').value = this.rpm; if (document.activeElement !== $('#lvRpmN') && +$('#lvRpmN').value !== this.rpm) $('#lvRpmN').value = this.rpm; this.updateHz(); setT($('#mdNow'), `${m[2]} · ${m[1]} rpm`); }
-      this.devMode_ = m ? m[2] : this.devMode_;
+      this.devMode_ = m ? m[2] : this.devMode_; if (m) Eq.modo(m[2]);
       const run = l.match(/run=(\d)/); if (run) { this.running = run[1] === '1'; this.ui(); }
       const ix = l.match(/idx=(\d+)/), pd = l.match(/pid=(\d+)/), sl = l.match(/slot=(\d+)/);
       if (this.yc && m && performance.now() - (this.mdUserT || 0) > 900) this.poll(m[2] !== 'FIJO');     /* modo elegido con los botones del equipo */
@@ -2042,7 +2038,7 @@ const Live = {
   askST() { this.stT = performance.now(); Link.miss++; this.cmd('ST'); },
   async cmd(c) {
     if (!this.connected) return;
-    try { await Link.write(c + '\n'); if (!c.startsWith('R ') && !['ST', 'GET'].includes(c)) this.log('→ ' + (c.length > 60 ? c.slice(0, 60) + '…' : c)); }
+    try { await Link.write(c + '\n'); if (!/^(R|SCR|KEY) /.test(c) && !['ST', 'GET'].includes(c)) this.log('→ ' + (c.length > 60 ? c.slice(0, 60) + '…' : c)); }
     catch (e) { this.log('Error al escribir: ' + e.message); }
   },
   async sendPattern(p = Ed.p) {
@@ -2457,7 +2453,7 @@ const Fw = {
     for (const w of this.waiters) w.lines.push(l);
     this.waiters = this.waiters.filter(w => { if (w.until.test(l)) { w.resolve(w.lines); return false; } return true; });
     if (/^\w{4}:[0-9A-F]{64}$/.test(l)) return; // líneas del volcado: no ensuciar la terminal
-    if (/^(STUDIO-LIVE|CFG |OK (R|ST|TDIV|VIEW)\b)/.test(l)) return; // estado periódico de «En vivo»
+    if (/^(STUDIO-LIVE|CFG |SCR |OK (R|ST|TDIV|VIEW|KEY)\b)/.test(l)) return; // estado periódico de «En vivo»
     this.log('← ' + l);
     let m;
     if ((m = l.match(/^WALK (P[A-F]\d+) (\d+) ?(\w*)/))) {
@@ -2966,7 +2962,7 @@ function showHelp() {
     <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva.</li>
     <li><b>Capturar</b>: abra o pegue (Ctrl+V) una captura del osciloscopio o un CSV/WAV, encierre cada señal con un rectángulo, marque el ciclo de 0° a 720° y presione “Abrir en el editor”.</li>
     <li><b>Rueda</b>: arme ruedas N-M y pulsos de leva por grados. La rueda se dibuja en círculo: clic en un diente para quitarlo, arrastre la leva para moverla, y con el YC600 conectado la genera al instante.</li>
-    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque. <b>Desfase de levas</b> corre cada leva en grados (+ = adelantada) y «Fijar en el patrón» lo deja guardado. <b>Señales auxiliares</b> saca por CH3 y CH6 una VSS, una frecuencia o PWM, un sensor flex fuel, un nivel fijo o el IGF.</li>
+    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque. El dibujo del YC600 es su equipo: la pantalla y los botones son los de verdad. <b>Desfase de levas</b>: arrastre la onda de una leva, o use − y + (+ = adelantada); «Fijar en el patrón» lo deja guardado. Un clic en un diente del cigüeñal lo quita. <b>Señales auxiliares</b> saca por CH3 y CH6 una VSS, una frecuencia o PWM, un sensor flex fuel, un nivel fijo o el IGF.</li>
     <li><b>Conectar</b> (arriba a la derecha): un solo botón para el YC600. Si el Studio trae firmware más nuevo, aparece «Actualizar». <b>Equipo</b>: patrones guardados, prueba de salidas y respaldo. Los LED de la barra se encienden igual que los del equipo.</li>
     <li>La barra de arriba muestra siempre el patrón activo, su <b>rueda</b> (por ejemplo <span class="kv">60-2 + leva 1</span>, calculada de la señal igual que en la pantalla del equipo) y las RPM.</li>
   </ol>
@@ -3012,7 +3008,7 @@ window.addEventListener('DOMContentLoaded', () => {
     inp.click();
   };
   $('#btnExportMine').onclick = exportMine;
-  Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init();
+  Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
   Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show('editor'));
   window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */

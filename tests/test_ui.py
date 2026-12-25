@@ -157,6 +157,7 @@ async def main():
         # En vivo con el YC600 y firmware Trigger Lab: modos de prueba en el equipo (misma conexión)
         await pg.click('.tab[data-v=live]'); await pg.wait_for_timeout(300)
         check(await pg.evaluate('Live.connected && Live.yc') and await pg.is_visible('#lvModes'), 'En vivo usa la misma conexión del YC600 Trigger Lab')
+        await pg.click('#lvAj summary')
         await pg.select_option('#mdLang', '1'); await pg.wait_for_timeout(200)
         check(await pg.evaluate('window.__f1lang') == 1, 'idioma de la pantalla del equipo desde el Studio')
         await pg.wait_for_timeout(900)
@@ -240,7 +241,7 @@ async def main():
         check('Equipo' in src_txt and 'BOSCH' in name_txt, f'la barra muestra el patrón que tiene el equipo ({name_txt} · {src_txt})')
         check('GET' in await pg.evaluate('window.__f1cmds.join()'), 'Studio sincroniza el patrón con el equipo')
         # escala cambiada en el menú del equipo: el Studio la sigue sin reenviarla
-        await pg.evaluate('window.__f1cmds = []; window.__f1tdiv = 20'); await pg.wait_for_timeout(1700)
+        await pg.click('#lvVT'); await pg.evaluate('window.__f1cmds = []; window.__f1tdiv = 20'); await pg.wait_for_timeout(1700)
         check(await pg.input_value('#lvTdiv') == '20' and 'TDIV' not in await pg.evaluate('window.__f1cmds.join()'), 'el Studio sigue la escala cambiada en el equipo')
         await pg.select_option('#lvTdiv', '10'); await pg.wait_for_timeout(300)
         check(await pg.evaluate('window.__f1tdiv') == 10, 'cambiar la escala desde el Studio la manda al equipo')
