@@ -33,7 +33,7 @@ El chip ya está **sin protección** (RDP nivel 0, quedó en blanco), así que g
 no esté ya borrado.
 
 1. Conecte el J-Link al conector 1×4 sin rótulo marcado "+ −" (SWDIO = pata 34, SWCLK = pata 37,
-   GND, 3,3 V). Alimente el YC600 por USB.
+   GND, 3,3 V). La placa se alimenta de los 3,3 V del J-Link, sin la fuente de 12 V.
 2. Abra **J-Flash Lite** (no J-Link Commander).
 3. Device: `STM32F030C8` · Interface: `SWD` · Speed: `1000 kHz` → OK.
 4. Data file: `yc600-f0-explorador.hex` (o el `.bin` con Prog. addr `0x08000000`).

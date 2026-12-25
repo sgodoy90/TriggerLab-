@@ -20,7 +20,7 @@ echo  Esta grabacion por J-Link se hace UNA sola vez. Luego el
 echo  firmware se actualiza por USB desde Trigger Lab Studio.
 echo.
 echo  Antes de seguir:
-echo   - YC600 encendido SOLO por USB (sin los 12 V)
+echo   - Fuente de 12 V DESCONECTADA (el J-Link alimenta la placa)
 echo   - J-Link conectado al conector 1x4 (+ SWDIO SWCLK -)
 echo   - Cierre J-Flash si esta abierto
 echo.

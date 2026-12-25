@@ -68,16 +68,16 @@ static void renglon(int i, const wchar_t **t, wchar_t *s) {
 /* el mensaje grande: qué hacer ahora */
 static void mensaje(const wchar_t **t, wchar_t *m) {
   if (!archivo_ok) { *t = L"Este programa está dañado"; wcscpy(m, L"Descárguelo otra vez. No se grabó nada."); return; }
-  if (haciendo) { *t = fase[0] ? fase : L"Comprobando…"; wcscpy(m, haciendo == H_GRABAR ? L"Tarda menos de un minuto. No quite el J-Link ni el cable USB." : L""); return; }
-  if (grabado) { *t = L"Listo: el YC600 ya tiene Trigger Lab"; wcscpy(m, L"1.  Quite el J-Link y el cable USB.\n2.  Encienda el YC600 con su fuente. Tiene que salir el logo de Trigger Lab.\n3.  De aquí en adelante no necesita el J-Link: abra Trigger Lab Studio, conecte el USB y presione Conectar. Si hay una versión nueva aparece el botón Actualizar."); return; }
+  if (haciendo) { *t = fase[0] ? fase : L"Comprobando…"; wcscpy(m, haciendo == H_GRABAR ? L"Tarda menos de un minuto. No quite el J-Link: también le da la corriente a la placa." : L""); return; }
+  if (grabado) { *t = L"Listo: el YC600 ya tiene Trigger Lab"; wcscpy(m, L"1.  Quite el J-Link.\n2.  Encienda el YC600 con su fuente. Tiene que salir el logo de Trigger Lab.\n3.  De aquí en adelante no necesita el J-Link: con la fuente puesta conecte el USB, abra Trigger Lab Studio y presione Conectar. Si hay una versión nueva aparece el botón Actualizar."); return; }
   switch (E.falla) {
     case F_SIN_SEGGER: *t = L"Falta el programa de SEGGER"; wcscpy(m, L"Es gratis. En la página de SEGGER baje «J-Link Software and Documentation Pack» para Windows, instálelo y vuelva a presionar Comprobar."); return;
     case F_SIN_SONDA: *t = L"No aparece el J-Link"; wcscpy(m, L"Conéctelo a la PC por USB. La primera vez espere a que Windows lo reconozca. Si J-Flash u otro programa lo está usando, ciérrelo."); return;
-    case F_SIN_CORRIENTE: *t = L"No llega corriente a la placa"; wcscpy(m, L"El J-Link no mide los 3,3 V. Revise que el YC600 esté encendido y que el hilo rojo haga contacto en la pata cuadrada, la del +."); return;
+    case F_SIN_CORRIENTE: *t = L"No llega corriente a la placa"; wcscpy(m, L"Tiene que venir del J-Link por el hilo rojo, a la pata cuadrada del +. Revise ese hilo y el negro. Algunos J-Link no entregan 3,3 V, solo los miden: con esos la placa no enciende. No conecte la fuente de 12 V."); return;
     case F_SIN_CHIP: *t = L"El chip no responde"; wcscpy(m, L"Revise que SWDIO esté en la pata 2 y SWCLK en la 3: es fácil ponerlos al revés, y no se daña nada. Después revise el hilo negro y que los cuatro hagan buen contacto."); return;
     case F_OTRO_CHIP: *t = L"Este equipo tiene otro chip"; wcscpy(m, L"Trigger Lab está hecho para el YC600 con STM32F030C8. No se grabó nada y el equipo queda como estaba."); return;
     case F_NIVEL2: *t = L"Este chip no se puede volver a grabar"; wcscpy(m, L"Tiene la protección permanente (nivel 2). No se grabó nada y el equipo queda como estaba."); return;
-    case F_SIGUE_PROTEGIDO: *t = L"Falta un paso: apagar y encender"; wcscpy(m, L"El chip no confirmó que se quitó la protección. Apague la placa, espere 5 segundos, enciéndala y presione Comprobar otra vez."); return;
+    case F_SIGUE_PROTEGIDO: *t = L"Falta un paso: apagar y encender"; wcscpy(m, L"El chip no confirmó que se quitó la protección. Desconecte el J-Link de la PC, espere 5 segundos, conéctelo y presione Comprobar otra vez."); return;
     case F_GRABAR: *t = L"No se pudo grabar"; wcscpy(m, L"Se perdió la conexión a mitad de camino. Revise los hilos y repita: el chip se puede grabar otra vez las veces que haga falta."); return;
     case F_VERIFICAR: *t = L"Lo grabado no coincide"; wcscpy(m, L"Casi siempre es un hilo flojo o muy largo. Revise la conexión y grabe otra vez."); return;
     case F_ARCHIVO: *t = L"No se pudo guardar la copia"; wcscpy(m, L"El chip tiene otro firmware y no se pudo respaldar en el disco. No se grabó nada."); return;
@@ -88,7 +88,7 @@ static void mensaje(const wchar_t **t, wchar_t *m) {
     case CH_PROPIO: *t = L"Este YC600 ya tiene Trigger Lab"; wcscpy(m, L"No hace falta el J-Link: actualícelo por USB desde Trigger Lab Studio, con el botón Actualizar. Si no arranca, puede grabarlo de nuevo desde aquí."); return;
     default: *t = L"Todo conectado"; wcscpy(m, L"El chip está vacío. Presione Grabar."); return;
   }
-  *t = L"Conecte como en la foto"; wcscpy(m, L"1.  Abra el YC600 y busque el conector de 4 patas marcado + y −.\n2.  Ponga los cuatro hilos del J-Link, guiándose por el nombre.\n3.  Encienda el YC600 solo con el cable USB, sin la fuente de 12 V.\n4.  Presione Comprobar conexión. Todavía no se graba nada.");
+  *t = L"Conecte como en la foto"; wcscpy(m, L"1.  Abra el YC600 y busque el conector de 4 patas marcado + y −.\n2.  Ponga los cuatro hilos del J-Link, guiándose por el nombre.\n3.  Conecte el J-Link a la PC. El hilo + alimenta la placa: deje la fuente de 12 V desconectada.\n4.  Presione Comprobar conexión. Todavía no se graba nada.");
 }
 
 static void pintar(HDC d) {

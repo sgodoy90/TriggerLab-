@@ -31,7 +31,7 @@
 <h2>Qué necesita</h2>
 <ul>
 <li>Un <b>YC600 con chip STM32F030C8</b>. El programa lo revisa antes de grabar y no toca ningún otro.</li>
-<li>Un <b>J-Link</b>. Nosotros usamos un J-Link V9.</li>
+<li>Un <b>J-Link que entregue 3,3 V</b>, porque es el que alimenta la placa mientras se graba. Nosotros usamos un J-Link V9. Algunos, como los originales de SEGGER, solo miden el voltaje en el pin 1 y no lo entregan.</li>
 <li>Cuatro hilos con punta para el conector de la placa (paso de 2,54 mm).</li>
 <li>Una PC con <b>Windows</b> y el programa gratuito de SEGGER: <a href="https://www.segger.com/downloads/jlink/">J-Link Software and Documentation Pack</a>.</li>
 </ul>
@@ -43,15 +43,15 @@
 <h2>2. Conecte los cuatro hilos</h2>
 <div class="dos"><figure><img src="img/grabar-conector.jpg" width="1100" height="890" alt="Conector ampliado: pata 1, cuadrada, 3,3 voltios; pata 2, SWDIO; pata 3, SWCLK; pata 4, masa"></figure>
 <div><table><thead><tr><th>En la placa</th><th>En el J-Link (20 pines)</th></tr></thead><tbody>
-<tr><td><span class="h" style="background:#e0231d"></span>1, cuadrada, <b>+</b></td><td>Pin 1, VTref</td></tr>
+<tr><td><span class="h" style="background:#e0231d"></span>1, <b>+</b></td><td>Pin 1, 3,3 V (V, VCC o 3V3)</td></tr>
 <tr><td><span class="h" style="background:#f2b705"></span>2, SWDIO</td><td>Pin 7, SWDIO</td></tr>
 <tr><td><span class="h" style="background:#2f7de1"></span>3, SWCLK</td><td>Pin 9, SWCLK</td></tr>
 <tr><td><span class="h" style="background:#121315"></span>4, <b>−</b></td><td>Pin 4, GND</td></tr></tbody></table>
 <p style="margin-top:18px"><b>Guíese por el nombre, no por la posición:</b> en el J-Link las señales pueden venir en el orden contrario, como en un espejo. Si SWDIO y SWCLK quedan cambiados no se daña nada, solo no conecta.</p>
 <p style="margin-top:12px">No use el pin 19 del J-Link: saca 5 V.</p></div></div>
 
-<h2>3. Encienda solo con el USB</h2>
-<p>Desconecte la fuente de 12 V y enchufe el YC600 a la PC con su cable USB. Conecte también el J-Link a la PC. El programa mide si a la placa le llegan los 3,3 V y lo muestra.</p>
+<h2>3. Conecte el J-Link a la PC</h2>
+<p>La placa se enciende con los 3,3&nbsp;V del J-Link. <b>Deje la fuente de 12&nbsp;V desconectada</b> mientras el J-Link esté puesto. El cable USB del YC600 no hace falta todavía: sin la fuente no enciende el equipo.</p>
 
 <h2>4. Abra el grabador</h2>
 <p>Presione <b>Comprobar conexión</b>. Eso solo lee: revisa los cuatro pasos y dice qué corregir. Con los cuatro en verde, marque la casilla y presione <b>Grabar</b>. Al terminar, el programa vuelve a leer el chip y lo compara completo.</p>
@@ -60,18 +60,18 @@
 <figure><img src="img/grabar-programa.png" width="992" height="676" alt="Ventana del grabador con los cuatro pasos en verde y el botón Grabar"><figcaption>Windows puede avisar que no conoce el programa, porque no tiene firma digital pagada. Si lo bajó de aquí, elija «Más información» y «Ejecutar de todas formas». El código está publicado con el resto del proyecto.</figcaption></figure>
 
 <h2>5. Primer arranque</h2>
-<ol><li>Quite el J-Link y el cable USB.</li><li>Encienda el YC600 con su fuente de 12 a 24 V. Tiene que salir el logo de Trigger Lab.</li><li>Cierre el equipo. El conector de la placa ya no hace falta.</li></ol>
+<ol><li>Quite el J-Link.</li><li>Encienda el YC600 con su fuente de 12 a 24 V. Tiene que salir el logo de Trigger Lab.</li><li>Cierre el equipo. El conector de la placa ya no hace falta.</li></ol>
 
 <h2>De aquí en adelante, por USB</h2>
-<ol><li>Encienda el YC600 con su fuente y conecte el cable USB a la PC.</li><li>Abra <a href="studio/index.html">Trigger Lab Studio</a> en Chrome o Edge y presione <b>Conectar</b>. Elija «USB-SERIAL CH340».</li><li>Si hay una versión nueva, aparece el botón verde <b>Actualizar</b>. Presiónelo y espere sin desconectar.</li></ol>
+<ol><li>Encienda el YC600 con su fuente y después conecte el cable USB a la PC. El USB solo no lo enciende.</li><li>Abra <a href="studio/index.html">Trigger Lab Studio</a> en Chrome o Edge y presione <b>Conectar</b>. Elija «USB-SERIAL CH340».</li><li>Si hay una versión nueva, aparece el botón verde <b>Actualizar</b>. Presiónelo y espere sin desconectar.</li></ol>
 <p style="margin-top:14px">Si se corta la luz o se suelta el cable a la mitad, no se pierde el equipo: el cargador queda intacto. Vuelva a conectar y repita la actualización.</p>
 
 <h2>Si algo falla</h2>
 <table><thead><tr><th>El programa dice</th><th>Qué hacer</th></tr></thead><tbody>
 <tr><td>No aparece el J-Link</td><td>Conéctelo a otro puerto USB y cierre J-Flash si está abierto. La primera vez, espere a que Windows lo reconozca.</td></tr>
-<tr><td>No llega corriente a la placa</td><td>Revise que el YC600 esté encendido y que el hilo del + haga contacto.</td></tr>
+<tr><td>No llega corriente a la placa</td><td>La corriente viene del J-Link. Revise el hilo del + y el del −, y que su J-Link entregue 3,3 V. No conecte la fuente de 12 V.</td></tr>
 <tr><td>El chip no responde</td><td>Revise que SWDIO esté en la pata 2 y SWCLK en la 3. Después revise el hilo del − y que los cuatro queden firmes.</td></tr>
-<tr><td>Falta un paso: apagar y encender</td><td>Desconecte la placa, espere 5 segundos, conéctela y compruebe otra vez.</td></tr>
+<tr><td>Falta un paso: apagar y encender</td><td>Desconecte el J-Link de la PC, espere 5 segundos, conéctelo y compruebe otra vez.</td></tr>
 <tr><td>Lo grabado no coincide</td><td>Casi siempre es un hilo flojo o muy largo. Se puede grabar las veces que haga falta.</td></tr>
 </tbody></table>
 <p style="margin-top:20px">No conecte por su cuenta con J-Link Commander o J-Flash usando el perfil del STM32: borran el chip de fábrica sin preguntar. Tampoco active «Secure chip».</p>

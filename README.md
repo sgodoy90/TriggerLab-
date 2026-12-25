@@ -70,7 +70,7 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 
 | Para | Necesita |
 |---|---|
-| Grabar el firmware (**una sola vez**) | Un **J-Link** (V9 o compatible) y el programa **SEGGER J-Link Software** para Windows ([descarga](https://www.segger.com/downloads/jlink/)) |
+| Grabar el firmware (**una sola vez**) | Un **J-Link** que entregue 3,3 V (V9 o compatible; es el que alimenta la placa) y el programa **SEGGER J-Link Software** para Windows ([descarga](https://www.segger.com/downloads/jlink/)) |
 | Usar el equipo | Fuente de **12 a 24 V DC** |
 | Usar el Studio | PC con **Google Chrome** o **Microsoft Edge** (usan el USB del navegador) y el cable USB del YC600 |
 
@@ -89,14 +89,15 @@ aparece como puerto COM, instale el controlador CH340 del fabricante del chip (W
 
    | En la placa | J-Link (20 pines) |
    |---|---|
-   | 1 (cuadrada, `+`) | 1 · VTref |
+   | 1 (cuadrada, `+`) | 1 · 3,3 V (V, VCC o 3V3) |
    | 2 · SWDIO | 7 · SWDIO |
    | 3 · SWCLK | 9 · SWCLK |
    | 4 (`−`) | 4 · GND |
 
    Guíese por el nombre: en el J-Link las señales pueden venir en el orden contrario (espejo). Si SWDIO y SWCLK quedan
    cambiados no se daña nada, solo no conecta.
-3. Desconecte la fuente de 12 V. **Encienda el YC600 solo por USB** y conecte el J-Link a la PC.
+3. **Deje la fuente de 12 V desconectada** y conecte el J-Link a la PC: la placa se alimenta de sus 3,3 V. El cable USB del
+   YC600 no hace falta todavía; sin la fuente no enciende el equipo.
 4. Abra el grabador y presione **Comprobar conexión**: solo lee, no graba. Con los cuatro pasos en verde, marque la
    casilla y presione **Grabar**.
 5. Al terminar, quite el J-Link y encienda el equipo con su fuente: tiene que salir el logo de Trigger Lab.
@@ -262,6 +263,6 @@ bilingual on-device menu (Spanish/English) and USB firmware updates.
 
 **Warning:** flashing Trigger Lab permanently erases the factory firmware (the chip is read-protected and
 cannot be backed up). The pattern EEPROM is preserved. Flash once with a J-Link using
-`dist/Trigger Lab Grabador.exe` (Windows, USB power only), then open
+`dist/Trigger Lab Grabador.exe` (Windows; the J-Link powers the board, keep the 12 V supply unplugged), then open
 `dist/trigger-lab-studio.html` in Chrome or Edge and click **Conectar**. Not affiliated with the YC600
 manufacturer. GPL-3.0-or-later.

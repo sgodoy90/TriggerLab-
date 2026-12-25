@@ -125,8 +125,8 @@ por cilindro, atado a la rueda:
 ## Grabar
 
 **Primera vez (una sola vez, con J-Link):** use `dist/Trigger Lab Grabador.exe`, que revisa la conexión, quita la protección
-de fábrica con su permiso, graba y verifica. Para un chip que ya está sin protección también sirve el `.bat`: doble clic en `GRABAR-CON-JLINK.bat` (solo con USB, sin los 12 V) con el
-J-Link conectado al 1×4 (SWDIO pata 34, SWCLK pata 37) y el YC600 encendido. Graba `trigger-lab-completo.hex`
+de fábrica con su permiso, graba y verifica. Para un chip que ya está sin protección también sirve el `.bat`: doble clic en `GRABAR-CON-JLINK.bat` (la placa se alimenta de los 3,3 V del J-Link, sin los 12 V) con el
+J-Link conectado al 1×4 (SWDIO pata 34, SWCLK pata 37). Graba `trigger-lab-completo.hex`
 (cargador + firmware). Usa `yc600-swd.JLinkScript`, que conecta sin NRST y **nunca** desbloquea (borra) el chip.
 
 **Después, por USB:** Trigger Lab Studio → **Equipo** → *Conectar* → **Actualizar firmware**. El Studio trae el
