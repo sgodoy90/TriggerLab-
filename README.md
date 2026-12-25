@@ -58,7 +58,8 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 - **Un botón para conectar.** Reconoce el equipo y se reconecta solo.
 - **Probar en vivo:** RPM, modos de prueba, desfase de levas, fallas y un osciloscopio virtual que sigue al equipo.
 - **Crear patrones:** editor de 6 canales, **diseñador de ruedas** (N-M más pulsos de leva en grados) y
-  **captura desde una imagen** del osciloscopio o desde un CSV (PicoScope, Rigol, Siglent, Tektronix, Keysight), WAV `.mt4` de MT Pro o `.mwf` de USB Autoscope.
+  **captura desde una imagen** del osciloscopio o desde un archivo del osciloscopio: PicoScope
+  (`.psdata`), Rigol, Siglent, Keysight, Tektronix, LeCroy, USB Autoscope (`.mwf`), MT Pro (`.mt4`), CSV o WAV.
 - **Pestaña Equipo:** actualizar el firmware, ver, abrir, guardar y borrar los patrones del equipo, probar las
   salidas y respaldar la EEPROM.
 - Compatible con los archivos `.yc` del programa original.

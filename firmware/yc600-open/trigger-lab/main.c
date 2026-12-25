@@ -36,7 +36,7 @@
 #ifndef SIM_IDLE
 #define SIM_IDLE()                              /* solo para el simulador: ceder el procesador de la PC */
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.7.0 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.7.1 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 

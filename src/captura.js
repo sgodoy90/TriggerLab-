@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Señales medidas → pulsos, ciclo y columnas. Lo usan igual el Studio y la web, para que un mismo archivo dé lo mismo en los dos.
 const Captura = (() => {
+const F = typeof Formatos !== 'undefined' ? Formatos : require('./formatos.js').Formatos;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 function pct(arr, q) {
@@ -299,6 +300,19 @@ function mapa(rs, a, b, C) {
   return x => { let l = 0, h = xs.length - 1; while (h - l > 1) { const q = (l + h) >> 1; if (xs[q] <= x) l = q; else h = q; } return ds[l] + (ds[h] - ds[l]) * (x - xs[l]) / (xs[h] - xs[l] || 1); };
 }
 
+// Flancos que marcan los dientes. En un inductivo, un flanco cruza el centro del diente y es exacto; el otro se corre junto al
+// hueco. Se usa el que da los dientes más parejos, sin tocar la polaridad. fin = se usan las bajadas.
+function flancos(s) {
+  const x0 = s.x0 || 0; if (s._fl && s._fl.b === s.bits && s._fl.x0 === x0) return s._fl;
+  const r = rises(s.bits, x0), o = { b: s.bits, x0, r, fin: false };
+  if (s.cuad === false && r.length >= 12) {
+    const f = []; for (let i = 1; i < s.bits.length; i++) if (!s.bits[i] && s.bits[i - 1]) f.push(x0 + i);
+    const peor = e => { const { iv, m, k } = dientes(e), d = iv.map((v, i) => Math.abs(v / m[i] - k[i])).sort((a, b) => b - a), n = Math.max(1, Math.ceil(d.length * 0.05)); return d.slice(0, n).reduce((a, v) => a + v, 0) / n; };
+    if (f.length >= 12 && peor(f) < peor(r) * 0.7 && peor(r) > 0.08) { o.r = f; o.fin = true; }
+  }
+  return (s._fl = o);
+}
+
 /* ---------- ¿dónde empieza y termina un ciclo? ---------- */
 // Período de una secuencia de intervalos: el menor p con el que se repite. En una grabación larga puede haber un tramo malo
 // (el arranque, por ejemplo): entonces basta con que se repita en 8 de cada 10. i = dónde está más parejo.
@@ -344,7 +358,7 @@ function conHuecos(r, cams) {
   return one < 0 ? null : { a: r[one] - 0.5, b: r[one + p] - 0.5, C: 360, how: cams.length ? 'Solo se ve una vuelta completa: la leva puede quedar incompleta. Capture más tiempo.' : 'Una vuelta del cigüeñal: la secuencia de dientes se repite.' };
 }
 function findCycle(crank, cams, teethHint = 0) {
-  const r = crank ? rises(crank.bits, crank.x0) : [], camR = cams.map(c => rises(c.bits, c.x0)).filter(x => x.length >= 2);
+  const r = crank ? flancos(crank).r : [], camR = cams.map(c => rises(c.bits, c.x0)).filter(x => x.length >= 2);
   if (r.length >= 4 && dientes(r).k.filter(v => v > 1).length > (r.length > 200 ? 3 : 0)) {
     // con señal de leva plana o sin flancos sigue contando que hay leva: el ciclo pedido es de 720°
     return conHuecos(r, cams.map(c => rises(c.bits, c.x0))) || { a: r[0] - 0.5, b: r.at(-1) - 0.5, C: 360, sure: false, how: 'No se ve una vuelta completa entre dos huecos. Ajuste las marcas a mano.' };
@@ -431,6 +445,7 @@ function parseCSV(text) {
     cols.push({ name: names?.[j] || `Canal ${j + 1}`, vals: Float32Array.from(recorta(d)) });
   });
   if (!cols.length) throw new Error('No se encontraron columnas de señal.');
+  if (cols.length > 1 && cols.every(c => c.name === cols[0].name)) cols.forEach((c, i) => (c.name = `Canal ${i + 1}`));   // Rigol viejo: «Voltage, Voltage»
   cols.dt = dt; cols.cada = k; return cols;
 }
 // Muestras fuera de escala (±∞) y huecos. Si la señal llega de a poco al límite, el límite es el máximo visto;
@@ -475,50 +490,6 @@ function assignRoles(list) {
 }
 
 
-/* ---------- .mt4 de MT Pro (Motor-Tester) ---------- */
-// Formato deducido de una grabación real: cabecera, nombres en cp1251, y bloques de 256 muestras por canal de 12 bits
-// (dos muestras en 3 bytes) con 12 bytes auxiliares al final de cada bloque. La escala del archivo es negativa: se invierte.
-const RUSO = [[/распредвал/i, 'Leva'], [/коленвал/i, 'Cigüeñal'], [/форсун/i, 'Inyector'], [/зажиг|мпц/i, 'Encendido'], [/давлен/i, 'Presión']];
-function parseMT4(buf) {
-  const dv = new DataView(buf), b = new Uint8Array(buf), raro = () => new Error('Este .mt4 está organizado distinto a los conocidos. Expórtelo desde MT Pro como CSV.');
-  if (b.length < 5000) throw raro();
-  let o = 0, frames = 0;
-  for (let i = 0x100; i < Math.min(65536, b.length - 5000) && !o; i++) if (dv.getUint32(i, true) === b.length - i - 4) o = i + 4;
-  const total = b.length - o;
-  for (let i = o - 5; o && i > o - 80 && !frames; i--) { const f = dv.getUint32(i, true); if (f > 4 && total % f === 0 && total / f > 200 && total / f < 70000) frames = f; }
-  const fs = dv.getFloat64(0x41, true), fb = total / frames, util = fb - 12;
-  if (!o || !frames || util % 384 || !(fs >= 100 && fs <= 1e9)) throw raro();
-  const names = [];
-  for (let q = 0x7f; q + 40 < o && names.length < 8; q += 263) { const l = b[q + 0] ? b[q + 1] - 0 : 0; if (!l || l > 24) break; names.push(new TextDecoder('windows-1251').decode(b.subarray(q + 2, q + 2 + l))); }
-  // muestras seguidas; los canales van intercalados y su número es el que da la señal más continua
-  const per = util / 3 * 2, N = per * frames, s = new Int16Array(N); let w = 0;
-  for (let f = 0; f < frames; f++) for (let i = o + f * fb, e = i + util; i < e; i += 3) { s[w++] = -(b[i] | (b[i + 1] & 15) << 8); s[w++] = -(b[i + 2] | (b[i + 1] >> 4) << 8); }
-  let nch = 0, best = Infinity; const err = [];
-  for (const c of [1, 2, 4, 8]) { let e = 0, k = 0; for (let i = 0; i + c < N; i += 97) { e += Math.min(200, Math.abs(s[i + c] - s[i])); k++; } err.push([c, e / k]); best = Math.min(best, e / k); }
-  nch = err.find(([, e]) => e <= best * 1.3 + 0.5)[0];
-  const n = Math.floor(N / nch), cols = Array.from({ length: nch }, (_, c) => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = s[i * nch + c]; return { name: (RUSO.find(([re]) => re.test(names[c] || '')) || [])[1] || names[c] || `Canal ${c + 1}`, vals: v }; });
-  cols.dt = 1 / fs; return cols;
-}
-/* ---------- .mwf de USB Autoscope ---------- */
-// Formato deducido de una grabación real: «Mw» + cabecera (muestras por segundo, canales, nombres cada 82 bytes) y «Pd» + datos
-// comprimidos con deflate. Adentro van, canal por canal, las diferencias entre una muestra y la siguiente en 16 bits.
-async function parseMWF(buf) {
-  const dv = new DataView(buf), b = new Uint8Array(buf), raro = () => new Error('Este .mwf está organizado distinto a los conocidos. Expórtelo como CSV o WAV desde USB Autoscope.');
-  if (b.length < 400) throw raro();
-  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = dv.getUint16(18, true);
-  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !nch || nch > 16 || o !== 0x1E + 82 * nch || fs < 10 || fs > 1e9) throw raro();
-  const size = dv.getUint32(o + 2, true), total = dv.getUint32(o + 10, true), fin = o + 6 + size - 4;
-  if (fin > b.length || total % (2 * nch) || total > 1.5e9) throw raro();
-  let d; try { d = await new Response(new Blob([b.subarray(o + 18, fin)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); } catch { throw raro(); }
-  if (d.byteLength !== total) throw raro();
-  const s = new Int16Array(d), n = s.length / nch, cols = [];
-  for (let c = 0; c < nch; c++) {
-    const v = new Float32Array(n); let a = 0; for (let i = 0; i < n; i++) v[i] = a = (a + s[i * nch + c]) << 16 >> 16;
-    const q = 0x1E + 82 * c; let l = 0; while (l < 40 && b[q + l]) l++;
-    cols.push({ name: new TextDecoder('windows-1251').decode(b.subarray(q, q + l)).trim() || `Canal ${c + 1}`, vals: v });
-  }
-  cols.dt = 1 / fs; return cols;
-}
 // De una grabación larga se usa el tramo más parejo: unos tres ciclos. El resto (el arranque, una aceleración) no aporta al patrón.
 function tramo(cols) {
   const n = cols[0].vals.length, k = Math.max(1, Math.ceil(n / MAXN)), g = [];
@@ -527,25 +498,34 @@ function tramo(cols) {
   assignRoles(g); const y = findCycle(g.find(x => x.role === 'ckp'), g.filter(x => x.role !== 'ckp')), w = y ? (y.b - y.a) * k : 0;
   if (!y || y.sure === false || w * 6 > n) { if (k === 1) return cols; const o = cols.map(c => ({ ...c, vals: Float32Array.from({ length: Math.floor(n / k) }, (_, i) => c.vals[i * k]) })); o.dt = cols.dt * k; return o; }
   const i0 = Math.max(0, Math.round(y.a * k - w)), o = cols.map(c => ({ ...c, vals: c.vals.slice(i0, Math.round(i0 + 3.1 * w)) }));
-  o.dt = cols.dt; const seg = v => v.toFixed(1).replace('.', ',');
-  o.nota = cols.dt ? `La grabación dura ${seg(n * cols.dt)} s: se tomó el tramo más parejo, desde ${seg(i0 * cols.dt)} s.` : 'La grabación es larga: se tomó el tramo más parejo.';
+  o.dt = cols.dt; const tot = n * cols.dt, ms = tot < 1, seg = v => (v * (ms ? 1000 : 1)).toFixed(ms ? 0 : 1).replace('.', ',') + (ms ? ' ms' : ' s');
+  o.nota = cols.dt ? `La grabación dura ${seg(tot)}: se tomó el tramo más parejo, desde ${seg(i0 * cols.dt)}.` : 'La grabación es larga: se tomó el tramo más parejo.';
   return o;
 }
-// Formatos cerrados de cada marca: se explica cómo exportar en vez de fallar con un mensaje raro.
-const CERRADO = { psdata: 'PicoScope', psd: 'PicoScope', wfm: 'Tektronix o Rigol', isf: 'Tektronix', trc: 'LeCroy', bin: 'Rigol, Siglent o Keysight', h5: 'Keysight', mat: 'MATLAB', tss: 'Tektronix', xlsx: 'Excel', xls: 'Excel' };
-async function readFile(f) {
+// Formatos que no se pueden leer: se explica qué hacer en vez de fallar con un mensaje raro.
+const CERRADO = { pssettings: 'PicoScope: solo guarda la configuración, no la señal', mat: 'MATLAB', h5: 'Keysight', tss: 'Tektronix', xlsx: 'Excel', xls: 'Excel', zip: 'ZIP: descomprímalo primero' };
+async function leeUno(f) {
   const ext = (/\.([^.]+)$/.exec(f.name || '') || [])[1]?.toLowerCase();
-  if (CERRADO[ext]) throw new Error(`.${ext} es un formato propio (${CERRADO[ext]}). Guárdelo como CSV desde ese programa y abra el CSV.`);
+  if (CERRADO[ext]) throw new Error(`No se puede abrir un .${ext} (${CERRADO[ext]}). Guarde la señal como CSV desde el programa del osciloscopio.`);
   if (f.size > 4e8) throw new Error('El archivo pasa de 400 MB. Exporte menos tiempo: con tres vueltas del motor alcanza.');
   const buf = await f.arrayBuffer(), b = new Uint8Array(buf, 0, Math.min(buf.byteLength, 4000));
-  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return tramo(parseWAV(buf));
-  if (String.fromCharCode(...b.subarray(0, 5)) === 'MTPRO') return tramo(parseMT4(buf));
-  if (b[0] === 0x4D && b[1] === 0x77 && ext === 'mwf') return tramo(await parseMWF(buf));
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return parseWAV(buf);
+  let c; try { c = F.leer(buf, ext); } catch (e) { throw e instanceof RangeError || e instanceof TypeError ? new Error('El archivo está cortado o es de un modelo que todavía no se conoce. Guárdelo como CSV.') : e; }
+  if (c) return c;
   const enc = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : 'utf-8';
-  if (enc === 'utf-8' && b.includes(0)) throw new Error('El archivo no es texto. Expórtelo como CSV desde el programa del osciloscopio.');
-  return tramo(parseCSV(new TextDecoder(enc).decode(buf)));
+  if (enc === 'utf-8' && b.includes(0)) throw new Error(`Todavía no se conoce ese formato${ext ? ' (.' + ext + ')' : ''}. Guárdelo como CSV desde el programa del osciloscopio.`);
+  return parseCSV(new TextDecoder(enc).decode(buf));
+}
+// Uno o varios archivos. Tektronix, LeCroy y Keysight guardan un canal en cada uno: se eligen juntos y se unen.
+async function readFile(fs) {
+  const l = Array.isArray(fs) ? fs : fs.length !== undefined && !fs.name ? [...fs] : [fs]; if (l.length === 1) return tramo(await leeUno(l[0]));
+  if (l.length > 6) throw new Error('Elija como mucho seis archivos, uno por canal.');
+  const p = []; for (const f of l) p.push(await leeUno(f));
+  const dt = p[0].dt, n = Math.min(...p.map(c => c[0].vals.length)), m = Math.max(...p.map(c => c[0].vals.length));
+  if (p.some(c => Math.abs((c.dt || 0) / (dt || 1) - (dt ? 1 : 0)) > 0.001) || n < m * 0.98) throw new Error('Esos archivos no son de la misma grabación: tienen distinto tiempo o cantidad de muestras.');
+  const o = p.flatMap((c, i) => c.map(q => ({ name: c.length > 1 ? q.name : l[i].name.replace(/\.[^.]+$/, '').slice(0, 24), vals: q.vals.subarray(0, n) }))); o.dt = dt; return tramo(o);
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
-return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, parseMWF, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
+return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
 })();
 if (typeof module !== 'undefined') module.exports = { Captura };

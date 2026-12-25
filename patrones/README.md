@@ -31,3 +31,5 @@ Para aportar el patrón de un vehículo, póngalo en `vehiculos/` con un nombre 
 | Archivo | Vehículo | Motor | Sensores | Verificado por |
 |---|---|---|---|---|
 | HYUNDAI 1.6 GDI.yc | Hyundai Veloster 2013; Kia / Hyundai Soul (AM) 2008–2014 | G4FD 1.6 GDI | Cigüeñal 60-2 inductivo (CH4), leva de admisión Hall (CH2) y de escape Hall (CH3) | Medido sobre registros de PicoScope de [Rotkee](https://rotkee.com/en/waveform-library). **Probado en una ECU real**: da RPM y no marca códigos de leva, con la polaridad predeterminada |
+| HONDA R20A3.yc | Honda Accord 8 | R20A3 | Cigüeñal 60-2 con un diente ancho dentro del hueco (CH1) y leva de 3 pulsos (CH2) | Medido de una grabación de MT Pro. Sin probar en una ECU |
+| CHANGAN JL486ZQ2.yc | Changan CS75 1.8 (2013 en adelante) | JL486ZQ2 | Cigüeñal 60-2 inductivo (CH4) y leva Hall de 4 ventanas (CH2) | Medido de una grabación de USB Autoscope compartida por Сергей71. Sin probar en una ECU |

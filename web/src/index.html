@@ -85,11 +85,11 @@
 
 <!-- ================= CONVERTIR ================= -->
 <div class="view" id="convertir" hidden>
-  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto de la pantalla del osciloscopio, una captura, un CSV, un WAV, un .mt4 de MT Pro o un .mwf de USB Autoscope. También la foto de una rueda fónica. Todo se mide en su navegador.</p></div>
+  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto o captura de la pantalla, el archivo del osciloscopio (PicoScope, Rigol, Siglent, Keysight, Tektronix, LeCroy, USB Autoscope, MT Pro, CSV o WAV) o la foto de una rueda fónica. Todo se mide en su navegador.</p></div>
   <div class="work">
     <div class="bench" id="bench">
       <div class="drop" id="drop">
-        <label class="btn big ink">Elegir archivo<input type="file" id="cFile" accept="image/*,.csv,.txt,.tsv,.dat,.wav,.psdata,.wfm,.isf,.trc,.mt4,.mwf"></label>
+        <label class="btn big ink">Elegir archivo<input type="file" id="cFile" multiple accept="image/*,.csv,.txt,.tsv,.dat,.wav,.psdata,.wfm,.bin,.isf,.trc,.mt4,.mwf"></label>
         <p>o arrástrelo aquí, o péguelo con Ctrl+V</p>
         <button class="lk" id="cSample">Usar una captura de ejemplo</button>
       </div>

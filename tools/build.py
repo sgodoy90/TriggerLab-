@@ -6,6 +6,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 src = root / 'src'
 html = (src / 'index.html').read_text(encoding='utf-8')
 html = html.replace('/*__CORE__*/', (src / 'core.js').read_text(encoding='utf-8'))
+html = html.replace('/*__FORMATOS__*/', (src / 'formatos.js').read_text(encoding='utf-8'))
 html = html.replace('/*__CAPTURA__*/', (src / 'captura.js').read_text(encoding='utf-8'))
 html = html.replace('/*__APP__*/', (src / 'app.js').read_text(encoding='utf-8'))
 # el dibujo del equipo y la fuente de su pantalla son los mismos de la web

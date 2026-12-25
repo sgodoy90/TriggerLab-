@@ -7,14 +7,14 @@ const C = { src: null, sig: [], a: 0, b: 1, cyc: 720, how: '', ia: null, res: nu
 const hint = t => ($('#cHint').textContent = t);
 
 /* ---- entrada ---- */
-async function openFile(f) {
-  if (!f) return;
+async function openFile(l) {
+  l = l?.name ? [l] : [...(l || [])]; const f = l[0]; if (!f) return;
   try {
     if (f.type.startsWith('image/')) {
       const bmp = await createImageBitmap(f).catch(() => { throw new Error('No se pudo abrir la imagen. Pruebe con JPG o PNG.'); });
       const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), c = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); await openImage(c, f.name);
-    } else openRec(await T.readFile(f), f.name);
+    } else { hint('Leyendo el archivo…'); openRec(await T.readFile(l), f.name); }
   } catch (e) { toast(e.message); }
 }
 function start(name) { Object.assign(C, { ring: null, wheel: null, sig: [], ia: null, res: null, mode: '', how: '', nombre: '' }); C.file = name || ''; $('#drop').hidden = true; $('#cStage').hidden = $('#cTools').hidden = $('#cAdd').hidden = $('#cWheel').hidden = false; }
@@ -165,11 +165,11 @@ function photo() { const s = C.src; if (s?.kind !== 'img') return null; const k 
 
 export function sampleCanvas() { const s = T.sampleScope(), c = h('canvas', { width: s.width, height: s.height }); c.getContext('2d').putImageData(new ImageData(s.data, s.width, s.height), 0, 0); return c; }
 export function initConvert() {
-  $('#cFile').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+  $('#cFile').onchange = e => { openFile(e.target.files); e.target.value = ''; };
   $('#cSample').onclick = () => openImage(sampleCanvas(), 'ejemplo');
   $('#cAI').onclick = analyze; $('#cWheel').onclick = ringMode; $('#cAdd').onclick = () => { if (C.src?.kind !== 'img') return toast('En un archivo las señales ya vienen separadas.'); mode(C.mode ? '' : 'add'); hint(C.mode ? 'Arrastre un recuadro alrededor de una sola señal.' : ''); };
   $('#cNew').onclick = () => { Object.assign(C, { src: null, sig: [], res: null, ia: null, wheel: null, nombre: '' }); $('#drop').hidden = false; $('#cStage').hidden = $('#cTools').hidden = true; render(); };
-  const b = $('#bench'); b.ondragover = e => { e.preventDefault(); b.classList.add('over'); }; b.ondragleave = () => b.classList.remove('over'); b.ondrop = e => { e.preventDefault(); b.classList.remove('over'); openFile(e.dataTransfer.files[0]); };
+  const b = $('#bench'); b.ondragover = e => { e.preventDefault(); b.classList.add('over'); }; b.ondragleave = () => b.classList.remove('over'); b.ondrop = e => { e.preventDefault(); b.classList.remove('over'); openFile(e.dataTransfer.files); };
   document.addEventListener('paste', e => { if ($('#convertir').hidden || $('#dlg').open) return; const f = [...(e.clipboardData?.files || [])][0]; if (f) { e.preventDefault(); openFile(f); } });
   pointer(); render(); new ResizeObserver(() => C.src && draw()).observe($('#cStage'));
   window.__conv = { C, applyAI, openFile };

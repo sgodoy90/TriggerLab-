@@ -47,8 +47,11 @@ def encode(p, cyc, name):
     return bytes(h + data)
 
 if __name__ == '__main__':
-    # los de vehiculos/ van al final: el equipo recuerda el último patrón por número y no debe correrse al agregar uno
-    files = sorted((root / 'patrones').rglob('*.yc'), key=lambda f: (f.parent.name == 'vehiculos', f.stem.upper()))
+    # los de vehiculos/ van al final y en el orden en que se agregaron: el equipo recuerda el último patrón por número y no
+    # debe correrse al agregar uno. Un vehículo nuevo se anota al final de esta lista.
+    ORDEN = ['HYUNDAI 1.6 GDI', 'HONDA R20A3', 'CHANGAN JL486ZQ2']
+    veh = lambda f: ORDEN.index(f.stem.upper()) + 1 if f.parent.name == 'vehiculos' else 0
+    files = sorted((root / 'patrones').rglob('*.yc'), key=lambda f: (veh(f), f.stem.upper()))
     recs = []
     for f in files:
         p = [to_ch(b) for b in parse_yc(f.read_text(encoding='utf-8-sig'))]

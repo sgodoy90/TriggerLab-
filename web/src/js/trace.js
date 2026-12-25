@@ -4,21 +4,21 @@
 import coreMod from '../../../src/core.js';
 import capMod from '../../../src/captura.js';
 export const { Core, LIBRARY } = coreMod;
-export const { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, parseMWF, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
+export const { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
 
 /* ---------- pulsos → patrón ---------- */
 // signals: [{role:'ckp'|'cmp1'|'cmp2', bits, x0, flat}]
 export const CHANNELS = { ckp: [1, 4], cmp1: [2, 5], cmp2: [3, 6] };
 export function toPattern(signals, a, b, C, snap = true) {
-  const ref = signals.find(s => s.role === 'ckp' && !s.flat), f = ref ? mapa(rises(ref.bits, ref.x0), a, b, C) : null;
+  const ref = signals.find(s => s.role === 'ckp' && !s.flat), fl = ref && flancos(ref), f = ref ? mapa(fl.r, a, b, C) : null;
   const tr = signals.filter(s => !s.flat).map(s => ({ s, pulses: pulsesDeg(s.bits, s.x0, a, b, C, f) })).filter(x => x.pulses.length);
   if (!tr.length) return null;
   const ck = tr.find(x => x.s.role === 'ckp');
-  const wheel = ck && ck.pulses.length >= 6 ? Core.detectWheel(ck.pulses.map(p => p.rise), C) : null;
+  const wheel = ck && ck.pulses.length >= 6 ? Core.detectWheel(ck.pulses.map(p => (fl.fin ? p.fall % C : p.rise)).sort((x, y) => x - y), C) : null;
   const use = snap && wheel && wheel.positions * 2 <= Core.MAX_STEPS;
   let opts = [], ideal = null;
   if (use) {
-    ideal = Core.idealWheel(ck.pulses, C, wheel, ck.s.cuad);
+    ideal = Core.idealWheel(ck.pulses, C, wheel, ck.s.cuad, fl.fin);
     for (let k = Math.floor(Core.MAX_STEPS / wheel.positions); k >= 2; k--) {
       const N = wheel.positions * k, rest = tr.filter(x => x !== ck);
       if (rest.every(x => Core.quantOK(x.pulses, N, C))) opts.push({ N, err: Math.max(0, ...rest.map(x => Core.edgeError(x.pulses, N, C))) });

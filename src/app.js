@@ -319,7 +319,7 @@ const Ed = {
     $('#btnSave').onclick = () => this.save();
     $('#btnDownload').onclick = () => { if (this.validate()) download(Core.fileNameYC(this.p), Core.serializeYC(this.p)); };
     $('#btnQueue').onclick = () => { if (this.validate()) sendToDevice({ ...clonePat(this.p) }); };
-    $('#btnNew').onclick = () => this.newBlank();
+    $('#btnNew').onclick = () => nuevaRueda();
     window.addEventListener('resize', () => this.render());
     document.addEventListener('keydown', e => {
       if (View.cur !== 'editor' || e.target.matches('input,select,textarea')) return;
@@ -616,6 +616,8 @@ const Gen = {
     $('#gName').addEventListener('input', e => { const v = Core.toAscii(e.target.value).slice(0, 17); if (v !== e.target.value) e.target.value = v; });
     sel.value = '4afe'; this.load('4afe');
   },
+  // rueda ya definida (asistente «Nueva rueda»)
+  loadCfg(cfg, name) { this.preset = null; this.cfg = JSON.parse(JSON.stringify(cfg)); $('#gPreset').value = ''; $('#gNote').textContent = 'Quite o ponga dientes con un clic y arrastre los pulsos de leva hasta su lugar.'; $('#gName').value = name; this.userN = null; this.write(); this.compute(); },
   load(id) {
     const pr = LIBRARY.find(p => p.id === id);
     this.preset = pr || null;
@@ -655,7 +657,7 @@ const Gen = {
     const t0 = c.crank.teeth, m0 = c.crank.missing;
     c.crank.teeth = clamp(parseInt($('#gTeeth').value, 10) || 1, 1, 240);
     c.crank.missing = clamp(parseInt($('#gMissing').value, 10) || 0, 0, c.crank.teeth - 1);
-    if (c.crank.teeth !== t0 || c.crank.missing !== m0) { c.crank.gaps = null; c.crank.missing0 = null; }
+    if (c.crank.teeth !== t0 || c.crank.missing !== m0) { c.crank.gaps = null; c.crank.extra = null; c.crank.missing0 = null; }
     c.crank.rot = +$('#gRot').value; c.crank.duty = clamp(+$('#gDuty').value || 50, 5, 95); c.crank.phase = +$('#gPhase').value || 0;
     c.cam.on = $('#gCamOn').checked;
     $$('#gPulses input').forEach(i => { c.cam.pulses[+i.dataset.i][i.dataset.f] = +i.value || 0; });
@@ -705,7 +707,7 @@ const Wheel = {
     cv.addEventListener('pointerdown', e => this.down(e));
     cv.addEventListener('pointermove', e => this.move(e));
     window.addEventListener('pointerup', () => { if (this.drag) { this.drag = null; Gen.pulsesUI(); } });
-    $('#wGaps').onclick = () => { if (!Gen.cfg) return; const cr = Gen.cfg.crank; if (cr.missing0 != null) cr.missing = cr.missing0; cr.gaps = null; cr.missing0 = null; Gen.write(); Gen.compute(); };
+    $('#wGaps').onclick = () => { if (!Gen.cfg) return; const cr = Gen.cfg.crank; if (cr.missing0 != null) cr.missing = cr.missing0; cr.gaps = null; cr.extra = null; cr.missing0 = null; Gen.write(); Gen.compute(); };
     $('#wLive').onclick = () => this.toDevice();
     requestAnimationFrame(t => this.frame(t));
   },
@@ -747,6 +749,7 @@ const Wheel = {
         if (gaps.has(i)) { ctx.setLineDash([3, 3]); ctx.strokeStyle = '#3a4047'; ctx.stroke(); ctx.setLineDash([]); }
         else { ctx.fillStyle = i === under ? '#ffffff' : crCol; ctx.globalAlpha = i === under ? 1 : 0.85; ctx.fill(); ctx.globalAlpha = 1; }
       }
+      for (const x of cr.extra || []) { sector(g.R0, g.R1, scr(ph + (x.start + x.width) * 360 / cr.rot, wa), scr(ph + x.start * 360 / cr.rot, wa)); ctx.fillStyle = crCol; ctx.fill(); }
       // tooth 1 marker
       const a1 = scr(ph + pitch * cr.duty / 200, wa); ctx.fillStyle = '#ebe8e3'; ctx.font = '600 11px Bahnschrift, Segoe UI, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('1', g.c + Math.cos(a1) * (g.R0 - 12), g.c + Math.sin(a1) * (g.R0 - 12) + 4);
@@ -832,7 +835,7 @@ const Cap = {
     $('#capImg').onclick = () => $('#capImgFile').click();
     $('#capRec').onclick = () => $('#capRecFile').click();
     $('#capImgFile').onchange = e => { const f = e.target.files[0]; if (f) this.loadImageFile(f); e.target.value = ''; };
-    $('#capRecFile').onchange = e => { const f = e.target.files[0]; if (f) this.loadRecFile(f); e.target.value = ''; };
+    $('#capRecFile').onchange = e => { const f = [...e.target.files]; if (f.length) this.loadRecFile(f); e.target.value = ''; };
     $('#capZoom').oninput = e => { this.zoom = +e.target.value; this.layout(); };
     $('#capAddTrace').onclick = () => this.startAdd();
     $('#capRecCol').onchange = e => { if (e.target.value !== '') this.addRecTrace(+e.target.value); e.target.value = ''; e.target.classList.add('hidden'); };
@@ -852,8 +855,8 @@ const Cap = {
     stage.addEventListener('dragleave', () => stage.classList.remove('drag'));
     stage.addEventListener('drop', e => {
       e.preventDefault(); stage.classList.remove('drag');
-      const f = e.dataTransfer.files[0]; if (!f) return;
-      if (f.type.startsWith('image/')) this.loadImageFile(f); else this.loadRecFile(f);
+      const f = [...e.dataTransfer.files]; if (!f.length) return;
+      if (f[0].type.startsWith('image/')) this.loadImageFile(f[0]); else this.loadRecFile(f);
     });
     document.addEventListener('paste', e => {
       if (View.cur !== 'cap') return;
@@ -894,12 +897,13 @@ const Cap = {
     img.src = URL.createObjectURL(f);
   },
   async loadRecFile(f) {
+    f = [].concat(f); this.hint('Leyendo la grabación…'); await new Promise(r => setTimeout(r, 30));
     try {
       const cols = await Captura.readFile(f);
       this.reset();
       const len = cols[0].vals.length;
       cols.forEach(c => { c.lo = pct(c.vals.length > 200000 ? c.vals.filter((_, i) => i % 7 === 0) : c.vals, 0.01); c.hi = pct(c.vals.length > 200000 ? c.vals.filter((_, i) => i % 7 === 0) : c.vals, 0.99); });
-      this.src = { kind: 'rec', cols, len, dt: cols.dt, name: f.name };
+      this.src = { kind: 'rec', cols, len, dt: cols.dt, name: f[0].name };
       this.a = 0; this.b = len;
       $('#capDrop').classList.add('hidden');
       $('#capAddTrace').disabled = false;
@@ -911,7 +915,7 @@ const Cap = {
       if (!vivas.length) return this.hint('Ninguna señal del archivo tiene altos y bajos.');
       this.autoCycle();
       this.hint((cols.nota ? cols.nota + ' ' : '') + (cols.length > 3 ? 'Se tomaron las tres señales con más movimiento. Puede quitarlas o agregar otra.' : 'Revise cuál es cada señal y el ciclo (paso 2).'));
-    } catch (e) { toast('No se pudo leer la grabación: ' + e.message, 'bad', 5000); }
+    } catch (e) { this.hint('No se pudo leer: ' + e.message); toast('No se pudo leer la grabación: ' + e.message, 'bad', 7000); }
   },
   hint(t) { $('#capHint').textContent = t; },
   startAdd() {
@@ -1094,11 +1098,12 @@ const Cap = {
   binarize(t) { Object.assign(t, Captura.binarize(t.sig, t)); },
   // flancos en coordenadas del dominio (x = índice de columna/muestra donde cambia)
   rises(t) { return Captura.rises(t.bits, t.x0); },
+  marcas(t, pulses, C) { const f = Captura.flancos(t).fin; return pulses.map(p => (f ? p.fall % C : p.rise)).sort((a, b) => a - b); },
   // los grados se cuentan con los dientes del cigüeñal cuando se puede; si no, por tiempo
   regla(C) {
     const ck = this.traces.find(t => t.role === 'crank' && !t.flat && t.bits); if (!ck) return null;
     const r = this._regla; if (r && r.bits === ck.bits && r.a === this.a && r.b === this.b && r.C === C) return r.f;
-    const f = Captura.mapa(Captura.rises(ck.bits, ck.x0), this.a, this.b, C); this._regla = { bits: ck.bits, a: this.a, b: this.b, C, f }; return f;
+    const f = Captura.mapa(Captura.flancos(ck).r, this.a, this.b, C); this._regla = { bits: ck.bits, a: this.a, b: this.b, C, f }; return f;
   },
   pulsesDeg(t, C) { return Captura.pulsesDeg(t.bits, t.x0, this.a, this.b, C, this.regla(C)); },
   pickColor(p) {
@@ -1133,7 +1138,7 @@ const Cap = {
       const pulses = this.pulsesDeg(t, C);
       let info = t.flat ? '<span style="color:var(--bad)">No se ve una señal con altos y bajos: elija otro color o agrande el rectángulo.</span>' : `<b>${pulses.length}</b> pulso${pulses.length === 1 ? '' : 's'} dentro del ciclo`;
       if (!t.flat && t.role === 'crank' && pulses.length >= 6) {
-        const w = Core.detectWheel(pulses.map(p => p.rise), C);
+        const w = Core.detectWheel(this.marcas(t, pulses, C), C);
         if (w) info += w.missing ? ` · rueda <b>${fmt(w.perRev, 1)}-${fmt(w.missingPerRev, 1)}</b> detectada` : ` · <b>${fmt(w.positions, 0)}</b> dientes iguales en ${C}°`;
       }
       const card = h('div', { class: 'trace' + (i === this.sel ? ' sel' : ''), onclick: () => { if (this.sel !== i) { this.sel = i; this.renderTraces(); this.draw(); } } },
@@ -1195,11 +1200,11 @@ const Cap = {
     if (!tr.length || this.b - this.a < 4) { this.res = null; info.textContent = ''; nSel.innerHTML = ''; drawPreview($('#capPrev'), { n: 2, d: [0, 0], cycle: C }); return; }
     const crank = tr.find(x => x.t.role === 'crank');
     let wheel = null, ideal = null;
-    if (crank && crank.pulses.length >= 6) wheel = Core.detectWheel(crank.pulses.map(p => p.rise), C);
+    if (crank && crank.pulses.length >= 6) wheel = Core.detectWheel(this.marcas(crank.t, crank.pulses, C), C);
     const snap = $('#capSnap').checked && wheel && wheel.positions * 2 <= Core.MAX_STEPS;
     let options = [];
     if (snap) {
-      ideal = Core.idealWheel(crank.pulses, C, wheel, crank.t.cuad);
+      ideal = Core.idealWheel(crank.pulses, C, wheel, crank.t.cuad, Captura.flancos(crank.t).fin);
       for (let k = Math.floor(Core.MAX_STEPS / wheel.positions); k >= 2; k--) {
         const N = wheel.positions * k;
         const others = tr.filter(x => x !== crank);
@@ -2868,6 +2873,41 @@ function statusBar() {
   setT(st, (!live ? 'Sin generar' : Live.running ? (Live.devMode_ && Live.devMode_ !== 'FIJO' ? 'Generando · ' + Live.devMode_.toLowerCase() : 'Generando') : 'Detenido') + (live && Live.devFlt ? ' · con fallas' : live && Live.ph.some(Boolean) ? ' · leva desfasada' : ''));
   setC(st, 'sb-state' + (live && Live.running ? ' on' : live ? ' stop' : ''));
   Link.ui();
+}
+
+/* ===================== asistente «Nueva rueda» ===================== */
+// Lo que casi todos necesitan cabe en una línea: escribir la rueda como se dice en el taller y ver el dibujo al momento.
+async function nuevaRueda() {
+  let res = null, leva = null;
+  const txt = h('input', { type: 'text', id: 'nrTxt', value: '60-2', maxlength: 24, autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Rueda', style: 'font-size:26px;font-weight:700;width:100%;padding:10px 14px' });
+  const cv = h('canvas', { class: 'prev', style: 'margin-top:12px' }), msg = h('div', { class: 'small', id: 'nrMsg', style: 'min-height:20px;margin-top:8px' });
+  const gira = h('select', { id: 'nrRot' }, h('option', { value: '' }, 'Decidir solo'), h('option', { value: '360' }, 'Con el cigüeñal'), h('option', { value: '720' }, 'Con el distribuidor o la leva'));
+  const pul = h('input', { type: 'text', id: 'nrCam', placeholder: 'inicio-fin, inicio-fin…  ej.: 81-114, 162-297', style: 'width:100%' });
+  const ver = () => {
+    msg.style.color = ''; leva = null; const t = pul.value.trim();
+    try {
+      if (t) leva = t.split(/[,;]+/).filter(x => x.trim()).map(x => { const m = /^\s*(\d+(?:\.\d+)?)\s*(?:-|a)\s*(\d+(?:\.\d+)?)\s*$/.exec(x.replace('°', '')); if (!m || +m[1] >= 720 || +m[2] > 1440) throw new Error('Escriba cada pulso de leva como inicio-fin en grados, de 0 a 720. Ejemplo: 81-114, 162-297.'); const a = +m[1], b = +m[2]; return { start: a, width: +(((b - a) % 720 + 720) % 720 || 1).toFixed(2) }; });
+      const r = Core.parseRueda(txt.value, { rot: +gira.value || 0, leva }), g = Core.generate(r.cfg); res = { ...r, g };
+      drawPreview(cv, { n: g.n, d: g.d, cycle: r.cfg.cycle }, { laneH: 34 }); const q = r.cfg.crank;
+      msg.textContent = `${q.teeth - q.missing} dientes${q.missing ? ` y ${q.missing} ${q.missing === 1 ? 'faltante' : 'faltantes'}` : ' iguales'} por vuelta ${q.rot === 720 ? 'del distribuidor' : 'del cigüeñal'}${r.cfg.cam.on ? `, y leva de ${r.cfg.cam.pulses.length} ${r.cfg.cam.pulses.length === 1 ? 'pulso' : 'pulsos'}` : ''}. ${g.err > 1e-6 ? `Error máximo de ${fmt(g.err, 1)}°.` : 'Queda exacta.'}`;
+    } catch (e) { res = null; msg.style.color = 'var(--bad)'; msg.textContent = e.message; }
+    $$('#dlgA .nr').forEach(b => (b.disabled = !res));
+  };
+  const chip = v => h('button', { class: 'btn sm', onclick: () => { txt.value = v; pul.value = ''; ver(); } }, v);
+  const ir = f => () => { $('#dlg').close(); View.show('cap'); f(); };
+  const dl = $('#dlg'); dl.style.width = 'min(720px, 94vw)'; dl.style.maxWidth = 'none';
+  const body = h('div', { style: 'min-width:0' },
+    h('p', { style: 'margin:0 0 8px' }, 'Escriba la rueda como la dice en el taller. Si tiene leva, agregue + y cuántos pulsos da.'), txt,
+    h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, ['60-2', '36-1', '36-2', '36-2-2-2', '24-1', '12-1', '60-2+1', '36-1+4', '4+1', '24+4+1'].map(chip)), cv, msg,
+    h('details', { style: 'margin-top:10px' }, h('summary', {}, 'Tengo los grados de la leva'), h('div', { style: 'margin-top:8px' }, pul, h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('span', { class: 'small muted' }, 'La rueda gira'), gira))),
+    h('div', { style: 'margin-top:16px;padding-top:12px;border-top:1px solid var(--line)' }, h('div', { class: 'small muted', style: 'margin-bottom:8px' }, '¿No sabe cuál es? Sáquela de una medición:'),
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn', id: 'nrRec', onclick: ir(() => $('#capRecFile').click()) }, 'Archivo del osciloscopio…'), h('button', { class: 'btn', id: 'nrImg', onclick: ir(() => $('#capImgFile').click()) }, 'Foto o captura…'), h('button', { class: 'btn', id: 'nrBlank', onclick: () => { $('#dlg').close(); Ed.newBlank(); } }, 'Dibujar desde cero'))));
+  txt.oninput = pul.oninput = gira.onchange = ver;
+  const p = dialog('Nueva rueda', body, [{ label: 'Cancelar', value: null }, { label: 'Mover dientes y leva', value: 'gen' }, { label: 'Crear', value: 'ed', pri: true }]);
+  [...$$('#dlgA .btn')].slice(1).forEach(b => b.classList.add('nr')); txt.onkeydown = e => { if (e.key === 'Enter' && res) { e.preventDefault(); $('#dlgA .pri').click(); } };
+  ver(); txt.focus(); txt.select(); const r = await p; dl.style.width = dl.style.maxWidth = ''; if (!r || !res) return;
+  Gen.loadCfg(res.cfg, res.nombre);
+  if (r === 'gen') View.show('gen'); else await Ed.open({ ...Gen.pattern() }, { dirty: true });
 }
 
 /* ===================== web de Trigger Lab: dirección que pone tools/build.py (vacía si todavía no hay) ===================== */

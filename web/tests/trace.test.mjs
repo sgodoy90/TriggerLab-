@@ -1,4 +1,5 @@
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, gzipSync, deflateSync } from 'node:zlib';
+import fmtMod from '../../src/formatos.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../src/js/trace.js';
@@ -70,7 +71,7 @@ test('arranque real: inductivo con ruido, desnivel y velocidad que sube y baja',
 });
 test('los formatos cerrados dicen cómo exportar', async () => {
   const f = (name, bytes) => ({ name, size: bytes.length, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
-  await assert.rejects(T.readFile(f('motor.psdata', [1, 2])), /PicoScope.*CSV/);
+  await assert.rejects(T.readFile(f('motor.psdata', [1, 2])), /cortado/); await assert.rejects(T.readFile(f('motor.h5', [1, 2])), /Keysight.*CSV/); await assert.rejects(T.readFile(f('raro.xyz', Array(200).fill(0))), /CSV/);
   await assert.rejects(T.readFile(f('x.csv', [80, 0, 0, 1, 2, 3])), /CSV/);
   const u16 = new Uint8Array(Buffer.from('\uFEFF' + ARCH['Rigol nuevo'][1], 'utf16le'));
   assert.equal(run(await T.readFile(f('u.csv', u16))).p.label, '60-2 + leva 1');
@@ -132,4 +133,39 @@ test('captura de la pantalla entera: ubica el gráfico entre menús y textos', (
   const a = pantalla([0, 0, 0], [230, 160, 90], [240, 240, 240]), I = lienzo(1700, 900, [250, 250, 250]);
   for (let y = 0; y < 900; y++) for (let x = 0; x < 1700; x++) { if (y < 50) I.p(x, y, [225, 230, 236]); else if (y > 860) I.p(x, y, [20, 70, 140]); else if (x < 200) I.p(x, y, (y >> 3) % 5 ? [214, 226, 240] : [40, 40, 40]); else if (x >= 210 && x < 1510 && y >= 70 && y < 770) { const o = ((y - 70) * 1300 + x - 210) * 4; I.p(x, y, a.data.subarray(o, o + 3)); } else if (x > 1540 && y % 40 < 8 && x % 7 < 3) I.p(x, y, [120, 120, 120]); }
   const s = T.leerImagen(I); assert.equal(s.length, 2); const c = T.findCycle(s.find(x => x.role === 'ckp'), s.filter(x => x.role !== 'ckp')); assert.equal(T.toPattern(s, c.a, c.b, c.C).label, '36-2 + leva 1'); assert.ok(s[0].box.x0 >= 205 && s[0].box.x1 <= 1512); assert.ok(T.finura(s) > 8);
+});
+
+/* ---------- archivos propios de cada osciloscopio ---------- */
+const FS = 50000, NN = 10000, CK = i => { const z = (i / FS * 800 / 60 * 60) % 60; return z < 58 && z % 1 < .5 ? 200 : 60; }, CM = i => { const d = (i / FS * 800 / 60 * 360) % 720; return d > 60 && d < 240 ? 190 : 70; };
+const arch = (name, b) => ({ name, size: b.length, arrayBuffer: async () => new Uint8Array(b).buffer }), lee2 = async (l, rueda = '60-2 + leva 1') => { const c = await T.readFile(l), { p, c: y } = run(c); assert.equal(p.label, rueda); assert.ok(Math.abs(T.rpmOf(y.a, y.b, y.C, c.dt) - 800) < 8); return c; };
+test('inflate propio: igual a zlib, con cualquier contenido', () => {
+  const { inflar, gunzip } = fmtMod.Formatos; let x = 1; const az = Buffer.from(Array.from({ length: 70000 }, () => (x = x * 48271 % 2147483647) & 255)), txt = Buffer.from('señal de cigüeñal y leva '.repeat(3000)), on = Buffer.from(Array.from({ length: 50000 }, (_, i) => 128 + 100 * Math.sin(i / 9)));
+  for (const d of [az, txt, on, Buffer.alloc(5), Buffer.alloc(0)]) for (const level of [0, 1, 6, 9]) { const z = deflateRawSync(d, { level }), r = inflar(new Uint8Array(Buffer.concat([z, Buffer.from('cola')])), 0); assert.ok(d.equals(Buffer.from(r.datos))); assert.equal(r.fin, z.length); assert.ok(d.equals(Buffer.from(gunzip(new Uint8Array(gzipSync(d, { level })), 0)))); }
+  assert.throws(() => inflar(new Uint8Array(az), 0));
+});
+test('PicoScope .psdata: canales con su nombre, sin tocar los datos del cliente', async () => {
+  const g = [CK, CM].map(f => gzipSync(Buffer.from(Int16Array.from({ length: NN }, (_, i) => (f(i) - 128) * 100).buffer))); let of = 0;
+  const xml = '\uFEFF<?xml version="1.0"?><settings><buffers collection="True"><buffer>' + g.map(z => { const t = `<timechunk><start value="0" /><interval value="${1 / FS}" /><count value="${NN}" /></timechunk></collectiontimearray><values collection="True"><valuechunk><binary><uncompressedlength value="${NN * 2}" /><offset value="${of}" /><compressiontype value="gzip" /><compressedlength value="${z.length}" /></binary></valuechunk></values><scaledrange><min><value value="-20" /></min><max><value value="20" /></max></scaledrange>`; of += z.length; return t; }).join('') + '</buffer></buffers></settings>';
+  const info = '<settings><vehicleid value="SECRETO" /><channels collection="True"><channel><Nnum value="0" /><names><strings culture="en"><value value="CRANK SENSOR" /></strings></names></channel><channel><Nnum value="1" /></channel></channels></settings>', h = Buffer.alloc(0x54); h.write('JWWD'); h.writeUInt32LE(of, 12);
+  const c = await lee2(arch('auto.psdata', Buffer.concat([h, ...g, Buffer.alloc(88), gzipSync(Buffer.from(xml)), Buffer.from('TIMF' + info)]))); assert.deepEqual(c.map(x => x.name), ['A: CRANK SENSOR', 'Canal B']); assert.ok(!JSON.stringify(c.map(x => x.name)).includes('SECRETO'));
+});
+test('Rigol y Keysight .bin, Siglent .bin', async () => {
+  const bin = (m, v) => { const L = v === '03', o = [Buffer.from(m + v), Buffer.alloc(L ? 8 : 4), Buffer.from([2, 0, 0, 0])]; [CK, CM].forEach((f, k) => { const h = Buffer.alloc(140), d = Buffer.alloc(L ? 16 : 12), x = Buffer.from(Float32Array.from({ length: NN }, (_, i) => f(i) / 30).buffer); h.writeUInt32LE(140); h.writeUInt32LE(1, 4); h.writeUInt32LE(1, 8); h.writeUInt32LE(NN, 12); h.writeDoubleLE(1 / FS, 32); h.write('CH' + (k + 1), 112); d.writeUInt32LE(d.length); d.writeUInt16LE(1, 4); d.writeUInt16LE(4, 6); d.writeUInt32LE(x.length, 8); o.push(h, d, x); }); return Buffer.concat(o); };
+  for (const [m, v] of [['RG', '01'], ['RG', '03'], ['AG', '10']]) assert.deepEqual((await lee2(arch('a.bin', bin(m, v)))).map(c => c.name), ['CH1', 'CH2']);
+  const s = Buffer.alloc(2048 + 2 * NN); s.writeUInt32LE(2); s.writeUInt32LE(1, 4); s.writeUInt32LE(1, 8); s.writeUInt32LE(NN, 488); s.writeDoubleLE(FS / 1000, 492); s.writeUInt32LE(9, 500); for (let i = 0; i < NN; i++) { s[2048 + i] = CK(i); s[2048 + NN + i] = CM(i); } await lee2(arch('s.bin', s));
+});
+test('Tektronix .isf y LeCroy .trc: un canal por archivo, se abren juntos', async () => {
+  const isf = f => Buffer.concat([Buffer.from(`:WFMPRE:BYT_NR 1;BIT_NR 8;ENCDG BIN;BN_FMT RI;BYT_OR MSB;NR_PT ${NN};WFID "Ch1, DC";PT_FMT Y;XINCR ${1 / FS};YMULT 0.02;:CURVE #5${NN}`), Buffer.from(Int8Array.from({ length: NN }, (_, i) => f(i) - 128).buffer)]);
+  const c = await lee2([arch('CKP.isf', isf(CK)), arch('CMP.isf', isf(CM))]); assert.deepEqual(c.map(x => x.name), ['CKP', 'CMP']);
+  const trc = f => { const h = Buffer.alloc(346), d = Buffer.from(Int8Array.from({ length: NN }, (_, i) => f(i) - 128).buffer); h.write('WAVEDESC'); h.write('LECROY_2_3', 16); h.writeUInt16LE(1, 34); h.writeInt32LE(346, 36); h.writeInt32LE(NN, 60); h.writeInt32LE(NN, 116); h.writeFloatLE(.1, 156); h.writeFloatLE(1 / FS, 176); return Buffer.concat([Buffer.from('#9000010346'), h, d]); };
+  await lee2([arch('a.trc', trc(CK)), arch('b.trc', trc(CM))]);
+  await assert.rejects(T.readFile([arch('a.trc', trc(CK)), arch('b.isf', Buffer.from(String(isf(CM)).slice(0, 4000)))]), /misma grabación|cortado/);
+});
+test('Rigol DS1000Z .wfm: canales entrelazados', async () => {
+  const b = Buffer.alloc(4000 + 2 * NN); b.set([1, 0xFF, 0xFF, 0xFF]); b[88] = 3; b.writeUInt32LE(2 * NN, 116); b.writeFloatLE(FS / 1e9, 120); b.writeUInt32LE(1000, 256); b.writeUInt32LE(3000, 260); for (let i = 0; i < NN; i++) { b[4000 + 2 * i + 1] = CK(i); b[4000 + 2 * i] = CM(i); }
+  assert.deepEqual((await lee2(arch('z.wfm', b))).map(c => c.name), ['CH1', 'CH2']); await assert.rejects(T.readFile(arch('z.wfm', b.subarray(0, 9000))), /cortado/);
+});
+test('inductivo con el primer diente corrido: usa el flanco limpio', () => {
+  const v = Float32Array.from({ length: 30000 }, (_, i) => { const z = (i / 90) % 60; if (z >= 57.95 || z < .45) return z < .45 ? .9 * Math.max(0, (z - .3) / .15) : 0; return z < 57.5 ? Math.cos((z - .5) * 2 * Math.PI) : Math.cos((z - .5) * 2 * Math.PI); }), l = [{ x0: 0, ...T.binarize(T.normalize(v)) }]; T.assignRoles(l);
+  const y = T.findCycle(l[0], []), p = T.toPattern(l, y.a, y.b, y.C); assert.equal(p.label, '60-2');
 });

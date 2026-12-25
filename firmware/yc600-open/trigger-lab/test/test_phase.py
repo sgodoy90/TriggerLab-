@@ -27,5 +27,7 @@ o, f = run('SLOT 319|R 800|G|PH 1 65|PHFIX 4AFE CENTRADO|@400|ST' + W + 'PH 1 10
 ck('OK PHFIX 101' in o and near(f[0][2][0], 121) and 'ph=0,0 pf=65,0' in o, 'Fijar copia el de la biblioteca a Mis patrones, con su desfase'); ck(near(f[1][2][0], 120) and near(f[2][2][0], 127.5), 'el ajuste en vivo se suma; el original de la biblioteca queda igual')
 ck(near(f[3][2][0], 120) and 'pf=75,0' in o, 'fijar otra vez acumula en el mismo lugar y se recuerda al volver a cargarlo'); ck(re.search(r'PAT 720 96 \w+ ph=75,0', o) and re.search(r'PAT 720 96 \w+ ph=0,0', o), 'GETS informa el desfase guardado'); ck('SLOT 103 NUEVO' in o and 'SLOT 101 4AFE CENTRADO' in o, 'patrón del Studio: se guarda con el nombre pedido')
 o, f = run('SLOT 323|GETS 323|R 800|G' + W); ck('HYUNDAI 1.6 GDI' in o and near(f[0][2][0], 324) and near(f[0][3][0], 96) and near(f[0][4][0], 6), 'Hyundai 1.6 GDI: 60-2 y dos levas en su lugar, posición 323')
+o, f = run('SLOT 324|GETS 324|R 800|G' + W); ck('HONDA R20A3' in o, 'Honda R20A3 en la posición 324')
+o, f = run('SLOT 325|GETS 325|R 800|G' + W); ck('CHANGAN JL486ZQ2' in o, 'Changan JL486ZQ2 en la posición 325')
 o, f = run('SLOT 319|R 800|G|CAMOFS 2' + W); ck(near(f[0][2][0], 142.5), 'CAMOFS viejo: 2 pasos de atraso = 15°')
 print('TODO OK' if not bad else f'{bad} fallo(s)'); sys.exit(bool(bad))

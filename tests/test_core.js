@@ -56,4 +56,11 @@ t('desfase de levas: grupos, signo y error al pasarlo a pasos', () => {
   assert.strictEqual(rise({ n: b.n, d: b.d }, 1), rise(p, 1));                                  // el cigüeñal no se mueve
   const c = Core.bakePhase(p, [23, 0]); assert.ok(c.n <= Core.MAX_STEPS && c.err > 0 && c.err <= 720 / c.n / 2 + 1e-9);
 });
+t('rueda escrita como en el taller', () => {
+  const q = (x, o) => { const r = Core.parseRueda(x, o), g = Core.generate(r.cfg); assert.ok(g.err < 1e-6, x); return Core.wheelLabel({ n: g.n, d: g.d, cycle: r.cfg.cycle }).label; };
+  for (const [a, b] of [['60-2', '60-2'], [' 36 - 1 ', '36-1'], ['36–2', '36-2'], ['36-2-2-2', '36-6'], ['24', '24'], ['60-2 + leva 1', '60-2 + leva 1'], ['36-1+4', '36-1 + leva 4'], ['4+1', '4/720 + leva 1'], ['24+4+1', '24/720 + leva 4+1']]) assert.strictEqual(q(a), b, a);
+  assert.deepStrictEqual(Core.parseRueda('36-2-2-2').cfg.crank.gaps, [16, 17, 28, 29, 34, 35]);
+  assert.strictEqual(q('60-2', { leva: [{ start: 81, width: 33 }] }), '60-2 + leva 1'); assert.strictEqual(Core.parseRueda('24+1', { rot: 360 }).cfg.crank.rot, 360);
+  for (const x of ['', 'hola', '4-5', '0', '500', '60-2+99', '60-2+1+1+1']) assert.throws(() => Core.parseRueda(x), x);
+});
 console.log(`\n${ok} pruebas OK`);

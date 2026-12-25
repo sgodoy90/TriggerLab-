@@ -205,7 +205,9 @@ const Core = (() => {
       const rise = (w.phase || 0) + k * pitch;
       out.push({ rise, fall: rise + pitch * (w.duty ?? 50) / 100 });
     }
-    return out;
+    // dientes especiales que no caen en la rejilla (el ancho que Honda pone dentro del hueco), en grados de la rueda
+    for (const x of w.extra || []) for (let r = 0; r < C; r += w.rot) out.push({ rise: r + (w.phase || 0) + x.start, fall: r + (w.phase || 0) + x.start + x.width });
+    return out.sort((a, b) => a.rise - b.rise);
   }
 
   function generate(cfg) {
@@ -230,6 +232,28 @@ const Core = (() => {
     return { n: pick.N, d, err: pick.err, list: pick.list || [] };
   }
 
+  // ---- Rueda escrita como en el taller: 60-2 · 36-2-2-2 · 36-1 + 1 · distribuidor 4+1, 24+4+1 ----
+  // Devuelve { cfg, nombre } o lanza un error que dice qué falta. leva: pulsos de leva si se quieren aparte.
+  function parseRueda(txt, { rot, leva } = {}) {
+    const t = String(txt || '').toLowerCase().replace(/[–—−]/g, '-').replace(/leva(s)?|cam|dientes?|distribuidor/g, ' ').replace(/[,;&]| y /g, '+').replace(/\s*([-+])\s*/g, '$1').trim();
+    const parts = t.split(/\+|\s+/).filter(Boolean); if (!parts.length) throw new Error('Escriba la rueda, por ejemplo 60-2.');
+    if (!/^\d+(-\d+)*$/.test(parts[0])) throw new Error('No se entiende. Escriba dientes y faltantes: 60-2, 36-1, 24.');
+    const [n, ...falt] = parts[0].split('-').map(Number), tot = falt.reduce((a, b) => a + b, 0);
+    if (n < 1 || n > 120) throw new Error('La rueda puede tener de 1 a 120 posiciones.');
+    if (tot >= n) throw new Error('Faltan más dientes de los que hay.');
+    const levas = parts.slice(1).map(Number); if (levas.some(x => !(x >= 0 && x <= 24)) || levas.length > 2) throw new Error('Después del signo + va cuántos pulsos da la leva, de 1 a 24.');
+    const gira = rot || (!tot && levas.length ? 720 : 360), hayLeva = (leva && leva.length) || levas.some(Boolean), C = hayLeva || gira === 720 ? 720 : 360;
+    const r = { on: true, teeth: n, missing: tot, rot: gira, duty: 50, phase: 0, channels: [1, 4] };
+    if (falt.length > 1) {   // varios huecos: 36-2-2-2 es el de Subaru y Mazda; los demás se reparten parejos
+      const fin = n === 36 && falt.join() === '2,2,2' ? [18, 30, 36] : falt.map((_, i) => Math.round((i + 1) * n / falt.length));
+      r.gaps = fin.flatMap((f, i) => Array.from({ length: falt[i] }, (_, k) => f - falt[i] + k)).sort((a, b) => a - b);
+    }
+    const paso = gira / n, uno = k => (k === 1 ? (gira === 720 ? [{ start: Math.floor(n * 0.17) * paso + paso / 4, width: Math.min(60, paso / 2) }] : [{ start: 60, width: 180 }]) : Array.from({ length: k }, (_, i) => ({ start: i * 720 / k + (gira === 720 ? paso / 4 : 0), width: Math.min(360 / k, 60) })));
+    const off = { on: false, pulses: [], channels: [2, 5] }, cam = leva && leva.length ? { on: true, pulses: leva, channels: [2, 5] } : levas[0] ? { on: true, pulses: uno(levas[0]), channels: [2, 5] } : off;
+    const cfg = { cycle: C, crank: r, cam }; if (levas[1]) cfg.cam2 = { on: true, pulses: uno(levas[1]).map(p => ({ ...p, start: (p.start + 600) % 720 })), channels: [3, 6] };
+    return { cfg, nombre: toAscii((parts[0] + (levas.length ? '+' + levas.join('+') : leva && leva.length ? '+' + leva.length : '')).toUpperCase()).slice(0, 17) };
+  }
+
   // ---- Detección de rueda fónica en flancos medidos ----
   // rises: grados de flancos de subida (ordenados) dentro de [0,C)
   function detectWheel(rises, C) {
@@ -248,9 +272,10 @@ const Core = (() => {
   }
 
   // Reconstruye pulsos ideales de rueda a partir de flancos medidos
-  function idealWheel(pulsesDeg, C, wheel, anchos) {
+  // fin: los dientes se miden por donde terminan (inductivos con el flanco de bajada limpio)
+  function idealWheel(pulsesDeg, C, wheel, anchos, fin) {
     const pitch = C / wheel.positions;
-    const rises = pulsesDeg.map(p => p.rise);
+    const rises = pulsesDeg.map(p => (fin ? p.fall % C : p.rise)).sort((a, b) => a - b);
     const iv = rises.map((r, i) => (i + 1 < rises.length ? rises[i + 1] : rises[0] + C) - r);
     let gi = 0; iv.forEach((v, i) => { if (v > iv[gi]) gi = i; });
     for (let j = 0; j < iv.length && iv[(gi + 1) % iv.length] > 1.5 * pitch; j++) gi = (gi + 1) % iv.length;   // después de todo el hueco
@@ -264,7 +289,7 @@ const Core = (() => {
       if (Math.abs((p.fall - p.rise) / pitch - duty) < 0.35) return;
       const x = (p.rise - ref) / pitch, q = Math.round(x), i = ((q % wheel.positions) + wheel.positions) % wheel.positions; esp[i] = [x - q, x - q + (p.fall - p.rise) / pitch];
     });
-    return { ref, pitch, present: [...present].sort((a, b) => a - b), duty, esp };
+    return { ref, pitch, present: [...present].sort((a, b) => a - b), duty, esp, fin };
   }
 
   function wheelFromIdeal(ideal, positions, N, C) {
@@ -279,7 +304,7 @@ const Core = (() => {
         const r0 = Math.round(e[0] * k), f0 = Math.min(lib, Math.max(r0 + 1, Math.round(e[1] * k))), r = (phase + (i * k + r0) * step + C) % C;
         return { rise: r, fall: r + (f0 - r0) * step };
       }
-      const rise = (phase + i * k * step) % C;
+      const rise = (phase + (i * k - (ideal.fin ? dutySteps : 0)) * step + C) % C;
       return { rise, fall: rise + dutySteps * step };
     });
   }
@@ -364,7 +389,7 @@ const Core = (() => {
     camGroups, bakePhase,
     MAX_STEPS, MIN_STEPS, MAX_EN, MAX_ZH, MAX_SLOT, CHANNELS, CH_BIT, PROBE, bit, mask, toAscii,
     parseYC, serializeYC, fileNameYC, buildDownloadFrame, buildFrame, parseReply, glyphBytes,
-    edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
+    parseRueda, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
   };
 })();
 
@@ -397,6 +422,8 @@ const LIBRARY = [
   // admisión alta de 678,25° a 321,0°; escape alta de 450,8° a 94,25°. Una captura de un Soul da lo mismo, a menos de 2°.
   // PMS de compresión del cilindro 1: ~477° (por presión en cilindro). En las salidas Hall un 1 es 0 V: los pulsos marcan el tramo BAJO.
   { id: 'gdi16', cat: 'Cigüeñal + leva', name: 'HYUNDAI 1.6 GDI', title: 'Hyundai / Kia 1.6 GDI G4FD (Veloster, Soul, Accent): 60-2 + 2 levas', note: 'Medido sobre un registro real de un Veloster 2013 (70 ciclos, VVT en reposo) y comparado con uno de un Soul. Cigüeñal 60-2 inductivo: CH4. Levas Hall de media luna: admisión en CH2 y escape en CH3. La admisión queda a 0,3° de lo medido y el escape a 1°: para afinarlo, Desfase → Leva 2 = −1,0°. Probado en una ECU real: da RPM y no marca códigos de leva, con la polaridad predeterminada.', cfg: { cycle: 720, crank: W(60, 2), cam: CAM([{ start: 324, width: 357 }], [2]), cam2: CAM([{ start: 96, width: 357 }], [3]) } },
+  { id: 'r20a3', cat: 'Cigüeñal + leva', name: 'HONDA R20A3', title: 'Honda Accord 8, motor R20A3: 60-2 con diente ancho + leva de 3 pulsos', note: 'Medido de una grabación de MT Pro (177 ciclos, de 684 a 1466 rpm, con menos de medio grado de diferencia). El hueco del cigüeñal tiene un diente más ancho adentro. Cigüeñal en CH1 y leva en CH2, Hall. Sin probar en una ECU: si no sincroniza, pruebe Ajustes → Invertir Hall.', cfg: { cycle: 720, crank: W(60, 3, 360, { gaps: [57, 58, 59], extra: [{ start: 348, width: 9 }] }), cam: CAM([{ start: 180, width: 21 }, { start: 360, width: 177 }, { start: 564, width: 153 }]) } },
+  { id: 'jl486', cat: 'Cigüeñal + leva', name: 'CHANGAN JL486ZQ2', title: 'Changan CS75 1.8, motor JL486ZQ2: 60-2 + leva de 4 ventanas', note: 'Medido de una grabación de USB Autoscope de un motor bien sincronizado, en ralentí (38 ciclos, menos de 1° de diferencia). Cigüeñal inductivo en CH4 y leva Hall en CH2, con dos ventanas anchas y dos angostas. Sin probar en una ECU: si no sincroniza, pruebe Ajustes → Invertir Hall.', cfg: { cycle: 720, crank: W(60, 2), cam: CAM([{ start: 81, width: 33 }, { start: 162, width: 135 }, { start: 342, width: 132 }, { start: 621, width: 33 }]) } },
   // --- distribuidor (720°) ---
   { id: '4afe', cat: 'Distribuidor', name: 'TOYOTA 4A 4+1', title: 'Toyota 4A-FE / 4A-GE viejo / Tercel: distribuidor NE 4 + G 1', note: 'Distribuidor con dos captadores inductivos: NE de 4 lóbulos (uno por cilindro) y G de 1 lóbulo por vuelta del distribuidor (720°). Confirmado en un 4A-FE de banco. Según Toyota, este NE da un pulso cada 180° de cigüeñal y la ECU toma ese pulso como 10° APMS (avance inicial); en motores con inyección simultánea la ECU casi no usa G. G va en el medio entre dos NE (máximo margen); si la ECU no sincroniza, muévala con Desfase → Leva 1. NE en CH4 (magnético) y CH1 (Hall); G en CH5 y CH2.', cfg: { cycle: 720, crank: W(4, 0, 720), cam: CAM([{ start: 127.5, width: 15 }]) } },
   { id: 'ne24g1', cat: 'Distribuidor', name: 'TOYOTA NE24 G1', title: 'Toyota distribuidor NE 24 + G 1 (4A-GE AE92 en adelante, 2JZ-GE, 4E-FTE…)', note: 'Rueda NE de 24 dientes (a menudo chiquita, abajo) y G de 1 diente por 720°. Cuente los pulsos girando el distribuidor a mano para saber cuál tiene el suyo.', cfg: { cycle: 720, crank: W(24, 0, 720), cam: CAM([{ start: 7.5, width: 15 }]) } },
