@@ -23,9 +23,11 @@ export async function openImage(c, name) {
   C.src = { kind: 'img', c, px, w: c.width, h: c.height }; $('#cAI').hidden = false; draw(); render();
   // ¿tiene pinta de osciloscopio? Señales de color que cruzan la imagen
   const found = T.leerImagen(px); if (found.length) { C.sig = found; auto(); }
+  const junto = found.length && T.finura(found) < 8;
   // ¿y si no? Puede ser la foto de una rueda: se busca la corona de dientes
   if (!found.length || !C.res) { hint('Buscando los dientes de una rueda…'); await new Promise(r => setTimeout(r, 60)); if (C.src?.px !== px) return; const q = T.buscarRueda(px); if (q && q.puntos > .72) { C.ring = q.e; count(q); await ready; $('#cAI').hidden = !Srv.ia; return; } }
   await ready;
+  if (junto) { $('#cAI').hidden = !Srv.ia; return hint('Los dientes se ven muy juntos y el hueco se puede contar mal: haga zoom en el osciloscopio hasta ver dos o tres vueltas, o use el archivo.'); }
   if (Srv.ia) hint(found.length ? 'Se encontraron señales por su color. Si algo no cuadra, pídale a la IA que mire la imagen.' : 'Analice la imagen con la IA, o marque usted la señal con un recuadro.');
   else { $('#cAI').hidden = true; hint(found.length ? 'Se encontraron señales por su color. Si falta alguna, márquela con un recuadro.' : 'Marque la señal: arrastre un recuadro alrededor de ella, desde la parte alta hasta la baja.'); if (!found.length) mode('add'); }
 }

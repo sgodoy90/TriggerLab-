@@ -888,7 +888,7 @@ const Cap = {
         this.startAdd(); return this.hint('No se reconocieron señales. Arrastre un rectángulo alrededor de una, de la parte alta a la baja.'); }
       l.forEach(s => { const cam = s.role !== 'ckp'; this.newTrace({ ...s.box, color: s.color, sig: s.sig, bits: s.bits, flat: s.flat, cuad: s.cuad, role: cam ? 'cam' : 'crank', name: cam ? 'Leva' : 'Cigüeñal', chs: cam ? [2, 5] : [1, 4] }); });
       this.renderTraces(); this.compute(); const ok = this.autoCycle();
-      this.hint(ok ? 'Se encontraron las señales y el ciclo. Revise que el recuadro de cada una sea el correcto.' : 'Se encontraron señales, pero no dónde se repite el ciclo: arrastre las líneas 0° y fin.');
+      this.hint(Captura.finura(l) < 8 ? 'Los dientes se ven muy juntos y el hueco se puede contar mal: haga zoom en el osciloscopio hasta ver dos o tres vueltas, o use el archivo.' : ok ? 'Se encontraron las señales y el ciclo. Revise que el recuadro de cada una sea el correcto.' : 'Se encontraron señales, pero no dónde se repite el ciclo: arrastre las líneas 0° y fin.');
     };
     img.onerror = () => toast('No se pudo abrir la imagen', 'bad');
     img.src = URL.createObjectURL(f);

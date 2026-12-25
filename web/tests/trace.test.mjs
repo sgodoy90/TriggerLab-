@@ -127,3 +127,9 @@ test('.mwf de USB Autoscope: 60-2 inductivo + leva de cuatro ventanas', async ()
   const { p, c } = run(cols); assert.equal(p.label, '60-2 + leva 4'); assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, cols.dt) - 800) < 5);
   const m = Buffer.from(b); m.fill(255, o + 30, o + 200); await assert.rejects(T.readFile(f(m)), /CSV/);
 });
+
+test('captura de la pantalla entera: ubica el gráfico entre menús y textos', () => {
+  const a = pantalla([0, 0, 0], [230, 160, 90], [240, 240, 240]), I = lienzo(1700, 900, [250, 250, 250]);
+  for (let y = 0; y < 900; y++) for (let x = 0; x < 1700; x++) { if (y < 50) I.p(x, y, [225, 230, 236]); else if (y > 860) I.p(x, y, [20, 70, 140]); else if (x < 200) I.p(x, y, (y >> 3) % 5 ? [214, 226, 240] : [40, 40, 40]); else if (x >= 210 && x < 1510 && y >= 70 && y < 770) { const o = ((y - 70) * 1300 + x - 210) * 4; I.p(x, y, a.data.subarray(o, o + 3)); } else if (x > 1540 && y % 40 < 8 && x % 7 < 3) I.p(x, y, [120, 120, 120]); }
+  const s = T.leerImagen(I); assert.equal(s.length, 2); const c = T.findCycle(s.find(x => x.role === 'ckp'), s.filter(x => x.role !== 'ckp')); assert.equal(T.toPattern(s, c.a, c.b, c.C).label, '36-2 + leva 1'); assert.ok(s[0].box.x0 >= 205 && s[0].box.x1 <= 1512); assert.ok(T.finura(s) > 8);
+});
