@@ -5,7 +5,7 @@ Portada, **convertidor** (imagen, CSV o WAV → trigger), **comunidad** y el Stu
 - `src/` — la página. `js/hero.js` es la rueda 3D, `js/trace.js` mide las señales, `js/convert.js` y `js/community.js` son las dos herramientas.
 - `src/config.js` — enlaces (repositorio, guía, donaciones, servicio de instalación). **Lo que está vacío no se muestra.**
 - `worker/` — el servidor (Cloudflare Workers) y la base de datos (D1).
-- La IA **reconoce** qué señal es cada una y dónde está. Los ángulos los **mide** `trace.js` con el mismo motor del Studio
+- Todo se mide en el navegador, sin IA. Si se activa (es opcional y cuesta por uso), la IA **reconoce** qué señal es cada una y dónde está. Los ángulos los **mide** `trace.js` con el mismo motor del Studio
   (`../src/core.js`). Si la IA y la medición no coinciden, la página lo dice.
 
 ## Probar en la PC

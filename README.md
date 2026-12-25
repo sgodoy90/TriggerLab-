@@ -198,7 +198,7 @@ src/index.html    interfaz del Studio (plantilla)
 src/core.js       formato .yc, trama USB, generador, detección de ruedas
 src/app.js        interfaz: biblioteca, editor, captura, rueda, en vivo, equipo
 firmware/yc600-open/trigger-lab/   firmware del YC600 (C, STM32F030) y su cargador USB
-web/              sitio web: portada, convertidor con IA y comunidad (ver web/README.md)
+web/              sitio web: portada, convertidor (mide sin IA) y comunidad (ver web/README.md)
 patrones/         patrones .yc de la biblioteca (se compilan dentro del firmware)
 docs/             PROTOCOLO.md (USB y .yc), FIRMWARE.md, HARDWARE.md, INVESTIGACION.md
 tests/            pruebas del núcleo (Node) y de la interfaz (Chrome headless)
