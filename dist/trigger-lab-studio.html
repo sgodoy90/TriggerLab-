@@ -272,6 +272,7 @@ dialog{border-radius:8px}
 .flg{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;font-size:13px;margin-bottom:12px}.flg label,.set label,.chkl{display:flex;align-items:center;gap:7px;cursor:pointer}.flg input,.set input[type=checkbox],.chkl input{margin:0;flex:none}.chkl{font-size:13px;color:var(--tx2);margin-top:12px;align-items:flex-start;line-height:1.4}
 .set{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 14px;align-items:center;font-size:13px}.set>span{color:var(--tx2)}.set>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.set select{max-width:100%}.livecards .set input#mdCal{width:72px}
 .livecards .mdr input[type=number],.livecards .set input[type=number]{width:58px;padding:7px 8px;text-align:right;appearance:textfield;-moz-appearance:textfield}.mdr input::-webkit-inner-spin-button,.set input::-webkit-inner-spin-button{display:none}
+.lib-item{content-visibility:auto;contain-intrinsic-size:auto 76px}.lib-item canvas{height:18px}
 .livecards{columns:330px;column-gap:16px}.livecards>.card{break-inside:avoid;margin:0 0 16px}
 .livecards input[type=number]{width:64px}.livecards .axp input[type=number],.livecards .phrow input[type=number]{width:74px;padding-left:6px;padding-right:8px;text-align:right;appearance:textfield;-moz-appearance:textfield}.livecards .axp input::-webkit-inner-spin-button,.livecards .phrow input::-webkit-inner-spin-button{display:none}.livecards .axp select[id^=axK]{margin-left:78px;max-width:230px}.livecards .row{gap:6px!important}
 @media (max-width:1100px){.livegrid{grid-template-columns:1fr}}
@@ -1521,7 +1522,11 @@ const Lib = {
       list.append(el);
       thumbs.push([cv, it]);
     }
-    requestAnimationFrame(() => thumbs.forEach(([cv, it]) => drawThumb(cv, it)));
+    // solo se dibuja lo que se ve: con miles de patrones la lista sigue siendo inmediata
+    if (this.io) this.io.disconnect();
+    const by = new Map(thumbs);
+    this.io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { this.io.unobserve(e.target); drawThumb(e.target, by.get(e.target)); } }), { root: list, rootMargin: '400px' });
+    thumbs.forEach(([cv]) => this.io.observe(cv));
   },
 };
 

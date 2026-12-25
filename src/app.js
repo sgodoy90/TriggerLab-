@@ -269,7 +269,11 @@ const Lib = {
       list.append(el);
       thumbs.push([cv, it]);
     }
-    requestAnimationFrame(() => thumbs.forEach(([cv, it]) => drawThumb(cv, it)));
+    // solo se dibuja lo que se ve: con miles de patrones la lista sigue siendo inmediata
+    if (this.io) this.io.disconnect();
+    const by = new Map(thumbs);
+    this.io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { this.io.unobserve(e.target); drawThumb(e.target, by.get(e.target)); } }), { root: list, rootMargin: '400px' });
+    thumbs.forEach(([cv]) => this.io.observe(cv));
   },
 };
 
