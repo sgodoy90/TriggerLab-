@@ -1,3 +1,4 @@
+import { deflateRawSync } from 'node:zlib';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../src/js/trace.js';
@@ -115,4 +116,14 @@ test('foto de una rueda sin IA: 36-2-2-2 inclinada y descentrada', () => {
 test('una captura no se confunde con una rueda, ni al revés', () => {
   const g = lienzo(900, 600, [40, 40, 44]); for (let i = 0; i < 60000; i++) g.p((i * 7919) % 900, (i * 104729) % 600, [90 + i % 90, 80, 70]);
   const q = T.buscarRueda(g); assert.ok(!q || q.puntos < .72, `ruido ${q?.puntos}`); assert.equal(T.leerImagen(g).length, 0);
+});
+
+test('.mwf de USB Autoscope: 60-2 inductivo + leva de cuatro ventanas', async () => {
+  const fs = 50000, n = 100000, d = new Int16Array(n * 2); let p0 = 0, p1 = 0;
+  for (let i = 0; i < n; i++) { const fi = i / fs * 800 / 60, z = (fi * 60) % 60, g = (fi * 360) % 720, a = [[90, 224], [270, 405], [548, 584], [729 - 720, 45]].some(([x, y]) => g > x && g < y) ? 3280 : 0, b = Math.round(-25 + (z < 58 ? 80 * Math.sin(z * 2 * Math.PI) : 0)); d[2 * i] = a - p0; d[2 * i + 1] = b - p1; p0 = a; p1 = b; }
+  const z = deflateRawSync(Buffer.from(d.buffer)), o = 0x1E + 164, b = Buffer.alloc(o + 18 + z.length + 40); b.write('Mw'); b.writeUInt32LE(o - 6, 2); b.writeUInt32LE(fs, 10); b.writeUInt16LE(2, 18); b.write('in1', 0x1E); b.write('in2', 0x70);
+  b.write('Pd', o); b.writeUInt32LE(z.length + 16, o + 2); b.writeUInt32LE(d.byteLength, o + 10); z.copy(b, o + 18);
+  const f = q => ({ name: 'x.mwf', size: q.length, arrayBuffer: async () => q.buffer.slice(q.byteOffset, q.byteOffset + q.length) }), cols = await T.readFile(f(b)); assert.deepEqual(cols.map(c => c.name), ['in1', 'in2']);
+  const { p, c } = run(cols); assert.equal(p.label, '60-2 + leva 4'); assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, cols.dt) - 800) < 5);
+  const m = Buffer.from(b); m.fill(255, o + 30, o + 200); await assert.rejects(T.readFile(f(m)), /CSV/);
 });

@@ -460,6 +460,26 @@ function parseMT4(buf) {
   const n = Math.floor(N / nch), cols = Array.from({ length: nch }, (_, c) => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = s[i * nch + c]; return { name: (RUSO.find(([re]) => re.test(names[c] || '')) || [])[1] || names[c] || `Canal ${c + 1}`, vals: v }; });
   cols.dt = 1 / fs; return cols;
 }
+/* ---------- .mwf de USB Autoscope ---------- */
+// Formato deducido de una grabación real: «Mw» + cabecera (muestras por segundo, canales, nombres cada 82 bytes) y «Pd» + datos
+// comprimidos con deflate. Adentro van, canal por canal, las diferencias entre una muestra y la siguiente en 16 bits.
+async function parseMWF(buf) {
+  const dv = new DataView(buf), b = new Uint8Array(buf), raro = () => new Error('Este .mwf está organizado distinto a los conocidos. Expórtelo como CSV o WAV desde USB Autoscope.');
+  if (b.length < 400) throw raro();
+  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = dv.getUint16(18, true);
+  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !nch || nch > 16 || o !== 0x1E + 82 * nch || fs < 10 || fs > 1e9) throw raro();
+  const size = dv.getUint32(o + 2, true), total = dv.getUint32(o + 10, true), fin = o + 6 + size - 4;
+  if (fin > b.length || total % (2 * nch) || total > 1.5e9) throw raro();
+  let d; try { d = await new Response(new Blob([b.subarray(o + 18, fin)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); } catch { throw raro(); }
+  if (d.byteLength !== total) throw raro();
+  const s = new Int16Array(d), n = s.length / nch, cols = [];
+  for (let c = 0; c < nch; c++) {
+    const v = new Float32Array(n); let a = 0; for (let i = 0; i < n; i++) v[i] = a = (a + s[i * nch + c]) << 16 >> 16;
+    const q = 0x1E + 82 * c; let l = 0; while (l < 40 && b[q + l]) l++;
+    cols.push({ name: new TextDecoder('windows-1251').decode(b.subarray(q, q + l)).trim() || `Canal ${c + 1}`, vals: v });
+  }
+  cols.dt = 1 / fs; return cols;
+}
 // De una grabación larga se usa el tramo más parejo: unos tres ciclos. El resto (el arranque, una aceleración) no aporta al patrón.
 function tramo(cols) {
   const n = cols[0].vals.length, k = Math.max(1, Math.ceil(n / MAXN)), g = [];
@@ -481,11 +501,12 @@ async function readFile(f) {
   const buf = await f.arrayBuffer(), b = new Uint8Array(buf, 0, Math.min(buf.byteLength, 4000));
   if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return tramo(parseWAV(buf));
   if (String.fromCharCode(...b.subarray(0, 5)) === 'MTPRO') return tramo(parseMT4(buf));
+  if (b[0] === 0x4D && b[1] === 0x77 && ext === 'mwf') return tramo(await parseMWF(buf));
   const enc = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : 'utf-8';
   if (enc === 'utf-8' && b.includes(0)) throw new Error('El archivo no es texto. Expórtelo como CSV desde el programa del osciloscopio.');
   return tramo(parseCSV(new TextDecoder(enc).decode(buf)));
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
-return { lineColor, extract, findSignals, leerImagen, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
+return { lineColor, extract, findSignals, leerImagen, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, parseMWF, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
 })();
 if (typeof module !== 'undefined') module.exports = { Captura };

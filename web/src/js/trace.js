@@ -4,7 +4,7 @@
 import coreMod from '../../../src/core.js';
 import capMod from '../../../src/captura.js';
 export const { Core, LIBRARY } = coreMod;
-export const { lineColor, extract, findSignals, leerImagen, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
+export const { lineColor, extract, findSignals, leerImagen, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, parseMWF, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
 
 /* ---------- pulsos → patrón ---------- */
 // signals: [{role:'ckp'|'cmp1'|'cmp2', bits, x0, flat}]
