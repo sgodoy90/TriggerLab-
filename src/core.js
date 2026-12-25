@@ -248,16 +248,23 @@ const Core = (() => {
   }
 
   // Reconstruye pulsos ideales de rueda a partir de flancos medidos
-  function idealWheel(pulsesDeg, C, wheel) {
+  function idealWheel(pulsesDeg, C, wheel, anchos) {
     const pitch = C / wheel.positions;
     const rises = pulsesDeg.map(p => p.rise);
     const iv = rises.map((r, i) => (i + 1 < rises.length ? rises[i + 1] : rises[0] + C) - r);
     let gi = 0; iv.forEach((v, i) => { if (v > iv[gi]) gi = i; });
+    for (let j = 0; j < iv.length && iv[(gi + 1) % iv.length] > 1.5 * pitch; j++) gi = (gi + 1) % iv.length;   // después de todo el hueco
     const ref = rises[(gi + 1) % rises.length];
     const present = new Set(rises.map(r => ((Math.round((r - ref) / pitch) % wheel.positions) + wheel.positions) % wheel.positions));
     const duties = pulsesDeg.map(p => (p.fall - p.rise) / pitch).sort((a, b) => a - b);
     const duty = duties[Math.floor(duties.length / 2)];
-    return { ref, pitch, present: [...present].sort((a, b) => a - b), duty };
+    // señal cuadrada: un diente claramente más ancho o más angosto que los demás es parte del patrón (Honda lo pone dentro del hueco)
+    const esp = {};
+    if (anchos) pulsesDeg.forEach(p => {
+      if (Math.abs((p.fall - p.rise) / pitch - duty) < 0.35) return;
+      const x = (p.rise - ref) / pitch, q = Math.round(x), i = ((q % wheel.positions) + wheel.positions) % wheel.positions; esp[i] = [x - q, x - q + (p.fall - p.rise) / pitch];
+    });
+    return { ref, pitch, present: [...present].sort((a, b) => a - b), duty, esp };
   }
 
   function wheelFromIdeal(ideal, positions, N, C) {
@@ -265,7 +272,13 @@ const Core = (() => {
     const step = C / N;
     const phase = Math.round(ideal.ref / step) * step;
     const dutySteps = Math.min(k - 1, Math.max(1, Math.round(ideal.duty * k)));
-    return ideal.present.map(i => {
+    return ideal.present.map((i, j, all) => {
+      const e = ideal.esp && ideal.esp[i];
+      if (e) {
+        const lib = ((all[(j + 1) % all.length] - i + positions) % positions || positions) * k - 1;   // deja al menos un paso bajo
+        const r0 = Math.round(e[0] * k), f0 = Math.min(lib, Math.max(r0 + 1, Math.round(e[1] * k))), r = (phase + (i * k + r0) * step + C) % C;
+        return { rise: r, fall: r + (f0 - r0) * step };
+      }
       const rise = (phase + i * k * step) % C;
       return { rise, fall: rise + dutySteps * step };
     });

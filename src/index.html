@@ -395,17 +395,17 @@ dialog{border-radius:8px}
           <div class="card stage" id="capStage">
             <div class="stage-bar">
               <button class="btn pri" id="capImg">Abrir imagen…</button>
-              <button class="btn" id="capRec">Abrir grabación (CSV / WAV)…</button>
+              <button class="btn" id="capRec">Abrir grabación (CSV, WAV, MT4)…</button>
               <span class="small muted">o pegue una captura con Ctrl+V / arrástrela aquí</span>
               <span class="spacer"></span>
               <span class="small muted">Zoom</span><input type="range" id="capZoom" min="1" max="8" step="0.25" value="1" style="width:110px">
               <input type="file" id="capImgFile" accept="image/*" class="hidden">
-              <input type="file" id="capRecFile" accept=".csv,.txt,.wav,.tsv,.dat" class="hidden">
+              <input type="file" id="capRecFile" accept=".csv,.txt,.wav,.tsv,.dat,.psdata,.wfm,.isf,.trc,.mt4" class="hidden">
             </div>
             <div class="stage-scroll" id="capScroll">
               <canvas id="capCanvas" width="10" height="10"></canvas>
               <div class="drop" id="capDrop"><div class="box"><b>Traiga la señal del osciloscopio</b>
-                Una captura de pantalla (PNG/JPG), una imagen de un diagrama de distribuidor,<br>o una grabación exportada (CSV del osciloscopio, WAV).</div></div>
+                Una captura de pantalla (PNG/JPG), una imagen de un diagrama de distribuidor,<br>o una grabación exportada a CSV (PicoScope, Rigol, Siglent, Tektronix, Keysight…), WAV<br>o un archivo .mt4 de MT Pro.</div></div>
             </div>
           </div>
           <div class="side">
@@ -832,6 +832,7 @@ dialog{border-radius:8px}
 
 <script>
 /*__CORE__*/
+/*__CAPTURA__*/
 </script>
 <script>
 /*__APP__*/

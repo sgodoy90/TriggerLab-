@@ -825,81 +825,7 @@ const Wheel = {
 };
 
 /* ===================== captura (imagen / grabación) ===================== */
-function pct(arr, q) {
-  const a = Array.from(arr).filter(Number.isFinite).sort((x, y) => x - y);
-  if (!a.length) return 0;
-  return a[Math.min(a.length - 1, Math.max(0, Math.floor(q * (a.length - 1))))];
-}
-
-function parseCSV(text) {
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  const sample = lines.slice(Math.min(lines.length - 1, 30), Math.min(lines.length, 60)).join('\n');
-  const delims = ['\t', ';', ',', ' '];
-  let delim = ',';
-  for (const d of delims) {
-    const c = sample.split('\n').map(l => l.trim().split(d).length);
-    if (Math.min(...c) > 1 && Math.min(...c) === Math.max(...c)) { delim = d; break; }
-  }
-  const dec = delim === ';' || delim === '\t' ? /,/g : null;
-  const num = s => { s = s.trim(); if (dec) s = s.replace(dec, '.'); return s === '' ? NaN : Number(s); };
-  const rows = []; let header = null;
-  const counts = {};
-  const parsed = lines.map(l => { const f = l.split(delim); const v = f.map(num); const k = v.filter(Number.isFinite).length; return { f, v, k }; });
-  parsed.forEach(r => { if (r.k >= 1) counts[r.f.length + ':' + r.k] = (counts[r.f.length + ':' + r.k] || 0) + 1; });
-  const key = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (!key) throw new Error('No se encontraron columnas numéricas en el archivo');
-  const [nf] = key.split(':').map(Number);
-  for (let i = 0; i < parsed.length; i++) {
-    const r = parsed[i];
-    if (r.f.length === nf && r.k >= 1 && r.v.some(Number.isFinite)) rows.push(r.v);
-    else if (!rows.length && r.f.length === nf) header = r.f.map(s => s.trim().replace(/^"|"$/g, ''));
-  }
-  const cols = [];
-  for (let c = 0; c < nf; c++) {
-    const vals = new Float32Array(rows.length);
-    let finite = 0;
-    for (let i = 0; i < rows.length; i++) { vals[i] = rows[i][c]; if (Number.isFinite(rows[i][c])) finite++; }
-    if (finite < rows.length * 0.9) continue;
-    for (let i = 1; i < vals.length; i++) if (!Number.isFinite(vals[i])) vals[i] = vals[i - 1];
-    cols.push({ name: header?.[c] || `Columna ${c + 1}`, vals });
-  }
-  // primera columna creciente = tiempo
-  if (cols.length > 1) {
-    const v = cols[0].vals; let inc = true;
-    for (let i = 1; i < Math.min(v.length, 5000); i++) if (!(v[i] > v[i - 1])) { inc = false; break; }
-    if (inc) cols.shift();
-  }
-  if (!cols.length) throw new Error('No hay columnas de señal');
-  return cols;
-}
-
-function parseWAV(buf) {
-  const dv = new DataView(buf);
-  const tag = o => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
-  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('No es un archivo WAV');
-  let o = 12, fmtc = null, data = null;
-  while (o + 8 <= dv.byteLength) {
-    const id = tag(o), sz = dv.getUint32(o + 4, true);
-    if (id === 'fmt ') fmtc = { af: dv.getUint16(o + 8, true), ch: dv.getUint16(o + 10, true), sr: dv.getUint32(o + 12, true), bps: dv.getUint16(o + 22, true) };
-    if (id === 'data') data = { o: o + 8, sz: Math.min(sz, dv.byteLength - o - 8) };
-    o += 8 + sz + (sz & 1);
-  }
-  if (!fmtc || !data) throw new Error('WAV incompleto');
-  const bpsB = fmtc.bps / 8, frame = bpsB * fmtc.ch, n = Math.floor(data.sz / frame);
-  const cols = Array.from({ length: fmtc.ch }, (_, c) => ({ name: fmtc.ch === 2 ? (c ? 'Derecho' : 'Izquierdo') : `Canal ${c + 1}`, vals: new Float32Array(n) }));
-  for (let i = 0; i < n; i++) for (let c = 0; c < fmtc.ch; c++) {
-    const p = data.o + i * frame + c * bpsB;
-    let v;
-    if (fmtc.af === 3) v = bpsB === 4 ? dv.getFloat32(p, true) : dv.getFloat64(p, true);
-    else if (bpsB === 1) v = (dv.getUint8(p) - 128) / 128;
-    else if (bpsB === 2) v = dv.getInt16(p, true) / 32768;
-    else if (bpsB === 3) { const b = dv.getUint8(p) | (dv.getUint8(p + 1) << 8) | (dv.getInt8(p + 2) << 16); v = b / 8388608; }
-    else v = dv.getInt32(p, true) / 2147483648;
-    cols[c].vals[i] = v;
-  }
-  return cols;
-}
-
+const { pct } = Captura;
 const Cap = {
   src: null, traces: [], a: 0, b: 0, mode: 'idle', zoom: 1, scale: 1, sel: -1, drag: null, res: null, userN: null, gapsPerRev: 1,
   init() {
@@ -956,18 +882,22 @@ const Cap = {
   },
   async loadRecFile(f) {
     try {
-      const cols = /\.wav$/i.test(f.name) ? parseWAV(await f.arrayBuffer()) : parseCSV(await f.text());
+      const cols = await Captura.readFile(f);
       this.reset();
       const len = cols[0].vals.length;
       cols.forEach(c => { c.lo = pct(c.vals.length > 200000 ? c.vals.filter((_, i) => i % 7 === 0) : c.vals, 0.01); c.hi = pct(c.vals.length > 200000 ? c.vals.filter((_, i) => i % 7 === 0) : c.vals, 0.99); });
-      this.src = { kind: 'rec', cols, len, name: f.name };
+      this.src = { kind: 'rec', cols, len, dt: cols.dt, name: f.name };
       this.a = 0; this.b = len;
       $('#capDrop').classList.add('hidden');
       $('#capAddTrace').disabled = false;
       this.renderTraces(); this.layout();
       toast(`${cols.length} señal(es) y ${len.toLocaleString('es-CR')} muestras cargadas`);
-      if (cols.length <= 2) cols.forEach((_, i) => this.addRecTrace(i, i === 0 ? 'crank' : 'cam'));
-      else this.startAdd();
+      // el cigüeñal es la señal con más flancos; las que no se mueven se dejan fuera
+      const vivas = Captura.assignRoles(cols.map((c, i) => ({ i, ...Captura.binarize(Captura.normalize(c.vals)) })).filter(x => !x.flat));
+      vivas.sort((a, b) => a.role < b.role ? -1 : 1).slice(0, 3).forEach(x => this.addRecTrace(x.i, x.role === 'ckp' ? 'crank' : 'cam'));
+      if (!vivas.length) return this.hint('Ninguna señal del archivo tiene altos y bajos.');
+      this.autoCycle();
+      this.hint((cols.nota ? cols.nota + ' ' : '') + (cols.length > 3 ? 'Se tomaron las tres señales con más movimiento. Puede quitarlas o agregar otra.' : 'Revise cuál es cada señal y el ciclo (paso 2).'));
     } catch (e) { toast('No se pudo leer la grabación: ' + e.message, 'bad', 5000); }
   },
   hint(t) { $('#capHint').textContent = t; },
@@ -1141,7 +1071,7 @@ const Cap = {
   addRecTrace(col, role) {
     const c = this.src.cols[col];
     const t = this.newTrace({ col, x0: 0, x1: this.src.len, ...(role ? { role, name: role === 'crank' ? 'Cigüeñal' : 'Leva', chs: role === 'crank' ? [1, 4] : [2, 5] } : {}) });
-    t.name += ` (${c.name})`;
+    if (c.name !== t.name) t.name += ` (${c.name})`;
     const span = (c.hi - c.lo) || 1;
     t.sig = Float32Array.from(c.vals, v => (v - c.lo) / span);
     this.binarize(t); this.renderTraces(); this.compute();
@@ -1184,45 +1114,16 @@ const Cap = {
     t.sig = sig;
     t.coverage = sig.length ? sig.filter(Number.isFinite).length / sig.length : 0;
   },
-  binarize(t) {
-    const s = t.sig, n = s.length;
-    const sample = n > 200000 ? s.filter((_, i) => i % 5 === 0) : s;
-    const lo = pct(sample, 0.03), hi = pct(sample, 0.97), span = hi - lo;
-    t.flat = span < 0.08;
-    const thr = lo + span * t.thr, hy = span * 0.08;
-    const bits = new Uint8Array(n);
-    let st = s[0] > thr ? 1 : 0;
-    for (let i = 0; i < n; i++) {
-      if (st && s[i] < thr - hy) st = 0; else if (!st && s[i] > thr + hy) st = 1;
-      bits[i] = t.flat ? 0 : st ^ (t.inv ? 1 : 0);
-    }
-    t.bits = bits;
-  },
+  binarize(t) { Object.assign(t, Captura.binarize(t.sig, t)); },
   // flancos en coordenadas del dominio (x = índice de columna/muestra donde cambia)
-  rises(t) {
-    const out = [], b = t.bits;
-    for (let i = 1; i < b.length; i++) if (b[i] && !b[i - 1]) out.push(t.x0 + i);
-    return out;
+  rises(t) { return Captura.rises(t.bits, t.x0); },
+  // los grados se cuentan con los dientes del cigüeñal cuando se puede; si no, por tiempo
+  regla(C) {
+    const ck = this.traces.find(t => t.role === 'crank' && !t.flat && t.bits); if (!ck) return null;
+    const r = this._regla; if (r && r.bits === ck.bits && r.a === this.a && r.b === this.b && r.C === C) return r.f;
+    const f = Captura.mapa(Captura.rises(ck.bits, ck.x0), this.a, this.b, C); this._regla = { bits: ck.bits, a: this.a, b: this.b, C, f }; return f;
   },
-  pulsesDeg(t, C) {
-    const a = this.a, b = this.b, span = b - a, bits = t.bits;
-    const lvl = x => bits[clamp(Math.floor(x - t.x0), 0, bits.length - 1)];
-    const L0 = lvl(a);
-    const res = []; let rise = null, firstFall = null;
-    const i0 = clamp(Math.floor(a - t.x0) + 1, 1, bits.length), i1 = clamp(Math.ceil(b - t.x0), 1, bits.length);
-    for (let i = i0; i < i1; i++) {
-      if (bits[i] === bits[i - 1]) continue;
-      const deg = (t.x0 + i - a) / span * C;
-      if (deg <= 0 || deg >= C) continue;
-      if (bits[i]) rise = deg;
-      else if (rise !== null) { res.push({ rise, fall: deg }); rise = null; }
-      else if (firstFall === null) firstFall = deg;
-    }
-    if (rise !== null) res.push({ rise, fall: firstFall !== null ? firstFall + C : C });
-    else if (L0 && firstFall !== null && !res.some(p => p.fall > C)) res.unshift({ rise: 0, fall: firstFall });
-    if (rise !== null && firstFall !== null) { /* pulso que cruza 0°: ya cerrado arriba */ }
-    return res;
-  },
+  pulsesDeg(t, C) { return Captura.pulsesDeg(t.bits, t.x0, this.a, this.b, C, this.regla(C)); },
   pickColor(p) {
     const t = this.traces[this.sel]; if (!t) return;
     const x = Math.floor(p.x / this.scale), y = Math.floor(p.y / this.scale), o = (y * this.src.w + x) * 4, P = this.src.pix;
@@ -1275,7 +1176,15 @@ const Cap = {
     $('#capAutoPulse').disabled = !this.traces.some(t => t.role === 'cam');
     $('#capToEditor').disabled = !has;
   },
+  // Busca dónde se repite el ciclo con todas las señales (lo mismo que hace la web).
+  autoCycle() {
+    const ck = this.traces.find(t => t.role === 'crank' && !t.flat), cams = this.traces.filter(t => t !== ck && !t.flat), c = Captura.findCycle(ck, cams);
+    if (!c || c.sure === false) return false;
+    this.a = c.a; this.b = c.b; $('#capCycle').value = c.C; this.userN = null; this.compute();
+    $('#capCycleInfo').textContent = c.how; return true;
+  },
   autoGap() {
+    if (this.autoCycle()) return;
     const t = this.traces.find(x => x.role === 'crank'); if (!t) return;
     const C = +$('#capCycle').value, need = Math.round(C / 360) * this.gapsPerRev;
     const r = this.rises(t);
@@ -1313,7 +1222,7 @@ const Cap = {
     const snap = $('#capSnap').checked && wheel && wheel.positions * 2 <= Core.MAX_STEPS;
     let options = [];
     if (snap) {
-      ideal = Core.idealWheel(crank.pulses, C, wheel);
+      ideal = Core.idealWheel(crank.pulses, C, wheel, crank.t.cuad);
       for (let k = Math.floor(Core.MAX_STEPS / wheel.positions); k >= 2; k--) {
         const N = wheel.positions * k;
         const others = tr.filter(x => x !== crank);
@@ -1338,12 +1247,14 @@ const Cap = {
     let txt = `<span class="kv">${N}</span> pasos · <span class="kv">${fmt(C / N, 2)}°</span> por paso · error máx. <span class="kv">${fmt(pick.err, 2)}°</span>`;
     if (wheel && wheel.missing) txt += `<br>Cigüeñal: rueda <b style="color:var(--ok)">${fmt(wheel.perRev, 1)}-${fmt(wheel.missingPerRev, 1)}</b>${snap ? ' (dientes igualados)' : ''}`;
     else if (wheel) txt += `<br>Cigüeñal: ${wheel.positions} dientes iguales en ${C}°${snap ? ' (igualados)' : ''}`;
+    const rpm = Captura.rpmOf(this.a, this.b, C, this.src.dt);
+    if (rpm > 20 && rpm < 20000) txt += `<br>La grabación se hizo a unas <b>${Math.round(rpm / 10) * 10} rpm</b>`;
     info.innerHTML = txt;
     drawPreview($('#capPrev'), this.res, { laneH: 34 });
   },
   toEditor() {
     if (!this.res) return toast('Todavía no hay un resultado válido.', 'warn');
-    const name = $('#capName').value.trim() || Core.toAscii((this.src.name || 'CAPTURA').replace(/\.[^.]+$/, '')).slice(0, 17).toUpperCase();
+    const name = $('#capName').value.trim() || Core.toAscii((this.src.name || 'CAPTURA').replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ')).trim().slice(0, 17).toUpperCase();
     Ed.open({ zh: '', en: name, n: this.res.n, d: this.res.d, freq: 10, volt: 1.25, cycle: this.res.cycle }, { dirty: true });
   },
 };

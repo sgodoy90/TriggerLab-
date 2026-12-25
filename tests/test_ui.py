@@ -63,6 +63,9 @@ async def main():
         await pg.click('#connBtn'); await pg.wait_for_timeout(200)
         check(not await pg.evaluate('Live.connected') and 'Sin equipo' in await pg.inner_text('#connPill'), 'desconectar desde arriba')
         # captura desde imagen
+        csv = 'Time,Channel A,Channel B\r\n(ms),(V),(V)\r\n\r\n' + ''.join(f'{i*.025:.4f},{4.9 if 60 <= (i*.025/150*720) % 720 < 240 else .1},{5 if (i*.025/75*60) % 60 < 58 and (i*.025/75*60) % 1 < .5 else .1}\r\n' for i in range(9000))
+        await pg.click('.tab[data-v=cap]'); await pg.set_input_files('#capRecFile', files=[{'name': 'pico.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()}]); await pg.wait_for_timeout(900)
+        info = await pg.inner_text('#capResInfo'); check('60-2' in info and '800 rpm' in info and await pg.evaluate("Cap.traces[0].name") == 'Cigüeñal (Channel B)', 'CSV de PicoScope: reconoce cigüeñal, leva, ciclo y rpm solo')
         await pg.click('.tab[data-v=cap]'); await pg.set_input_files('#capImgFile', str(img)); await pg.wait_for_timeout(500)
         box = await pg.locator('#capCanvas').bounding_box(); sc = await pg.evaluate('Cap.scale')
         async def rect(x0, y0, x1, y1):

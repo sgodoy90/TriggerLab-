@@ -32,8 +32,8 @@
       <button data-k="mas" aria-label="Subir las RPM" style="left:769px;top:473px"></button><button data-k="stop" aria-label="STOP: detener" style="left:890.5px;top:486px"></button><button data-k="izq" aria-label="Rueda anterior" style="left:768.5px;top:575.5px"></button><button data-k="der" aria-label="Rueda siguiente" style="left:890.5px;top:590.5px"></button><button data-k="menos" aria-label="Bajar las RPM" style="left:768px;top:682px"></button><button data-k="ok" aria-label="OK: generar" style="left:890.5px;top:696.5px"></button>
     </div></div>
     <div class="say">
-      <h1>Un motor completo, sin el motor.</h1>
-      <p><b>Firmware y software libres para el generador YC600.</b> Le dan a la ECU las señales de cigüeñal y leva que necesita para creer que está en marcha. Gire la rueda, toque un diente o use los botones del equipo.</p>
+      <h1>Saque todo el potencial de su YC600.</h1>
+      <p><b>Firmware y software libres para el generador YC600.</b> Le dan a la ECU las señales de cigüeñal y leva que necesita para creer que el motor está en marcha. Gire la rueda, toque un diente o use los botones del equipo.</p>
       <div class="acts"><a class="btn big ink" id="hOpen" href="studio/index.html">Abrir esta rueda en el Studio</a><a class="btn big line" href="#convertir">Convertir una captura</a></div>
     </div>
     <div class="panel"><div class="desk">
@@ -85,11 +85,11 @@
 
 <!-- ================= CONVERTIR ================= -->
 <div class="view" id="convertir" hidden>
-  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto de la pantalla del osciloscopio, una captura, un CSV o un WAV. También la foto de una rueda fónica.</p></div>
+  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto de la pantalla del osciloscopio, una captura, un CSV, un WAV o un .mt4 de MT Pro. También la foto de una rueda fónica.</p></div>
   <div class="work">
     <div class="bench" id="bench">
       <div class="drop" id="drop">
-        <label class="btn big ink">Elegir archivo<input type="file" id="cFile" accept="image/*,.csv,.txt,.wav"></label>
+        <label class="btn big ink">Elegir archivo<input type="file" id="cFile" accept="image/*,.csv,.txt,.tsv,.dat,.wav,.psdata,.wfm,.isf,.trc,.mt4"></label>
         <p>o arrástrelo aquí, o péguelo con Ctrl+V</p>
         <button class="lk" id="cSample">Usar una captura de ejemplo</button>
       </div>

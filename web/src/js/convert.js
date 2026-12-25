@@ -14,7 +14,7 @@ async function openFile(f) {
       const bmp = await createImageBitmap(f).catch(() => { throw new Error('No se pudo abrir la imagen. Pruebe con JPG o PNG.'); });
       const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), c = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); await openImage(c, f.name);
-    } else openRec(/\.wav$/i.test(f.name) ? T.parseWAV(await f.arrayBuffer()) : T.parseCSV(await f.text()), f.name);
+    } else openRec(await T.readFile(f), f.name);
   } catch (e) { toast(e.message); }
 }
 function start(name) { Object.assign(C, { sig: [], ia: null, res: null, mode: '', how: '', nombre: '' }); C.file = name || ''; $('#drop').hidden = true; $('#cStage').hidden = $('#cTools').hidden = $('#cAdd').hidden = false; }
@@ -28,10 +28,10 @@ export async function openImage(c, name) {
   else { $('#cAI').hidden = true; hint(found.length ? 'Se encontraron señales por su color. Si falta alguna, márquela con un recuadro.' : 'Marque la señal: arrastre un recuadro alrededor de ella, desde la parte alta hasta la baja.'); if (!found.length) mode('add'); }
 }
 function openRec(cols, name) {
-  start(name); const len = cols[0].vals.length; C.src = { kind: 'rec', cols, w: len, h: cols.length }; $('#cAI').hidden = $('#cAdd').hidden = true;
+  start(name); const len = cols[0].vals.length; C.src = { kind: 'rec', cols, dt: cols.dt, w: len, h: cols.length }; $('#cAI').hidden = $('#cAdd').hidden = true;
   const all = cols.map((c, i) => { const s = { col: i, name: c.name, x0: 0, x1: len, sig: T.normalize(c.vals), thr: .5, inv: false }; return Object.assign(s, T.binarize(s.sig, s)); });
   C.all = all; C.sig = T.assignRoles(all.filter(s => !s.flat).sort((a, b) => T.rises(b.bits).length - T.rises(a.bits).length).slice(0, 3));
-  hint(`${cols.length} ${cols.length === 1 ? 'señal' : 'señales'} y ${len.toLocaleString('es')} muestras. Un archivo es más exacto que una foto: aquí no hace falta la IA.`); auto();
+  hint(`${cols.length} ${cols.length === 1 ? 'señal' : 'señales'} y ${len.toLocaleString('es')} muestras. ${cols.nota || 'Un archivo es más exacto que una foto: aquí no hace falta la IA.'}`); auto();
 }
 function make(box, color, role) {
   const s = { box, x0: box.x0, x1: box.x1, role: role || ['ckp', 'cmp1', 'cmp2'].find(r => !C.sig.some(x => x.role === r)) || 'cmp2', thr: .5, inv: false };
@@ -126,7 +126,7 @@ function render() {
     const w = C.wheel, re = () => fromWheel(+$('#wN').value, $('#wG').value.split(/[^\d]+/).filter(Boolean).map(x => x - 1), $('#wC').value.split(';').map(x => x.split(/[\s,]+/).filter(Boolean).map(Number)).filter(x => x.length === 2 && x.every(Number.isFinite) && x[1] > 0).map(([start, width]) => ({ start, width })));
     out.push(C.ia ? h('p', { class: 'agree no' }, 'Una foto de la rueda no da medidas: cuente los dientes antes de usarla.') : null, h('div', { class: 'two' }, h('label', { class: 'fld' }, 'Posiciones', h('input', { type: 'number', id: 'wN', min: 2, max: 120, value: w.n, onchange: re })), h('label', { class: 'fld' }, 'Dientes que faltan', h('input', { type: 'text', id: 'wG', value: w.gaps.map(g => g + 1).join(', '), onchange: re }))), h('label', { class: 'fld' }, 'Pulsos de leva', h('input', { type: 'text', id: 'wC', value: w.cam.map(c => `${c.start} ${c.width}`).join('; '), placeholder: '60 180', onchange: re }), h('small', {}, 'Inicio y ancho en grados de 720. Varios, separados por punto y coma.')));
   } else {
-    if (C.how) out.push(h('p', { class: 'small' }, C.how + (r ? ` Error máximo de ${r.err.toFixed(1).replace('.', ',')}°.` : '')));
+    if (C.how) out.push(h('p', { class: 'small' }, C.how + (r ? ` Error máximo de ${r.err.toFixed(1).replace('.', ',')}°.` : '') + (T.rpmOf(C.a, C.b, C.cyc, C.src.dt) > 20 ? ` Se grabó a unas ${Math.round(T.rpmOf(C.a, C.b, C.cyc, C.src.dt) / 10) * 10} rpm.` : '')));
     if (C.sig.length) out.push(h('div', {}, C.sig.map(s => h('div', { class: 'sig' }, h('i', { style: `background:${s.color ? `rgb(${s.color})` : '#8c9197'}` }), h('select', { 'aria-label': 'Qué señal es', onchange: e => { const o = C.sig.find(x => x.role === e.target.value); if (o) o.role = s.role; s.role = e.target.value; auto(); } }, Object.entries(ROLE).map(([v, t]) => h('option', { value: v, selected: s.role === v }, t))), h('label', {}, h('input', { type: 'checkbox', checked: s.inv, onchange: e => { s.inv = e.target.checked; Object.assign(s, T.binarize(s.sig, s)); auto(); } }), 'Invertir'), h('button', { class: 'x', 'aria-label': 'Quitar señal', onclick: () => { C.sig = C.sig.filter(x => x !== s); auto(); } }, '✕')))),
       h('label', { class: 'fld' }, 'Entre las dos marcas hay', h('select', { id: 'cCyc', onchange: e => { C.cyc = +e.target.value; measure(); } }, [[360, '360°, una vuelta del cigüeñal'], [720, '720°, dos vueltas']].map(([v, t]) => h('option', { value: v, selected: C.cyc === v }, t)))));
   }

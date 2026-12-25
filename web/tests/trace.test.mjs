@@ -33,3 +33,68 @@ test('VR senoidal 24-1', () => {
   const { p } = run([{ vals: Float32Array.from({ length: 4000 }, (_, i) => { const t = i / 30; return Math.floor(t) % 24 === 23 ? 0 : Math.sin(t * 2 * Math.PI); }) }]);
   assert.equal(p.label, '24-1');
 });
+
+/* ---------- archivos como los escribe cada osciloscopio ---------- */
+// 60-2 a 800 rpm + una leva; 200 ms
+const K = 8000, DT = .2 / K, sq = t => ((t / .075 * 60) % 60 < 58 && (t / .075 * 60) % 1 < .5 ? 5 : .1), lv = t => { const d = (t / .15 * 720) % 720; return d >= 60 && d < 240 ? 4.9 : .05; };
+const filas = f => Array.from({ length: K }, (_, i) => f(i * DT, sq(i * DT), lv(i * DT), i)).join('\r\n') + '\r\n';
+const meta = ['Record Length,8000', 'Sample Interval,2.5e-05', 'Trigger Point,1', '', '', '', 'Source,CH1', 'Vertical Units,V', '', '', 'Horizontal Units,s'];
+const ARCH = {
+  'PicoScope': ['Channel A', 'Time,Channel A,Channel B\r\n(ms),(V),(V)\r\n\r\n' + filas((t, a, b) => `${(t * 1e3).toFixed(8)},${a.toFixed(8)},${b}`)],
+  'PicoScope en español': ['Canal A', '\uFEFFTiempo;Canal A;Canal B\r\n(ms);(V);(V)\r\n\r\n' + filas((t, a, b) => `${(t * 1e3).toFixed(6)};${a};${b}`.replace(/\./g, ','))],
+  'PicoScope fuera de escala': ['Channel A', 'Time,Channel A,Channel B\r\n(ms),(V),(V)\r\n\r\n' + filas((t, a, b) => `${(t * 1e3).toFixed(6)},${a > 1 ? '∞' : a},${b}`)],
+  'Rigol': ['CH1', 'X,CH1,CH2,Start,Increment,\r\nSequence,Volt,Volt,-1.0e-01,2.5e-05\r\n' + filas((t, a, b, i) => `${i},${a.toExponential(2)},${b.toExponential(2)},`)],
+  'Rigol nuevo': ['CH1', 'Time(s),CH1(V),CH2(V)\r\n' + filas((t, a, b) => `${(t - .1).toExponential(6)},${a},${b}`)],
+  'Siglent': ['CH1', 'Record Length,Analog:8000\r\nSample Interval,Analog:2.5E-05\r\nVertical Units,CH1:V CH2:V\r\nModel Number,SDS1104X-E\r\nSource,CH1,CH2\r\nSecond,Volt,Volt\r\n' + filas((t, a, b) => `${(t - .1).toFixed(8)},${a},${b}`)],
+  'Tektronix TDS': ['CH1', filas((t, a, b, i) => (meta[i] ? meta[i] + ',,' : ',,,') + `${(t - .1).toFixed(8)},${a}`)],
+  'Tektronix MSO': ['CH1', 'Model,MSO24\r\nHorizontal Units,s\r\nSample Interval,2.5E-5\r\n\r\nLabel,,\r\nTIME,CH1,CH2\r\n' + filas((t, a, b) => `${(t - .1).toExponential(6)},${a},${b}`)],
+  'Keysight': ['CH1', 'x-axis,1,2\r\nsecond,Volt,Volt\r\n' + filas((t, a, b) => `${(t - .1).toExponential(7)},+${a},+${b}`)],
+};
+for (const [marca, [canal, txt]] of Object.entries(ARCH)) test(`CSV de ${marca}: nombres, rueda y rpm`, () => {
+  const cols = T.parseCSV(txt), { p, c } = run(cols);
+  assert.equal(cols[0].name, canal); assert.equal(cols[0].vals.length, K);
+  assert.equal(p.label, cols.length > 1 ? '60-2 + leva 1' : '60-2');
+  assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, cols.dt) - 800) < 8, `rpm ${T.rpmOf(c.a, c.b, c.C, cols.dt)}`);
+});
+test('arranque real: inductivo con ruido, desnivel y velocidad que sube y baja', () => {
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - .5);
+  let fi = 0; const ck = [], cm = [];
+  for (let i = 0; i < 60000; i++) {
+    const w = 1 + .18 * Math.sin(fi * 2 * 2 * Math.PI); fi += w * 220 / 60 * 2e-5;    // 220 rpm, dos compresiones por vuelta
+    const z = (fi * 36) % 36, d = (fi * 360) % 720;
+    ck.push((z < 35 ? Math.sin(z * 2 * Math.PI) * w : 0) * 1.5 + .4 + rnd() * .15); cm.push((d > 100 && d < 130 ? 4.7 : .2) + rnd() * .2);
+  }
+  const { p, c } = run([{ vals: Float32Array.from(cm) }, { vals: Float32Array.from(ck) }]);
+  assert.equal(p.label, '36-1 + leva 1'); assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, 2e-5) - 220) < 12);
+});
+test('los formatos cerrados dicen cómo exportar', async () => {
+  const f = (name, bytes) => ({ name, size: bytes.length, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+  await assert.rejects(T.readFile(f('motor.psdata', [1, 2])), /PicoScope.*CSV/);
+  await assert.rejects(T.readFile(f('x.csv', [80, 0, 0, 1, 2, 3])), /CSV/);
+  const u16 = new Uint8Array(Buffer.from('\uFEFF' + ARCH['Rigol nuevo'][1], 'utf16le'));
+  assert.equal(run(await T.readFile(f('u.csv', u16))).p.label, '60-2 + leva 1');
+});
+
+/* ---------- .mt4 de MT Pro: archivo armado con la misma estructura que uno real ---------- */
+function mt4(seg) {
+  const fs = 50000, frames = Math.ceil(seg * fs / 256), o = 0x905, b = new Uint8Array(o + frames * 780).fill(128), dv = new DataView(b.buffer); b.fill(0, 0, o);
+  b.set(Buffer.from('MTPRO4\r\n')); dv.setFloat64(0x41, fs, true); dv.setUint32(o - 4, frames * 780, true); dv.setUint32(o - 0x28, frames, true);
+  const cp = s => [...s].map(c => c.charCodeAt(0) - 0x410 + 0xC0);
+  [['Распредвал', 0x7f], ['Коленвал', 0x7f + 263]].forEach(([n, q]) => { b[q] = 4; b[q + 1] = n.length; b.set(cp(n), q + 2); });
+  let fi = 0; for (let f = 0; f < frames; f++) for (let i = 0; i < 256; i++) {
+    const t = (f * 256 + i) / fs, rpm = t < 1 ? 0 : t < 2 ? 200 + 1200 * (t - 1) : 800 + 600 * Math.exp(-(t - 2) * 2); fi += rpm / 60 / fs;
+    // rueda como la del Honda: 57 dientes parejos y uno ancho dentro del hueco
+    const z = (fi * 60) % 60, ck = z < 57 ? z % 1 < .46 : z >= 58.2 && z < 59.43, d = (fi * 360) % 720, cm = (d > 178 && d < 201) || (d > 359.5 && d < 536) || (d > 564 && d < 716);
+    const A = cm ? 1447 : 2045, B = ck ? 165 : 1990, p = o + f * 780 + i * 3; b[p] = A & 255; b[p + 1] = (A >> 8) | (B >> 8) << 4; b[p + 2] = B & 255;
+  }
+  return { name: 'motor.mt4', size: b.length, arrayBuffer: async () => b.buffer };
+}
+test('.mt4 largo: nombres, tramo parejo, 60-2 con el diente ancho y tres pulsos de leva', async () => {
+  const cols = await T.readFile(mt4(12)); assert.deepEqual(cols.map(c => c.name), ['Leva', 'Cigüeñal']); assert.match(cols.nota, /tramo más parejo/);
+  const { p, c } = run(cols); assert.equal(p.label, '60-2 + leva 3'); assert.equal(p.cycle, 720);
+  const ch1 = p.d.map(v => v & 1).join(''); assert.equal((ch1 + ch1).match(/0001110(?=1)/g)?.length >= 2, true, 'diente ancho en su lugar');
+  assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, cols.dt) - 800) < 40);
+});
+test('un .mt4 cortado o distinto avisa', async () => {
+  const f = mt4(1), buf = (await f.arrayBuffer()).slice(0, 90001); await assert.rejects(T.readFile({ ...f, arrayBuffer: async () => buf }), /CSV/);
+});
