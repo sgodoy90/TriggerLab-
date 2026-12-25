@@ -21,6 +21,9 @@ if fw.exists():
     import re as _re
     ver = _re.search(r'#define VERSION "YC600-OPEN ([^"]*?) STM32', (root / 'firmware/yc600-open/trigger-lab/main.c').read_text()).group(1)
     html = html.replace("'__FWAPP__'", "'" + base64.b64encode(fw.read_bytes()).decode() + "'").replace("'__FWVER__'", "'" + ver.title() + "'")
+# dirección de la web (web/src/config.js → sitio); sin ella el Studio no muestra «Inicio» ni «Publicar»
+sitio = _r.search(r"sitio:\s*'([^']*)'", (web / 'config.js').read_text(encoding='utf-8')).group(1)
+html = html.replace("WEB = '__WEB__'", f"WEB = '{sitio + '/' if sitio else ''}'")
 html = html.replace('__LOGO__', 'data:image/png;base64,' + base64.b64encode((src / 'logo.png').read_bytes()).decode())
 out = root / 'dist' / 'trigger-lab-studio.html'
 out.parent.mkdir(exist_ok=True)

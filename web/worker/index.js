@@ -41,7 +41,7 @@ const spend = async (env, que) => {
 const refund = (env, que) => env.DB.prepare('UPDATE usos SET n = n - 1 WHERE dia = ?1 AND que = ?2').bind(today(), que).run();
 
 /* ---------- triggers ---------- */
-const COLS = 'slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, pruebas, creado, EXISTS (SELECT 1 FROM fotos f WHERE f.slug = triggers.slug) AS foto';
+const COLS = 'slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, pruebas, fallas, creado, EXISTS (SELECT 1 FROM fotos f WHERE f.slug = triggers.slug) AS foto';
 const out = r => ({ ...r, d: JSON.parse(r.d), foto: !!r.foto });
 const PAGE = 48;
 async function list(env, u) {
@@ -53,6 +53,21 @@ async function list(env, u) {
   return json({ triggers: results.slice(0, PAGE).map(out), sigue: results.length > PAGE ? from + PAGE : 0 });
 }
 const one = async (env, slug) => { const r = await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE slug = ?1 AND estado = 'visible'`).bind(slug).first(); if (!r) throw new Bad('Ese trigger no existe o se retiró.', 404); return out(r); };
+const ensayos = async (env, slug) => (await env.DB.prepare('SELECT ok, ecu, vehiculo, nota, autor, creado FROM ensayos WHERE slug = ? ORDER BY creado DESC LIMIT 20').bind(slug).all()).results.map(r => ({ ...r, ok: !!r.ok }));
+const sinEnlaces = t => { if (/https?:|www\./i.test(Object.values(t).join(' '))) throw new Bad('No se permiten enlaces en los textos.'); };
+// anota la prueba y vuelve a contar; quien ya había contestado corrige su respuesta
+async function anota(env, slug, me, e) {
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO ensayos (slug, quien, ok, ecu, vehiculo, nota, autor, creado) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (slug, quien) DO UPDATE SET ok = excluded.ok, ecu = excluded.ecu, vehiculo = excluded.vehiculo, nota = excluded.nota, autor = excluded.autor, creado = excluded.creado').bind(slug, me, e.ok ? 1 : 0, e.ecu, e.vehiculo, e.nota, e.autor, Date.now()),
+    env.DB.prepare('UPDATE triggers SET pruebas = (SELECT COUNT(*) FROM ensayos WHERE slug = ?1 AND ok = 1), fallas = (SELECT COUNT(*) FROM ensayos WHERE slug = ?1 AND ok = 0) WHERE slug = ?1').bind(slug)]);
+}
+async function probar(rq, env, slug) {
+  const o = await body(rq, 5000); await human(rq, env, o.humano); await one(env, slug);
+  const e = { ok: o.ok !== false, ecu: txt(o.ecu, 40), vehiculo: txt(o.vehiculo, 80), nota: txt(o.nota, 300), autor: txt(o.autor, 30) || 'Anónimo' };
+  if (e.ecu.length < 3) throw new Bad('Escriba el número de la ECU en que lo probó.'); sinEnlaces(e);
+  const me = await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
+  await anota(env, slug, me, e); return json({ ...await one(env, slug), ensayos: await ensayos(env, slug) });
+}
 export function check(o) {
   const n = o.n, d = o.d;
   if (!Number.isInteger(n) || n < Core.MIN_STEPS || n > Core.MAX_STEPS || !Array.isArray(d) || d.length !== n || d.some(v => !Number.isInteger(v) || v < 0 || v > 63)) throw new Bad('El patrón no es válido.');
@@ -64,27 +79,27 @@ async function create(rq, env) {
   const o = await body(rq, 420000); await human(rq, env, o.humano);
   const p = check(o), t = { nombre: txt(o.nombre, 40), marca: txt(o.marca, 30), modelo: txt(o.modelo, 40), anio: txt(o.anio, 12), motor: txt(o.motor, 30), ecu: txt(o.ecu, 40), sensores: txt(o.sensores, 60), nota: txt(o.nota, 600), autor: txt(o.autor, 30) || 'Anónimo' };
   if (t.nombre.length < 2) throw new Bad('Póngale un nombre al trigger.');
-  if (/https?:|www\./i.test(Object.values(t).join(' '))) throw new Bad('No se permiten enlaces en los textos.');
+  sinEnlaces(t); if (o.probado && t.ecu.length < 3) throw new Bad('Si ya lo probó, escriba el número de la ECU.');
   let foto = null;
   if (o.foto) { foto = String(o.foto); if (foto.length > 400000 || !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(foto)) throw new Bad('La captura adjunta no es válida.'); }
-  if (await spend(env, 'subir:' + await who(rq, env)) > 30) throw new Bad('Llegó al límite de triggers por hoy. Siga mañana.', 429);
+  const me = await who(rq, env); if (await spend(env, 'subir:' + me) > 30) throw new Bad('Llegó al límite de triggers por hoy. Siga mañana.', 429);
   const id = hex(crypto.getRandomValues(new Uint8Array(5))), slug = (norm([t.marca, t.motor, t.nombre].join(' ')).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '') || 'trigger') + '-' + id, clave = hex(crypto.getRandomValues(new Uint8Array(18)));
-  const vis = o.visibilidad === 'enlace' ? 'enlace' : 'publico', q = [env.DB.prepare('INSERT INTO triggers (slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, buscar, visibilidad, clave, creado) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+  // todo lo que se sube es público: lo privado se queda en la computadora de cada uno
+  const vis = 'publico', q = [env.DB.prepare('INSERT INTO triggers (slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, buscar, visibilidad, clave, creado) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(slug, ...Object.values(t), p.n, JSON.stringify(p.d), p.cycle, p.tipo, p.rueda, norm([...Object.values(t), p.rueda].join(' ')), vis, await sha(clave), Date.now())];
   if (foto) q.push(env.DB.prepare('INSERT INTO fotos (slug, jpg) VALUES (?, ?)').bind(slug, foto));
-  await env.DB.batch(q);
+  await env.DB.batch(q); if (o.probado) await anota(env, slug, me, { ok: true, ecu: t.ecu, vehiculo: [t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' '), nota: '', autor: t.autor });
   return json({ slug, clave, foto: !!foto }, 201);
 }
 async function vote(rq, env, slug, tipo) {
   const o = await body(rq, 5000); await human(rq, env, o.humano); await one(env, slug);
   const me = await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
   const r = await env.DB.prepare('INSERT OR IGNORE INTO votos (slug, tipo, quien, creado) VALUES (?, ?, ?, ?)').bind(slug, tipo, me, Date.now()).run(), nuevo = r.meta.changes > 0;
-  if (nuevo && tipo === 'probado') await env.DB.prepare('UPDATE triggers SET pruebas = pruebas + 1 WHERE slug = ?').bind(slug).run();
   // con 5 reportes de personas distintas se oculta hasta que alguien lo revise
   if (nuevo && tipo === 'reporte') await env.DB.prepare("UPDATE triggers SET estado = 'revision' WHERE slug = ?1 AND (SELECT COUNT(*) FROM votos WHERE slug = ?1 AND tipo = 'reporte') >= 5").bind(slug).run();
   return json({ ok: true, ya: !nuevo });
 }
-const wipe = (env, slug) => env.DB.batch(['triggers', 'fotos', 'votos'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE slug = ?`).bind(slug)));
+const wipe = (env, slug) => env.DB.batch(['triggers', 'fotos', 'votos', 'ensayos'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE slug = ?`).bind(slug)));
 async function remove(rq, env, slug) {
   const r = await env.DB.prepare('SELECT clave FROM triggers WHERE slug = ?').bind(slug).first(); if (!r) return json({ ok: true });
   if (r.clave !== await sha(rq.headers.get('x-clave') || '')) throw new Bad('Solo quien lo subió puede borrarlo.', 403);
@@ -160,8 +175,9 @@ async function route(rq, env) {
     await one(env, s[1]); const f = await env.DB.prepare('SELECT jpg FROM fotos WHERE slug = ?').bind(s[1]).first(); if (!f) throw new Bad('Sin captura.', 404);
     return new Response(Uint8Array.from(atob(f.jpg), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'cache-control': 'public, max-age=3600' } });
   }
-  if (s && s[2] && m === 'POST') return vote(rq, env, s[1], s[2]);
-  if (s && !s[2] && m === 'GET') return json(await one(env, s[1]));
+  if (s && s[2] === 'probado' && m === 'POST') return probar(rq, env, s[1]);
+  if (s && s[2] === 'reporte' && m === 'POST') return vote(rq, env, s[1], s[2]);
+  if (s && !s[2] && m === 'GET') return json({ ...await one(env, s[1]), ensayos: await ensayos(env, s[1]) });
   if (s && !s[2] && m === 'DELETE') return remove(rq, env, s[1]);
   // enlace para compartir: trae el nombre para la vista previa en WhatsApp o Facebook y lleva a la web
   const t = p.match(/^\/t\/([a-z0-9-]{3,80})$/);

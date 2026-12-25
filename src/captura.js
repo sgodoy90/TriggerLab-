@@ -10,6 +10,199 @@ function pct(arr, q) {
   return s.length ? s[clamp(Math.floor(q * s.length), 0, s.length - 1)] : 0;
 }
 
+/* ---------- imagen → señales, sin IA ---------- */
+const tono = (r, g, b) => { const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return !d ? 0 : (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60; };
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+// Fondo de cada zona (en una foto la luz no es pareja): el color del medio de cuadros de 40 px, donde una línea fina no pesa.
+function fondo(img) {
+  const { data: P, width: W, height: H } = img, S = 40, nx = Math.ceil(W / S), ny = Math.ceil(H / S), f = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const h = new Uint16Array(64); let n = 0;
+    for (let y = j * S; y < Math.min(H, (j + 1) * S); y += 2) for (let x = i * S; x < Math.min(W, (i + 1) * S); x += 2) { const o = (y * W + x) * 4; h[(P[o] * 0.3 + P[o + 1] * 0.59 + P[o + 2] * 0.11) >> 2]++; n++; }
+    let a = 0, k = 0; while (k < 63 && (a += h[k]) < n / 2) k++; f[j * nx + i] = k * 4 + 2;
+  }
+  return (x, y) => f[Math.min(ny - 1, (y / S) | 0) * nx + Math.min(nx - 1, (x / S) | 0)];
+}
+const luz = (P, o) => P[o] * 0.3 + P[o + 1] * 0.59 + P[o + 2] * 0.11;
+// ¿Este punto es de la línea? Una línea de color se reconoce por su tono, aunque la foto la oscurezca hacia un lado;
+// una blanca o negra, por cuánto se separa del fondo de su zona.
+function esLinea(img, color, tol) {
+  const P = img.data, W = img.width, [r, g, b] = color, mx = Math.max(r, g, b), sat = mx ? (mx - Math.min(r, g, b)) / mx : 0;
+  if (sat > 0.4 && mx > 80) {
+    const h = tono(r, g, b), dh = 12 + tol * 0.2;
+    return (x, y) => { const o = (y * W + x) * 4, R = P[o], G = P[o + 1], B = P[o + 2], m = Math.max(R, G, B); if (m < mx * 0.42 || (m - Math.min(R, G, B)) / m < sat * 0.5) return false; const d = Math.abs(tono(R, G, B) - h); return Math.min(d, 360 - d) < dh; };
+  }
+  const f = img._fondo || (img._fondo = fondo(img)), l = r * 0.3 + g * 0.59 + b * 0.11, k = color.c || 0;
+  return (x, y) => { const o = (y * W + x) * 4, v = luz(P, o), q = f(x, y); if (Math.max(P[o], P[o + 1], P[o + 2]) - Math.min(P[o], P[o + 1], P[o + 2]) > 90) return false; return k ? (l > q ? v - q : q - v) > k : Math.abs(v - l) < tol && Math.abs(v - q) > 35; };
+}
+// color de la línea dentro del recuadro: el más presente que contrasta con el fondo, prefiriendo los saturados
+function lineColor(img, b) {
+  const P = img.data, W = img.width, hist = new Map();
+  for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
+    const o = (y * W + x) * 4, k = ((P[o] >> 4) << 8) | ((P[o + 1] >> 4) << 4) | (P[o + 2] >> 4), e = hist.get(k);
+    if (e) { e.n++; e.r += P[o]; e.g += P[o + 1]; e.b += P[o + 2]; } else hist.set(k, { n: 1, r: P[o], g: P[o + 1], b: P[o + 2] });
+  }
+  const bins = [...hist.values()].map(e => ({ n: e.n, c: [e.r / e.n, e.g / e.n, e.b / e.n] })).sort((a, c) => c.n - a.n);
+  const bg = bins[0].c; let best = null, bs = -1;
+  for (const c of bins) {
+    const dd = dist(c.c, bg); if (dd < 90) continue;
+    const sat = (Math.max(...c.c) - Math.min(...c.c)) / 255, sc = c.n * (0.35 + sat) * Math.min(1, dd / 200);
+    if (sc > bs) { bs = sc; best = c; }
+  }
+  return (best || bins[Math.min(1, bins.length - 1)]).c.map(Math.round);
+}
+function apretada(img, b, on) {
+  const f = img._fondo || (img._fondo = fondo(img)), P = img.data, W = img.width, q = []; for (let y = 5; y < img.height; y += 40) for (let x = 5; x < W; x += 40) q.push(f(x, y)); const bg = median(q), v0 = (x, y) => (y < 0 || y >= img.height ? 0 : Math.max(0, Math.abs(luz(P, (y * W + x) * 4) - bg) - 12));
+  const w = b.x1 - b.x0, top = new Float32Array(w).fill(NaN), bot = new Float32Array(w).fill(NaN);
+  for (let x = 0; x < w; x++) for (let y = b.y0; y < b.y1; y++) if (on(x + b.x0, y)) { if (!(top[x] <= y)) top[x] = y; bot[x] = y; }
+  // borde de arriba y de abajo en los alrededores: sigue la inclinación de una foto torcida
+  const v = Math.max(12, Math.round(w * 0.04)), env = (a, f) => Array.from({ length: Math.ceil(w / 8) }, (_, i) => { const q = []; for (let x = Math.max(0, i * 8 - v); x < Math.min(w, i * 8 + v); x++) if (a[x] === a[x]) q.push(a[x]); q.sort((m, n) => m - n); return q.length ? q[Math.floor((q.length - 1) * f)] : NaN; });
+  const T = env(top, 0.1), B = env(bot, 0.9), alto = median(T.map((t, i) => B[i] - t).filter(x => x === x)); if (!(alto > 10)) return null;
+  // Un solo borde a la vez: en una foto torcida los flancos se inclinan, y arriba y abajo ya no caen en la misma columna.
+  const h = Math.max(3, Math.round(alto * 0.03));
+  return [[T, 1], [B, -1]].map(([E, s]) => {
+    const t = new Float32Array(w);
+    for (let x = 0; x < w; x++) { const u = Math.min(E.length - 1, x / 8), i = Math.floor(u), y = E[i] + ((E[i + 1] ?? E[i]) - E[i]) * (u - i); for (let k = -2; k < h; k++) t[x] += v0(x + b.x0, Math.round(y) + s * k); }
+    const hi = env(t, 0.92), lo = env(t, 0.05), g = Math.max(...hi) * 0.15;
+    return t.map((v, x) => { const i = Math.min(hi.length - 1, Math.round(x / 8)), q = hi[i] - lo[i] < g ? 0 : clamp((v - lo[i]) / (hi[i] - lo[i]), 0, 1); return s > 0 ? q : 1 - q; });
+  });
+}
+// ¿Qué tan parejos salen los dientes? 0 a 1
+function parejo(sig) {
+  const r = rises(binarize(sig).bits); if (r.length < 8) return 0;
+  const { iv, m, k } = dientes(r); return iv.filter((v, i) => Math.abs(v / m[i] - k[i]) < 0.25).length / iv.length * (1 - k.filter(v => v > 1).length / k.length);
+}
+function extract(img, b, color, tol = 70) {
+  const w = b.x1 - b.x0, hh = b.y1 - b.y0, on = esLinea(img, color, tol), sig = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    let sum = 0, cnt = 0, mn = 1e9, mx = -1;
+    for (let y = b.y0; y < b.y1; y++) if (on(x + b.x0, y)) { sum += y; cnt++; if (y < mn) mn = y; if (y > mx) mx = y; }
+    sig[x] = !cnt || mx - mn > hh * 0.45 ? NaN : 1 - (sum / cnt - b.y0) / hh;   // columna de flanco o vacía
+  }
+  const seen = sig.reduce((n, v) => n + (Number.isFinite(v) ? 1 : 0), 0) / w;
+  let last = NaN;
+  for (let x = 0; x < w; x++) { if (Number.isFinite(sig[x])) last = sig[x]; else sig[x] = last; }
+  const first = sig.find(Number.isFinite) ?? 0;
+  for (let x = 0; x < w && !Number.isFinite(sig[x]); x++) sig[x] = first;
+  if (seen < 0.75) {   // dientes tan juntos que casi todo son flancos: probar también por el borde de la señal
+    let best = parejo(sig), mejor = null; for (const q of apretada(img, b, on) || []) { const p = parejo(q); if (p > best + 0.03) { best = p; mejor = q; } }
+    if (mejor) return { sig: mejor, seen: 1 };
+  }
+  return { sig, seen };
+}
+// Busca las señales sin ayuda: agrupa los puntos por tono (y los blancos o negros por contraste), separa las franjas
+// que no se tocan y se queda con las que cruzan casi todo el ancho. Así salen dos señales del mismo color.
+function findSignals(img) {
+  const { data: P, width: W, height: H } = img, B = 12, f = img._fondo = fondo(img), clase = new Uint8Array(W * H), out = [];
+  const hc = [new Uint32Array(256), new Uint32Array(256)];   // contraste de los puntos sin color: [más claros, más oscuros]
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 4, r = P[o], g = P[o + 1], b = P[o + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx >= 80 && (mx - mn) / mx >= 0.45) clase[y * W + x] = 1 + Math.round(tono(r, g, b) / 360 * B) % B;
+    else if (mx - mn < 60) { const d = luz(P, o) - f(x, y); if (Math.abs(d) > 40) hc[d > 0 ? 0 : 1][Math.min(255, Math.abs(d) | 0)]++; }
+  }
+  const clases = Array.from({ length: B }, (_, i) => ({ id: i + 1 }));
+  hc.forEach((h, s) => {   // la grilla contrasta menos que la señal: corte al 60 % del contraste de la señal
+    let t = 0; for (const v of h) t += v; if (t < W) return;
+    let a = 0, k = 255; while (k > 40 && (a += h[k]) < W * 0.5) k--; const c = Math.max(45, k * 0.6), id = B + 1 + s;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!clase[y * W + x]) { const o = (y * W + x) * 4, d = luz(P, o) - f(x, y); if ((s ? -d : d) > c && Math.max(P[o], P[o + 1], P[o + 2]) - Math.min(P[o], P[o + 1], P[o + 2]) < 60) clase[y * W + x] = id; }
+    clases.push({ id, c });
+  });
+  // un mismo trazo puede quedar repartido entre dos tonos vecinos
+  const cuenta = new Uint32Array(B + 3); for (const v of clase) cuenta[v]++;
+  const usada = new Set();
+  for (const { id, c } of clases.sort((a, b) => cuenta[b.id] - cuenta[a.id])) {
+    if (usada.has(id) || cuenta[id] < W * 0.5) continue;
+    const ids = new Set([id]); if (id <= B) for (const v of [(id % B) + 1, ((id - 2 + B) % B) + 1]) if (cuenta[v] < cuenta[id] * 0.6) ids.add(v);
+    ids.forEach(v => usada.add(v));
+    const row = new Uint32Array(H); let tot = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ids.has(clase[y * W + x])) { row[y]++; tot++; }
+    if (tot > W * H * 0.45) continue;
+    const fr = []; let y0 = -1, vac = 0;   // franjas separadas por filas vacías
+    for (let y = 0; y <= H; y++) { if (y < H && row[y] > 1) { if (y0 < 0) y0 = y; vac = 0; } else if (y0 >= 0 && (++vac > 4 || y === H)) { fr.push([y0, y - vac + 1]); y0 = -1; } }
+    for (const [a, z] of fr) {
+      if (z - a < 8) continue;
+      const col = new Uint8Array(W); let n = 0, R = 0, G = 0, U = 0;
+      for (let y = a; y < z; y++) for (let x = 0; x < W; x++) if (ids.has(clase[y * W + x])) { col[x] = 1; n++; const o = (y * W + x) * 4; R += P[o]; G += P[o + 1]; U += P[o + 2]; }
+      // el tramo más largo sin cortes: deja afuera rótulos y marcas de los costados
+      let best = [0, 0], x0 = -1, h = 0; const lim = Math.max(6, W * 0.012);
+      for (let x = 0; x <= W; x++) { if (x < W && col[x]) { if (x0 < 0) x0 = x; h = 0; } else if (x0 >= 0 && (++h > lim || x === W)) { if (x - h + 1 - x0 > best[1] - best[0]) best = [x0, x - h + 1]; x0 = -1; } }
+      let cub = 0; for (let x = best[0]; x < best[1]; x++) cub += col[x];
+      if (best[1] - best[0] < W * 0.55 || cub < (best[1] - best[0]) * 0.7) continue;
+      // una grilla tiene varias líneas que cruzan todo; una señal, a lo sumo la de arriba y la de abajo
+      let ll = 0; for (let y = a, en = false; y < z; y++) { const f = row[y] > (best[1] - best[0]) * 0.88; if (f && !en) ll++; en = f; } if (ll > 2) continue;
+      const pad = Math.round((z - a) * 0.08) + 3, color = [R, G, U].map(v => Math.round(v / n)); if (c) color.c = c;
+      const box = { x0: best[0], x1: best[1], y0: Math.max(0, a - pad), y1: Math.min(H, z + pad) };
+      // un borde o una línea de base no es una señal; tampoco un marco macizo
+      const e = extract(img, box, color), q = binarize(e.sig); if (e.seen < 0.3 || q.flat || rises(q.bits).length < 1 || (n > (best[1] - best[0]) * (z - a) * 0.75 && parejo(e.sig) < 0.7)) continue;
+      // la sombra borrosa de otra señal: misma altura y casi el mismo tono
+      if (c && Math.max(...color) - Math.min(...color) > 0.4 * Math.max(...color)) continue;
+      const tn = tono(...color); if (!c && out.some(o => { const d = Math.abs(tono(...o.color) - tn); return !o.color.c && Math.min(d, 360 - d) < 45 && Math.min(o.box.y1, box.y1) - Math.max(o.box.y0, box.y0) > 0.7 * (box.y1 - box.y0); })) continue;
+      out.push({ n, box, color, e: rises(q.bits).length });
+    }
+  }
+  return out.sort((a, b) => (b.box.y1 - b.box.y0) * Math.min(b.e, 12) - (a.box.y1 - a.box.y0) * Math.min(a.e, 12)).slice(0, 3).sort((a, b) => a.box.y0 - b.box.y0);
+}
+// Foto torcida: la inclinación se mide en la señal con más dientes y se le quita a todas.
+function enderezar(list) {
+  const s = [...list].sort((a, b) => rises(binarize(b.sig).bits).length - rises(binarize(a.sig).bits).length)[0]; if (!s || s.sig.length < 200) return list;
+  const N = 10, w = s.sig.length / N, xs = [], ys = [], sp = []; const H = s.box.y1 - s.box.y0;
+  for (let i = 0; i < N; i++) { const q = s.sig.slice(Math.floor(i * w), Math.floor((i + 1) * w)), lo = pct(q, 0.08), hi = pct(q, 0.92); xs.push((i + 0.5) * w); ys.push((lo + hi) / 2); sp.push(hi - lo); }
+  if (Math.min(...sp) < 0.6 * Math.max(...sp)) return list;
+  const mx = xs.reduce((a, b) => a + b) / N, my = ys.reduce((a, b) => a + b) / N, m = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  if (Math.abs(m) * s.sig.length < 0.03) return list;
+  for (const q of list) { const k = m * H / (q.box.y1 - q.box.y0), c = q.sig.length / 2; q.sig = q.sig.map((v, x) => v - k * (x - c)); }
+  return list;
+}
+// En una foto con ruido un diente puede salir partido en dos: si dos pasos cortos seguidos suman uno normal, son el mismo diente.
+function sinMotas(b) {
+  let r = rises(b); if (r.length < 12) return; let { iv, m } = dientes(r);
+  // un pedazo de diente cortado por el borde de la pantalla
+  let i0 = 0, i1 = iv.length - 1; while (i0 < 3 && iv[i0] < 0.7 * m[i0]) i0++; while (i1 > iv.length - 3 && iv[i1] < 0.7 * m[i1]) i1--;
+  if (i0) b.fill(b[r[i0]], 0, r[i0] + 1); if (i1 < iv.length - 1) b.fill(0, r[i1 + 2]); r = r.slice(i0, i1 + 2); ({ iv, m } = dientes(r));
+  for (let i = 0; i + 1 < iv.length; i++) if (iv[i] < 0.75 * m[i] && iv[i + 1] < 0.8 * m[i] && Math.abs((iv[i] + iv[i + 1]) / m[i] - 1) < 0.25) { b.fill(1, r[i], r[i + 1] + 1); i++; }
+}
+// Todo junto: señales encontradas, enderezadas, con su papel asignado.
+function leerImagen(img) {
+  const l = findSignals(img).map(s => ({ box: s.box, x0: s.box.x0, x1: s.box.x1, color: s.color, thr: 0.5, inv: false, ...extract(img, s.box, s.color) }));
+  enderezar(l).forEach(s => { Object.assign(s, binarize(s.sig)); sinMotas(s.bits); }); return assignRoles(l);
+}
+
+/* ---------- foto de una rueda fónica, sin IA ---------- */
+// Se recorre una elipse que pasa por la mitad de los dientes: diente y hueco se ven como claro y oscuro. e = {x, y, rx, ry}
+function rueda(img, e, N = 2880) {
+  const { data: P, width: W, height: H } = img, s = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const t = i / N * 2 * Math.PI, c = Math.cos(t), z = Math.sin(t); let v = 0;
+    for (const k of [0.985, 1, 1.015]) { const x = Math.round(e.x + e.rx * k * c), y = Math.round(e.y + e.ry * k * z); if (x < 0 || y < 0 || x >= W || y >= H) return null; v += luz(P, (y * W + x) * 4); }
+    s[i] = v / 3;
+  }
+  // umbral local: la luz cambia alrededor de la rueda
+  const w = N >> 4, bits = new Uint8Array(N); let amp = 0;
+  const lo = [], hi = []; for (let j = 0; j < 32; j++) { const q = []; for (let i = -w; i <= w; i += 3) q.push(s[(j * (N >> 5) + i + N) % N]); q.sort((a, b) => a - b); lo.push(q[Math.floor(q.length * 0.08)]); hi.push(q[Math.floor(q.length * 0.92)]); amp += (hi[j] - lo[j]) / 32; }
+  let st = 0; for (let v = 0; v < 2; v++) for (let i = 0; i < N; i++) { const j = Math.round(i / (N >> 5)) % 32, m = (lo[j] + hi[j]) / 2, h = Math.max(4, (hi[j] - lo[j]) * 0.12); if (s[i] > m + h) st = 1; else if (s[i] < m - h) st = 0; bits[i] = st; }
+  const mide = inv => {
+    const r = []; for (let i = 0; i < N; i++) if ((bits[i] ^ inv) && !(bits[(i + N - 1) % N] ^ inv)) r.push(i);
+    if (r.length < 8 || r.length > 130) return null;
+    const two = [...r, ...r.map(x => x + N), 2 * N + r[0]], { iv, m, k } = dientes(two), n = r.length, K = k.slice(0, n).map((_, i) => (i < 6 ? k[i + n] : k[i])), n0 = K.reduce((a, b) => a + b, 0);
+    let ok = 0, dev = 0; for (let i = 0; i < n; i++) { const q = i < 6 ? i + n : i, d = Math.abs(iv[q] / m[q] - k[q]); dev += Math.min(0.5, d) / n; if (d < 0.22) ok++; }
+    // empezar en el diente que sigue al hueco más grande; los huecos quedan numerados desde ahí
+    let g = 0; K.forEach((v, i) => { if (v > K[g]) g = i; }); const huecos = []; let p = 0;
+    for (let i = 1; i <= n; i++) { const v = K[(g + i) % n]; for (let j = 1; j < v; j++) huecos.push(p + j); p += v; }
+    return { posiciones: n0, huecos, ok: ok / n, dev, amp, inicio: r[(g + 1) % n] / N * 360 };
+  };
+  const a = mide(0), b = mide(1), pts = q => (!q || q.posiciones > 130 ? 0 : q.ok * (1 - q.dev) * Math.min(1, amp / 60) * (q.huecos.length > q.posiciones * 0.3 ? 0.3 : 1) * Math.min(1, q.posiciones / 16));
+  const q = pts(b) > pts(a) + 0.02 ? b : a; return q && { ...q, puntos: pts(q) };
+}
+// Prueba centros y tamaños hasta dar con la corona de dientes más pareja.
+function buscarRueda(img, desde) {
+  const { width: W, height: H } = img, m = Math.min(W, H); let best = null;
+  let N = desde ? 1440 : 720; const prueba = e => { const q = rueda(img, e, N); if (q && q.puntos > (best ? best.q.puntos : 0)) best = { e, q }; };
+  if (desde) prueba(desde); else for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) for (let r = 0.2; r < 0.5; r += 0.015) for (const k of [1, 0.92, 0.84]) for (const v of k === 1 ? [0] : [0, 1]) prueba({ x: W / 2 + i * m * 0.04, y: H / 2 + j * m * 0.04, rx: r * m * (v ? k : 1), ry: r * m * (v ? 1 : k) });
+  N = 1440; if (best) { const q = rueda(img, best.e, N); best.q = q || { puntos: 0 }; }
+  let b = best ? best.e : desde || { x: W / 2, y: H / 2, rx: m * 0.4, ry: m * 0.4 };
+  for (const d of [0.02, 0.01, 0.005, 0.0025]) for (let v = 0; v < 2; v++) for (const k of ['x', 'y', 'rx', 'ry', 'r']) for (const s of [-1, 1]) { const e = { ...b }; if (k === 'r') { e.rx += s * d * m; e.ry += s * d * m; } else e[k] += s * d * m; prueba(e); if (best) b = best.e; }
+  const q = rueda(img, b); return q ? { ...q, e: b } : null;
+}
+
 /* ---------- señal → pulsos ---------- */
 function binarize(sig, { thr = 0.5, inv = false } = {}) {
   const lo = pct(sig, 0.03), hi = pct(sig, 0.97);
@@ -293,6 +486,6 @@ async function readFile(f) {
   return tramo(parseCSV(new TextDecoder(enc).decode(buf)));
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
-return { clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
+return { lineColor, extract, findSignals, leerImagen, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, pulsesDeg, mapa, parseMT4, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
 })();
 if (typeof module !== 'undefined') module.exports = { Captura };

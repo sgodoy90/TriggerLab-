@@ -866,16 +866,29 @@ const Cap = {
   loadImageFile(f) {
     const img = new Image();
     img.onload = () => {
-      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+      const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));   // fotos de teléfono: con esto sobra
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, c.width, c.height);
       this.reset();
       this.src = { kind: 'image', img, w: c.width, h: c.height, pix: x.getImageData(0, 0, c.width, c.height).data, name: f.name || 'captura' };
       this.a = 0; this.b = c.width;
       $('#capDrop').classList.add('hidden');
       $('#capRecCol').classList.add('hidden');
       $('#capAddTrace').disabled = false;
-      this.renderTraces(); this.layout(); this.startAdd();
-      URL.revokeObjectURL(img.src);
+      this.src.im = { data: this.src.pix, width: c.width, height: c.height };
+      this.renderTraces(); this.layout(); URL.revokeObjectURL(img.src);
+      // las señales se buscan solas; si no aparecen, se marcan a mano
+      const l = Captura.leerImagen(this.src.im).sort((a, b) => (a.role < b.role ? -1 : 1));
+      if (!l.length) {
+        const q = Captura.buscarRueda(this.src.im);
+        if (q && q.puntos > 0.72 && q.posiciones <= 120) {
+          const g = Core.generate({ cycle: 360, crank: { on: true, teeth: q.posiciones, missing: 0, gaps: q.huecos, rot: 360, duty: 50, phase: 0, channels: [1, 4] }, cam: { on: false, pulses: [], channels: [2, 5] } }), p = { zh: '', n: g.n, d: g.d, freq: 10, volt: 1.25, cycle: 360 }; p.en = Core.wheelLabel(p).label;
+          dialog('Parece una rueda fónica', h('div', {}, h('p', {}, `Se cuentan ${q.posiciones - q.huecos.length} dientes y ${q.huecos.length} faltantes: ${p.en}.`), h('p', { class: 'small muted' }, 'Cuente los dientes en la rueda antes de usarla. Una foto no dice hacia dónde gira.')), [{ label: 'Marcar señales a mano', value: false }, { label: 'Abrir en el editor', value: true, pri: true }]).then(ok => { if (ok) Ed.open(p, { dirty: true }); });
+        }
+        this.startAdd(); return this.hint('No se reconocieron señales. Arrastre un rectángulo alrededor de una, de la parte alta a la baja.'); }
+      l.forEach(s => { const cam = s.role !== 'ckp'; this.newTrace({ ...s.box, color: s.color, sig: s.sig, bits: s.bits, flat: s.flat, cuad: s.cuad, role: cam ? 'cam' : 'crank', name: cam ? 'Leva' : 'Cigüeñal', chs: cam ? [2, 5] : [1, 4] }); });
+      this.renderTraces(); this.compute(); const ok = this.autoCycle();
+      this.hint(ok ? 'Se encontraron las señales y el ciclo. Revise que el recuadro de cada una sea el correcto.' : 'Se encontraron señales, pero no dónde se repite el ciclo: arrastre las líneas 0° y fin.');
     };
     img.onerror = () => toast('No se pudo abrir la imagen', 'bad');
     img.src = URL.createObjectURL(f);
@@ -1076,44 +1089,8 @@ const Cap = {
     t.sig = Float32Array.from(c.vals, v => (v - c.lo) / span);
     this.binarize(t); this.renderTraces(); this.compute();
   },
-  autoColor(t) {
-    const P = this.src.pix, W = this.src.w, hist = new Map();
-    for (let y = t.y0; y < t.y1; y++) for (let x = t.x0; x < t.x1; x++) {
-      const o = (y * W + x) * 4, k = ((P[o] >> 4) << 8) | ((P[o + 1] >> 4) << 4) | (P[o + 2] >> 4);
-      const e = hist.get(k); if (e) { e.n++; e.r += P[o]; e.g += P[o + 1]; e.b += P[o + 2]; } else hist.set(k, { n: 1, r: P[o], g: P[o + 1], b: P[o + 2] });
-    }
-    const bins = [...hist.values()].map(e => ({ n: e.n, c: [e.r / e.n, e.g / e.n, e.b / e.n] })).sort((a, b) => b.n - a.n);
-    const bg = bins[0].c;
-    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    let best = null, bs = -1;
-    for (const b of bins) {
-      const dd = dist(b.c, bg); if (dd < 90) continue;
-      const sat = (Math.max(...b.c) - Math.min(...b.c)) / 255;
-      const sc = b.n * (0.35 + sat) * Math.min(1, dd / 200);
-      if (sc > bs) { bs = sc; best = b; }
-    }
-    t.color = (best || bins[Math.min(1, bins.length - 1)]).c.map(Math.round);
-    t.bg = bg.map(Math.round);
-  },
-  extract(t) {
-    const P = this.src.pix, W = this.src.w, w = t.x1 - t.x0, hh = t.y1 - t.y0, tol2 = t.tol * t.tol;
-    const [r0, g0, b0] = t.color;
-    const sig = new Float32Array(w);
-    for (let x = 0; x < w; x++) {
-      let sum = 0, cnt = 0, mn = 1e9, mx = -1;
-      for (let y = t.y0; y < t.y1; y++) {
-        const o = (y * W + x + t.x0) * 4, dr = P[o] - r0, dg = P[o + 1] - g0, db = P[o + 2] - b0;
-        if (dr * dr + dg * dg + db * db <= tol2) { sum += y; cnt++; if (y < mn) mn = y; if (y > mx) mx = y; }
-      }
-      sig[x] = !cnt || (mx - mn) > hh * 0.45 ? NaN : 1 - (sum / cnt - t.y0) / hh;
-    }
-    let last = NaN;
-    for (let x = 0; x < w; x++) { if (Number.isFinite(sig[x])) last = sig[x]; else sig[x] = last; }
-    const first = sig.find(Number.isFinite);
-    for (let x = 0; x < w && !Number.isFinite(sig[x]); x++) sig[x] = first ?? 0;
-    t.sig = sig;
-    t.coverage = sig.length ? sig.filter(Number.isFinite).length / sig.length : 0;
-  },
+  autoColor(t) { t.color = Captura.lineColor(this.src.im, t); },
+  extract(t) { const e = Captura.extract(this.src.im, t, t.color, t.tol); t.sig = e.sig; t.coverage = e.seen; },
   binarize(t) { Object.assign(t, Captura.binarize(t.sig, t)); },
   // flancos en coordenadas del dominio (x = índice de columna/muestra donde cambia)
   rises(t) { return Captura.rises(t.bits, t.x0); },
@@ -2893,6 +2870,16 @@ function statusBar() {
   Link.ui();
 }
 
+/* ===================== web de Trigger Lab: dirección que pone tools/build.py (vacía si todavía no hay) ===================== */
+const WEB = '__WEB__';
+function initWeb() {
+  if (!WEB) return;
+  const a = $('#goWeb'), b = $('.brand'); a.href = WEB; a.classList.remove('hidden');
+  b.style.cursor = 'pointer'; b.title = 'Volver a la portada'; b.onclick = () => a.click();
+  const p = $('#btnPub'); p.classList.remove('hidden');
+  p.onclick = () => { if (!Ed.p || !Ed.validate()) return; const o = { n: Ed.p.n, d: Ed.p.d, cycle: Ed.p.cycle, en: patName(Ed.p) }; location.href = WEB + '#subir-' + btoa(JSON.stringify({ ...o, en: Core.toAscii(o.en) })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+}
+
 /* ===================== trigger recibido desde la web: studio/#t=<base64url de {n,d,en,cycle}> ===================== */
 function patFromHash() {
   const m = location.hash.match(/^#t=([\w-]+)$/);
@@ -2919,7 +2906,7 @@ window.addEventListener('DOMContentLoaded', () => {
     inp.click();
   };
   $('#btnExportMine').onclick = exportMine;
-  Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init();
+  Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init(); initWeb();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
   Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show('editor'));
   window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */

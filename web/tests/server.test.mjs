@@ -30,18 +30,26 @@ test('subir, buscar, ver y borrar', async () => {
   assert.equal((await J('/api/triggers/' + c.j.slug, { method: 'DELETE', headers: { 'x-clave': c.j.clave } })).s, 200);
   assert.equal((await J('/api/triggers/' + c.j.slug)).s, 404);
 });
-test('uno privado se abre con el enlace pero no sale en la lista', async () => {
+test('todo lo que se sube es público, aunque se pida otra cosa', async () => {
   const c = await post('/api/triggers', { ...T1, nombre: 'Secreto', visibilidad: 'enlace' });
-  assert.equal((await J('/api/triggers?q=secreto')).j.triggers.length, 0); assert.equal((await J('/api/triggers/' + c.j.slug)).j.nombre, 'Secreto');
+  assert.equal((await J('/api/triggers?q=secreto')).j.triggers.length, 1); assert.equal((await J('/api/triggers/' + c.j.slug)).j.nombre, 'Secreto');
 });
 test('rechaza patrones y textos inválidos', async () => {
   for (const x of [{ d: [1, 2] }, { d: [99, 0, 1, 2] }, { d: [0, 0, 0, 0] }, { nombre: 'x' }, { nota: 'compre en https://spam.com' }, { foto: 'PHNjcmlwdD4=' }]) assert.equal((await post('/api/triggers', { ...T1, ...x })).s, 400);
   assert.equal((await post('/api/triggers', T1, { origin: 'https://otra.web' })).s, 403);
 });
-test('un voto por persona, y moderación', async () => {
+test('probado en ECU: pide el número, uno por persona, se corrige y se ve en cuál', async () => {
+  const { j: { slug } } = await post('/api/triggers', { ...T1, nombre: 'Con prueba' }), P = `/api/triggers/${slug}/probado`;
+  assert.equal((await post(P, {})).s, 400); assert.equal((await post(P, { ecu: 'https://spam.com' })).s, 400);
+  const a = await post(P, { ecu: '89661-02170', vehiculo: 'Corolla 95', nota: 'Leva a 30°', autor: 'Ana' }); assert.equal(a.j.pruebas, 1); assert.equal(a.j.ensayos[0].ecu, '89661-02170'); assert.ok(!('quien' in a.j.ensayos[0]));
+  const b = await post(P, { ok: false, ecu: '89661-02170' }); assert.equal(b.j.pruebas, 0); assert.equal(b.j.fallas, 1); assert.equal(b.j.ensayos.length, 1);
+  assert.equal((await post('/api/triggers', { ...T1, probado: true })).s, 400);
+  const c = await post('/api/triggers', { ...T1, ecu: '89661-02170', probado: true }); const t = (await J('/api/triggers/' + c.j.slug)).j; assert.equal(t.pruebas, 1); assert.equal(t.ensayos[0].vehiculo, 'Toyota 4A-FE');
+  assert.ok((await J('/api/triggers?tipo=probados')).j.triggers.some(x => x.slug === c.j.slug));
+});
+test('un reporte por persona, y moderación', async () => {
   const { j: { slug } } = await post('/api/triggers', T1);
-  assert.equal((await post(`/api/triggers/${slug}/probado`, {})).j.ya, false); assert.equal((await post(`/api/triggers/${slug}/probado`, {})).j.ya, true); assert.equal((await J('/api/triggers/' + slug)).j.pruebas, 1);
-  await post(`/api/triggers/${slug}/reporte`, {});
+  assert.equal((await post(`/api/triggers/${slug}/reporte`, {})).j.ya, false); assert.equal((await post(`/api/triggers/${slug}/reporte`, {})).j.ya, true);
   assert.equal((await J('/api/admin')).s, 401); const H = { authorization: 'Bearer jefe' }; assert.equal((await J('/api/admin', { headers: H })).j[0].reportes, 1);
   await post('/api/admin', { slug, accion: 'ocultar' }, H); assert.equal((await J('/api/triggers/' + slug)).s, 404);
 });

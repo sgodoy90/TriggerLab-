@@ -98,3 +98,21 @@ test('.mt4 largo: nombres, tramo parejo, 60-2 con el diente ancho y tres pulsos 
 test('un .mt4 cortado o distinto avisa', async () => {
   const f = mt4(1), buf = (await f.arrayBuffer()).slice(0, 90001); await assert.rejects(T.readFile({ ...f, arrayBuffer: async () => buf }), /CSV/);
 });
+
+/* ---------- imágenes sin IA ---------- */
+const lienzo = (w, h, bg) => { const data = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) data.set([...bg, 255], i * 4); return { data, width: w, height: h, p(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < w && y < h) data.set(c, (y * w + x) * 4); } }; };
+function pantalla(bg, c1, c2, giro = 0) {
+  const W = 1300, I = lienzo(W, 700, bg), tr = (f, c, a, b) => { let v0 = f(0); for (let x = 0; x < W; x++) { const v = f(x / W * 2.7), y = b - (b - a) * v - x * giro, z = b - (b - a) * v0 - x * giro; for (let q = Math.min(y, z); q <= Math.max(y, z) + 2; q++) { I.p(x, q, c); } v0 = v; } };
+  tr(t => ((t * 36) % 36 < 34 && (t * 36) % 1 < .5 ? 1 : 0), c1, 90, 310); tr(t => ((t * 360) % 720 > 200 && (t * 360) % 720 < 260 ? 1 : 0), c2, 430, 660); return I;
+}
+for (const [n, ...a] of [['dos señales del mismo color', [0, 0, 0], [255, 230, 0], [255, 230, 0]], ['blanco y negro', [255, 255, 255], [20, 20, 20], [20, 20, 20]], ['foto torcida', [8, 10, 14], [230, 210, 30], [30, 200, 220], .02]])
+  test(`imagen sin IA: ${n}`, () => { const s = T.leerImagen(pantalla(...a)); assert.equal(s.length, 2); const c = T.findCycle(s.find(x => x.role === 'ckp'), s.filter(x => x.role !== 'ckp')); assert.equal(T.toPattern(s, c.a, c.b, c.C).label, '36-2 + leva 1'); });
+test('foto de una rueda sin IA: 36-2-2-2 inclinada y descentrada', () => {
+  const I = lienzo(1000, 760, [50, 52, 56]), hu = new Set([0, 1, 12, 13, 30, 31]);
+  for (let y = 0; y < 760; y++) for (let x = 0; x < 1000; x++) { const dx = x - 530, dy = (y - 360) / .9, r = Math.hypot(dx, dy), t = ((Math.atan2(dy, dx) / 2 / Math.PI + 1) % 1) * 36, k = Math.floor(t); if (r > 60 && (r < 250 || (r < 290 && !hu.has(k) && t % 1 < .5))) { const g = 150 + x * .06; I.p(x, y, [g, g, g + 5]); } }
+  const q = T.buscarRueda(I); assert.equal(q.posiciones, 36); assert.deepEqual(q.huecos, [16, 17, 22, 23, 34, 35]);
+});
+test('una captura no se confunde con una rueda, ni al revés', () => {
+  const g = lienzo(900, 600, [40, 40, 44]); for (let i = 0; i < 60000; i++) g.p((i * 7919) % 900, (i * 104729) % 600, [90 + i % 90, 80, 70]);
+  const q = T.buscarRueda(g); assert.ok(!q || q.puntos < .72, `ruido ${q?.puntos}`); assert.equal(T.leerImagen(g).length, 0);
+});

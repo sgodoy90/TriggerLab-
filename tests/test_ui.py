@@ -68,6 +68,9 @@ async def main():
         info = await pg.inner_text('#capResInfo'); check('60-2' in info and '800 rpm' in info and await pg.evaluate("Cap.traces[0].name") == 'Cigüeñal (Channel B)', 'CSV de PicoScope: reconoce cigüeñal, leva, ciclo y rpm solo')
         await pg.click('.tab[data-v=cap]'); await pg.set_input_files('#capImgFile', str(img)); await pg.wait_for_timeout(500)
         box = await pg.locator('#capCanvas').bounding_box(); sc = await pg.evaluate('Cap.scale')
+        info = await pg.inner_text('#capResInfo'); check('36-2' in info and await pg.evaluate('Cap.traces.length') == 2, 'imagen: encuentra solas las dos señales y el ciclo')
+        for _ in range(2): await pg.click('#capTraces .trace .danger')
+        await pg.select_option('#capCycle', '720'); await pg.click('#capAddTrace')
         async def rect(x0, y0, x1, y1):
             await pg.mouse.move(box['x'] + x0 * sc, box['y'] + y0 * sc); await pg.mouse.down()
             await pg.mouse.move(box['x'] + x1 * sc, box['y'] + y1 * sc, steps=5); await pg.mouse.up(); await pg.wait_for_timeout(250)

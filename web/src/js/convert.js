@@ -17,18 +17,30 @@ async function openFile(f) {
     } else openRec(await T.readFile(f), f.name);
   } catch (e) { toast(e.message); }
 }
-function start(name) { Object.assign(C, { sig: [], ia: null, res: null, mode: '', how: '', nombre: '' }); C.file = name || ''; $('#drop').hidden = true; $('#cStage').hidden = $('#cTools').hidden = $('#cAdd').hidden = false; }
+function start(name) { Object.assign(C, { ring: null, wheel: null, sig: [], ia: null, res: null, mode: '', how: '', nombre: '' }); C.file = name || ''; $('#drop').hidden = true; $('#cStage').hidden = $('#cTools').hidden = $('#cAdd').hidden = $('#cWheel').hidden = false; }
 export async function openImage(c, name) {
   start(name); const px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
   C.src = { kind: 'img', c, px, w: c.width, h: c.height }; $('#cAI').hidden = false; draw(); render();
   // ¿tiene pinta de osciloscopio? Señales de color que cruzan la imagen
-  const found = T.findSignals(px); if (found.length) { C.sig = T.assignRoles(found.map(s => make(s.box, s.color))); auto(); }
+  const found = T.leerImagen(px); if (found.length) { C.sig = found; auto(); }
+  // ¿y si no? Puede ser la foto de una rueda: se busca la corona de dientes
+  if (!found.length || !C.res) { hint('Buscando los dientes de una rueda…'); await new Promise(r => setTimeout(r, 60)); if (C.src?.px !== px) return; const q = T.buscarRueda(px); if (q && q.puntos > .72) { C.ring = q.e; count(q); await ready; $('#cAI').hidden = !Srv.ia; return; } }
   await ready;
   if (Srv.ia) hint(found.length ? 'Se encontraron señales por su color. Si algo no cuadra, pídale a la IA que mire la imagen.' : 'Analice la imagen con la IA, o marque usted la señal con un recuadro.');
   else { $('#cAI').hidden = true; hint(found.length ? 'Se encontraron señales por su color. Si falta alguna, márquela con un recuadro.' : 'Marque la señal: arrastre un recuadro alrededor de ella, desde la parte alta hasta la baja.'); if (!found.length) mode('add'); }
 }
+// Foto de una rueda: se cuentan los dientes que cruza el círculo
+function count(q = T.rueda(C.src.px, C.ring)) {
+  if (!q) { hint('El círculo se sale de la imagen o no cruza dientes. Llévelo a la mitad de la altura de los dientes.'); return draw(); }
+  const e = C.ring; fromWheel(q.posiciones, q.huecos, C.wheel?.cam || []); C.ring = e; C.dev = q.dev; draw();
+  hint(q.dev < .12 ? `Se contaron ${q.posiciones - q.huecos.length} dientes y ${q.huecos.length} faltantes. Compruébelo con la rueda en la mano.` : 'El conteo no es parejo: ajuste el círculo para que pase por la mitad de los dientes en toda la vuelta.');
+}
+function ringMode() {
+  if (C.src?.kind !== 'img') return toast('Hace falta la foto de una rueda.');
+  hint('Buscando los dientes…'); setTimeout(() => { const q = T.buscarRueda(C.src.px); C.ring = q ? q.e : { x: C.src.w / 2, y: C.src.h / 2, rx: C.src.h * .35, ry: C.src.h * .35 }; count(q || undefined); }, 60);
+}
 function openRec(cols, name) {
-  start(name); const len = cols[0].vals.length; C.src = { kind: 'rec', cols, dt: cols.dt, w: len, h: cols.length }; $('#cAI').hidden = $('#cAdd').hidden = true;
+  start(name); const len = cols[0].vals.length; C.src = { kind: 'rec', cols, dt: cols.dt, w: len, h: cols.length }; $('#cAI').hidden = $('#cAdd').hidden = $('#cWheel').hidden = true;
   const all = cols.map((c, i) => { const s = { col: i, name: c.name, x0: 0, x1: len, sig: T.normalize(c.vals), thr: .5, inv: false }; return Object.assign(s, T.binarize(s.sig, s)); });
   C.all = all; C.sig = T.assignRoles(all.filter(s => !s.flat).sort((a, b) => T.rises(b.bits).length - T.rises(a.bits).length).slice(0, 3));
   hint(`${cols.length} ${cols.length === 1 ? 'señal' : 'señales'} y ${len.toLocaleString('es')} muestras. ${cols.nota || 'Un archivo es más exacto que una foto: aquí no hace falta la IA.'}`); auto();
@@ -71,9 +83,15 @@ function fromWheel(n, gaps, cam) {
   draw(); render();
 }
 
+// La misma rueda vista del otro lado. El último hueco sigue siendo el más grande.
+function voltear(n, gaps) {
+  const s = new Set(gaps.map(g => n - 1 - g)); let best = [0, 0]; for (let i = 0; i < n; i++) if (s.has(i) && !s.has((i + n - 1) % n)) { let k = 0; while (s.has((i + k) % n) && k < n) k++; if (k > best[1]) best = [i, k]; }
+  const r = best[0] + best[1]; return [...s].map(g => (g - r + 2 * n) % n).sort((a, b) => a - b);
+}
+
 /* ---- medir ---- */
 function auto() {
-  C.wheel = null; const ck = C.sig.find(s => s.role === 'ckp'), ri = C.ia?.senales?.find(s => s.rol === 'ckp');
+  C.wheel = C.ring = null; const ck = C.sig.find(s => s.role === 'ckp'), ri = C.ia?.senales?.find(s => s.rol === 'ckp');
   const c = T.findCycle(ck, C.sig.filter(s => s.role !== 'ckp'), ri ? ri.dientes : 0);
   if (c) { C.a = c.a; C.b = c.b; C.cyc = c.C; C.how = c.how; } else if (C.sig[0]) { C.a = C.sig[0].x0; C.b = C.sig[0].x1; C.how = 'No se reconoció dónde empieza y termina un ciclo. Arrastre las dos marcas blancas.'; }
   measure();
@@ -100,6 +118,7 @@ function draw() {
     x.font = '700 14px Archivo,sans-serif'; const t = ROLE[g.role], w = x.measureText(t).width + 14; x.fillStyle = COL[g.role]; x.fillRect(X(g.x0), Math.max(0, y0 - 20), w, 20); x.fillStyle = '#121315'; x.fillText(t, X(g.x0) + 7, Math.max(0, y0 - 20) + 15);
   }
   if (C.sig.length) [[C.a, '0°'], [C.b, C.cyc + '°']].forEach(([v, t]) => { x.fillStyle = '#fff'; x.fillRect(X(v) - 1.5, 0, 3, H); x.font = '700 14px Archivo,sans-serif'; const w = x.measureText(t).width + 16, l = T.clamp(X(v) - w / 2, 0, W - w); x.fillRect(l, H - 24, w, 24); x.fillStyle = '#121315'; x.fillText(t, l + 8, H - 7); });
+  if (C.ring) { const e = C.ring; x.strokeStyle = '#ff3b30'; x.lineWidth = 3; x.beginPath(); x.ellipse(X(e.x), X(e.y), X(e.rx), X(e.ry), 0, 0, 7); x.stroke(); x.fillStyle = '#fff'; for (const [a, b] of [[e.x, e.y], [e.x + e.rx, e.y], [e.x, e.y + e.ry]]) { x.beginPath(); x.arc(X(a), X(b), 8, 0, 7); x.fill(); x.stroke(); } }
   if (C.drag?.kind === 'box') { const d = C.drag; x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
 }
 const lane = g => (C.src.kind === 'img' ? [g.box.y0 * C.k, g.box.y1 * C.k] : [g.col * LANE + 24, (g.col + 1) * LANE - 18]);
@@ -107,9 +126,10 @@ const mode = m => { C.mode = m; $('#cAdd').classList.toggle('on', m === 'add'); 
 function pointer() {
   const cv = $('#cCanvas'), at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const near = x => (C.sig.length ? (Math.abs(x - C.a * C.k) < 14 ? 'a' : Math.abs(x - C.b * C.k) < 14 ? 'b' : '') : '');
-  cv.onpointerdown = e => { const [x, y] = at(e); if (C.mode === 'add' && C.src.kind === 'img') C.drag = { kind: 'box', x0: x, y0: y, x1: x, y1: y }; else if (near(x)) C.drag = { kind: near(x) }; if (C.drag) { cv.setPointerCapture(e.pointerId); e.preventDefault(); } };
-  cv.onpointermove = e => { const [x, y] = at(e), d = C.drag; if (!d) { if (C.mode !== 'add') cv.style.cursor = near(x) ? 'ew-resize' : ''; return; } if (d.kind === 'box') { d.x1 = x; d.y1 = y; return draw(); } const v = T.clamp(x / C.k, 0, C.src.w); if (d.kind === 'a') C.a = Math.min(v, C.b - 4); else C.b = Math.max(v, C.a + 4); C.how = 'Ciclo marcado a mano.'; measure(true); };
-  cv.onpointerup = () => { const d = C.drag; C.drag = null; if (!d) return; if (d.kind !== 'box') return measure(); const s = C.src, f = (v, m) => T.clamp(Math.round(v / C.k), 0, m), b = { x0: f(Math.min(d.x0, d.x1), s.w), x1: f(Math.max(d.x0, d.x1), s.w), y0: f(Math.min(d.y0, d.y1), s.h), y1: f(Math.max(d.y0, d.y1), s.h) }; if (b.x1 - b.x0 < 30 || b.y1 - b.y0 < 8) { draw(); return hint('El recuadro quedó muy pequeño. Encierre la señal completa.'); } mode(''); C.sig.push(make(b)); hint(''); auto(); };
+  const asa = (x, y) => { const e = C.ring, k = C.k; return !e ? '' : Math.hypot(x - e.x * k, y - e.y * k) < 26 ? 'ring' : Math.hypot(x - (e.x + e.rx) * k, y - e.y * k) < 26 ? 'rx' : Math.hypot(x - e.x * k, y - (e.y + e.ry) * k) < 26 ? 'ry' : ''; };
+  cv.onpointerdown = e => { const [x, y] = at(e); if (asa(x, y)) C.drag = { kind: asa(x, y), w: C.ring.rx === C.ring.ry }; else if (C.mode === 'add' && C.src.kind === 'img') C.drag = { kind: 'box', x0: x, y0: y, x1: x, y1: y }; else if (near(x)) C.drag = { kind: near(x) }; if (C.drag) { cv.setPointerCapture(e.pointerId); e.preventDefault(); } };
+  cv.onpointermove = e => { const [x, y] = at(e), d = C.drag; if (d && C.ring && /^r/.test(d.kind)) { const r = C.ring; if (d.kind === 'ring') { r.x = x / C.k; r.y = y / C.k; } else { const v = Math.max(20, d.kind === 'rx' ? x / C.k - r.x : y / C.k - r.y); if (d.w) r.rx = r.ry = v; else r[d.kind] = v; } return draw(); } if (!d) { if (C.ring) return void (cv.style.cursor = asa(x, y) ? 'move' : ''); if (C.mode !== 'add') cv.style.cursor = near(x) ? 'ew-resize' : ''; return; } if (d.kind === 'box') { d.x1 = x; d.y1 = y; return draw(); } const v = T.clamp(x / C.k, 0, C.src.w); if (d.kind === 'a') C.a = Math.min(v, C.b - 4); else C.b = Math.max(v, C.a + 4); C.how = 'Ciclo marcado a mano.'; measure(true); };
+  cv.onpointerup = () => { const d = C.drag; C.drag = null; if (!d) return; if (/^r/.test(d.kind)) return count(); if (d.kind !== 'box') return measure(); const s = C.src, f = (v, m) => T.clamp(Math.round(v / C.k), 0, m), b = { x0: f(Math.min(d.x0, d.x1), s.w), x1: f(Math.max(d.x0, d.x1), s.w), y0: f(Math.min(d.y0, d.y1), s.h), y1: f(Math.max(d.y0, d.y1), s.h) }; if (b.x1 - b.x0 < 30 || b.y1 - b.y0 < 8) { draw(); return hint('El recuadro quedó muy pequeño. Encierre la señal completa.'); } mode(''); C.sig.push(make(b)); hint(''); auto(); };
 }
 
 /* ---- resultado ---- */
@@ -124,7 +144,7 @@ function render() {
   if (C.ia && r && !C.wheel) { const w = wheelText(C.ia); if (w) { const same = r.label.startsWith(w.replace(' dientes iguales', '')); out.push(h('p', { class: 'agree' + (same ? '' : ' no') }, same ? `La IA leyó ${w} y la medición coincide.` : `La IA leyó ${w}, pero se midió ${r.label}. Revise los recuadros antes de usarlo.`)); } }
   if (C.wheel) {
     const w = C.wheel, re = () => fromWheel(+$('#wN').value, $('#wG').value.split(/[^\d]+/).filter(Boolean).map(x => x - 1), $('#wC').value.split(';').map(x => x.split(/[\s,]+/).filter(Boolean).map(Number)).filter(x => x.length === 2 && x.every(Number.isFinite) && x[1] > 0).map(([start, width]) => ({ start, width })));
-    out.push(C.ia ? h('p', { class: 'agree no' }, 'Una foto de la rueda no da medidas: cuente los dientes antes de usarla.') : null, h('div', { class: 'two' }, h('label', { class: 'fld' }, 'Posiciones', h('input', { type: 'number', id: 'wN', min: 2, max: 120, value: w.n, onchange: re })), h('label', { class: 'fld' }, 'Dientes que faltan', h('input', { type: 'text', id: 'wG', value: w.gaps.map(g => g + 1).join(', '), onchange: re }))), h('label', { class: 'fld' }, 'Pulsos de leva', h('input', { type: 'text', id: 'wC', value: w.cam.map(c => `${c.start} ${c.width}`).join('; '), placeholder: '60 180', onchange: re }), h('small', {}, 'Inicio y ancho en grados de 720. Varios, separados por punto y coma.')));
+    out.push(C.ia || C.ring ? h('p', { class: 'agree no' }, 'Una foto no dice hacia dónde gira la rueda ni dónde cae la leva. Cuente los dientes antes de usarla.') : null, C.ring && w.gaps.length > 1 ? h('button', { class: 'lk', onclick: () => { const e = C.ring; fromWheel(w.n, voltear(w.n, w.gaps), w.cam); C.ring = e; draw(); } }, 'Contar en el otro sentido de giro') : null, h('div', { class: 'two' }, h('label', { class: 'fld' }, 'Posiciones', h('input', { type: 'number', id: 'wN', min: 2, max: 120, value: w.n, onchange: re })), h('label', { class: 'fld' }, 'Dientes que faltan', h('input', { type: 'text', id: 'wG', value: w.gaps.map(g => g + 1).join(', '), onchange: re }))), h('label', { class: 'fld' }, 'Pulsos de leva', h('input', { type: 'text', id: 'wC', value: w.cam.map(c => `${c.start} ${c.width}`).join('; '), placeholder: '60 180', onchange: re }), h('small', {}, 'Inicio y ancho en grados de 720. Varios, separados por punto y coma.')));
   } else {
     if (C.how) out.push(h('p', { class: 'small' }, C.how + (r ? ` Error máximo de ${r.err.toFixed(1).replace('.', ',')}°.` : '') + (T.rpmOf(C.a, C.b, C.cyc, C.src.dt) > 20 ? ` Se grabó a unas ${Math.round(T.rpmOf(C.a, C.b, C.cyc, C.src.dt) / 10) * 10} rpm.` : '')));
     if (C.sig.length) out.push(h('div', {}, C.sig.map(s => h('div', { class: 'sig' }, h('i', { style: `background:${s.color ? `rgb(${s.color})` : '#8c9197'}` }), h('select', { 'aria-label': 'Qué señal es', onchange: e => { const o = C.sig.find(x => x.role === e.target.value); if (o) o.role = s.role; s.role = e.target.value; auto(); } }, Object.entries(ROLE).map(([v, t]) => h('option', { value: v, selected: s.role === v }, t))), h('label', {}, h('input', { type: 'checkbox', checked: s.inv, onchange: e => { s.inv = e.target.checked; Object.assign(s, T.binarize(s.sig, s)); auto(); } }), 'Invertir'), h('button', { class: 'x', 'aria-label': 'Quitar señal', onclick: () => { C.sig = C.sig.filter(x => x !== s); auto(); } }, '✕')))),
@@ -134,7 +154,7 @@ function render() {
     const P = () => ({ ...r, nombre: ($('#cName').value.trim() || r.label).slice(0, 40), ...(C.ia?.vehiculo ? { nota: '' } : {}) });
     out.push(h('label', { class: 'fld' }, 'Nombre', h('input', { type: 'text', id: 'cName', maxLength: 40, value: C.nombre, placeholder: r.label, oninput: e => { C.nombre = e.target.value; op.href = studioURL(P()); } })));
     const op = h('a', { class: 'btn big ink', href: studioURL({ ...r, nombre: C.nombre || r.label }) }, 'Abrir en el Studio');
-    out.push(h('div', { class: 'acts' }, op, h('button', { class: 'btn big', onclick: () => publish(P(), photo()) }, 'Compartir')), h('div', { class: 'acts', style: 'gap:4px 22px' }, h('button', { class: 'lk', onclick: () => toast(mine.add({ ...P(), id: 'm' + Date.now().toString(36) }) ? 'Guardado en «Los míos», en este navegador' : 'Este navegador no permite guardar') }, 'Guardar para mí'), h('button', { class: 'lk', onclick: () => downloadYC(P()) }, 'Descargar .yc')));
+    out.push(h('div', { class: 'acts' }, op, h('button', { class: 'btn big', onclick: () => publish(P(), photo()) }, 'Publicar')), h('div', { class: 'acts', style: 'gap:4px 22px' }, h('button', { class: 'lk', onclick: () => toast(mine.add({ ...P(), id: 'm' + Date.now().toString(36) }) ? 'Guardado en «Los míos», en este navegador' : 'Este navegador no permite guardar') }, 'Guardar para mí'), h('button', { class: 'lk', onclick: () => downloadYC(P()) }, 'Descargar .yc')));
   }
   box.replaceChildren(...out.filter(Boolean));
 }
@@ -145,7 +165,7 @@ export function sampleCanvas() { const s = T.sampleScope(), c = h('canvas', { wi
 export function initConvert() {
   $('#cFile').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
   $('#cSample').onclick = () => openImage(sampleCanvas(), 'ejemplo');
-  $('#cAI').onclick = analyze; $('#cAdd').onclick = () => { if (C.src?.kind !== 'img') return toast('En un archivo las señales ya vienen separadas.'); mode(C.mode ? '' : 'add'); hint(C.mode ? 'Arrastre un recuadro alrededor de una sola señal.' : ''); };
+  $('#cAI').onclick = analyze; $('#cWheel').onclick = ringMode; $('#cAdd').onclick = () => { if (C.src?.kind !== 'img') return toast('En un archivo las señales ya vienen separadas.'); mode(C.mode ? '' : 'add'); hint(C.mode ? 'Arrastre un recuadro alrededor de una sola señal.' : ''); };
   $('#cNew').onclick = () => { Object.assign(C, { src: null, sig: [], res: null, ia: null, wheel: null, nombre: '' }); $('#drop').hidden = false; $('#cStage').hidden = $('#cTools').hidden = true; render(); };
   const b = $('#bench'); b.ondragover = e => { e.preventDefault(); b.classList.add('over'); }; b.ondragleave = () => b.classList.remove('over'); b.ondrop = e => { e.preventDefault(); b.classList.remove('over'); openFile(e.dataTransfer.files[0]); };
   document.addEventListener('paste', e => { if ($('#convertir').hidden || $('#dlg').open) return; const f = [...(e.clipboardData?.files || [])][0]; if (f) { e.preventDefault(); openFile(f); } });
