@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Core, LIBRARY } from './trace.js';
+import { DE, ficha } from './catalogo.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 // crea elementos; el texto siempre entra como texto, nunca como HTML
@@ -19,24 +20,31 @@ let toastT;
 export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4200); }
 
 /* ---- servidor ---- */
-export const Srv = { on: false, ia: false, sitekey: null, modelo: null };
+export const Srv = { on: false, ia: false, sitekey: null, registro: false, yo: null };
 export async function api(path, opt = {}) {
   const r = await fetch('/api/' + path, { ...opt, headers: { ...(opt.body ? { 'content-type': 'application/json' } : {}), ...opt.headers } });
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j) throw new Error(j?.error || 'El servidor no respondió. Intente de nuevo.');
+  if (!r.ok || !j) { if (j?.registro) Srv.yo = null; throw Object.assign(new Error(j?.error || 'El servidor no respondió. Intente de nuevo.'), { ya: j?.ya, registro: j?.registro }); }
   return j;
 }
 export const ready = api('estado').then(e => Object.assign(Srv, e, { on: true })).catch(() => Srv);
 let tsLoad, tsQueue = Promise.resolve();
 // comprobación anti-robots (Turnstile), solo si el servidor la pide
 export function human() {
-  if (!Srv.sitekey) return Promise.resolve('');
+  if (!Srv.sitekey || Srv.yo) return Promise.resolve('');
   tsLoad ||= new Promise((ok, no) => { const s = h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', onload: ok, onerror: () => no(new Error('No se pudo cargar la comprobación anti-robots.')) }); document.head.append(s); });
   return (tsQueue = tsQueue.catch(() => {}).then(() => tsLoad).then(() => new Promise((ok, no) => {
     const box = $('#human'); box.replaceChildren(); const el = h('div'); box.append(el);
     window.turnstile.render(el, { sitekey: Srv.sitekey, callback: t => { ok(t); setTimeout(() => box.replaceChildren(), 400); }, 'error-callback': () => no(new Error('No pasó la comprobación anti-robots.')) });
   })));
 }
+
+/* ---- ventanas ---- */
+export function dialog(...kids) {
+  const d = $('#dlg'); d.replaceChildren(h('button', { class: 'x shut', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕'), ...kids);
+  if (!d.open) d.showModal(); d.scrollTop = 0; return d;
+}
+export const field = (id, label, at = {}, small) => h('label', { class: 'fld' }, label, at.rows ? h('textarea', { id, ...at }) : h('input', { type: 'text', id, ...at }), small ? h('small', {}, small) : null);
 
 /* ---- patrones ---- */
 export const wheelName = p => Core.wheelLabel(p).label;
@@ -49,8 +57,8 @@ export function downloadYC(p) {
 // dónde se probó cada patrón de la biblioteca: solo lo que se comprobó de verdad
 const TESTED = { '4afe': 'Probado en banco con la ECU Toyota 89661-02170 (4A-FE).', gdi16: 'Probado en una ECU real: da RPM y no marca códigos de leva.' };
 export const BASE = LIBRARY.map(l => {
-  const g = Core.generate(l.cfg);
-  return { slug: 'base-' + l.id.replace('+', '-'), base: true, nombre: l.name, titulo: l.title, nota: l.note, n: g.n, d: g.d, cycle: l.cfg.cycle, tipo: l.cat, probado: TESTED[l.id] || '' };
+  const g = Core.generate(l.cfg), v = DE[l.id], rueda = Core.wheelLabel({ n: g.n, d: g.d, cycle: l.cfg.cycle }).label, o = { marca: '', motor: '', modelo: '', anio: '', ...v, rueda, generica: !v };
+  return { ...o, ficha: ficha(o), pruebas: TESTED[l.id] ? 1 : 0, slug: 'base-' + l.id.replace('+', '-'), base: true, nombre: l.name, titulo: l.title, nota: l.note, n: g.n, d: g.d, cycle: l.cfg.cycle, tipo: l.cat, probado: TESTED[l.id] || '' };
 });
 
 const runs = (p, ch) => { const o = []; let s = -1; for (let i = 0; i <= p.n; i++) { const b = i < p.n && Core.bit(p.d[i], ch); if (b && s < 0) s = i; if (!b && s >= 0) { o.push([s, i]); s = -1; } } return o; };
@@ -58,6 +66,13 @@ export function signals(p) {
   const used = [1, 2, 3, 4, 5, 6].filter(c => p.d.some(v => Core.bit(v, c))), out = [];
   for (const c of used) if (!out.some(o => p.d.every(v => Core.bit(v, o) === Core.bit(v, c)))) out.push(c);
   const k = Core.wheelLabel(p).crank; return out.sort((a, b) => (b === k) - (a === k)).slice(0, 3);
+}
+// ¿es el mismo trigger aunque venga girado, con otra resolución o en otros canales? Tolera los bordes de una medición
+export function parecido(a, b) {
+  const sa = signals(a), sb = signals(b); if (sa.length !== sb.length) return false;
+  const T = 720, m = (p, c) => Uint8Array.from({ length: T }, (_, i) => Core.bit(p.d[Math.floor((i / T * 720 % p.cycle) / p.cycle * p.n)], c) ? 1 : 0), A = sa.map(c => m(a, c)), B = sb.map(c => m(b, c)), lim = T * sa.length * 0.03;
+  for (let s = 0; s < T; s++) { let e = 0; for (let k = 0; k < A.length && e <= lim; k++) for (let i = 0; i < T; i++) e += A[k][i] ^ B[k][(i + s) % T]; if (e <= lim) return true; }
+  return false;
 }
 const NS = 'http://www.w3.org/2000/svg';
 const S = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };

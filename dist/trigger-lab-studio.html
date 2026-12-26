@@ -346,6 +346,7 @@ dialog{border-radius:8px}
     </nav>
     <div class="spacer"></div>
     <button class="btn ghost sm" id="btnHelp">¿Cómo se usa?</button>
+    <a class="btn sm upd hidden" id="hayNueva" style="text-decoration:none" href="#"></a>
     <div class="conn">
       <div class="pill" id="connPill" title="Ver el equipo"><i></i><span>Sin equipo</span></div>
       <button class="btn sm upd hidden" id="connUpd">Actualizar</button>
@@ -2307,7 +2308,7 @@ function inferCycle(p) {
 
 const Lib = {
   items: [], cat: 'Todos', q: '', selId: null,
-  CATS: ['Todos', 'Mis patrones', 'Cigüeñal', 'Cigüeñal + leva', 'Distribuidor', 'Carpeta'],
+  CATS: ['Todos', 'Comunidad', 'Mis patrones', 'Cigüeñal', 'Cigüeñal + leva', 'Distribuidor', 'Carpeta'],
   init() {
     const std = LIBRARY.map(pr => {
       const r = Core.generate(pr.cfg);
@@ -2315,7 +2316,7 @@ const Lib = {
         flags: [true, true, true, true, true, true], cycle: pr.cfg.cycle, note: pr.title + ' — ' + pr.note, presetId: pr.id };
     });
     this.items = [...this.loadUser(), ...std];
-    $('#libSearch').addEventListener('input', e => { this.q = e.target.value; this.render(); });
+    $('#libSearch').addEventListener('input', e => { this.q = e.target.value; if (this.cat === 'Comunidad') Com.luego(); else this.render(); });
     this.render();
   },
   loadUser() { return store.get(LS.user, []).map(u => ({ ...u, src: 'user', cat: 'Mis patrones' })); },
@@ -2347,17 +2348,19 @@ const Lib = {
   render() {
     const chips = $('#libChips'); chips.innerHTML = '';
     for (const c of this.CATS) {
+      if (c === 'Comunidad') { if (Com.on) chips.append(h('button', { class: 'chip' + (this.cat === c ? ' on' : ''), title: 'Triggers que subió la gente, por marca y motor', onclick: () => { this.cat = c; this.render(); Com.busca(); } }, `Comunidad ${Com.total}`)); continue; }
       const n = c === 'Todos' ? this.items.length : this.items.filter(i => i.cat === c).length;
       if (c === 'Carpeta' && !n) continue;
       chips.append(h('button', { class: 'chip' + (this.cat === c ? ' on' : ''), onclick: () => { this.cat = c; this.render(); } }, `${c} ${n}`));
     }
     const list = $('#libList'); list.innerHTML = '';
-    const vis = this.items.filter(i => (this.cat === 'Todos' || i.cat === this.cat) && this.matches(i, this.q));
-    if (!vis.length) { list.append(h('div', { class: 'lib-empty' }, this.cat === 'Mis patrones' && !this.q ? 'Todavía no hay patrones propios. Créelos en el editor, el generador o desde una captura.' : 'Sin resultados.')); return; }
+    const com = this.cat === 'Comunidad', vis = com ? Com.items : this.items.filter(i => (this.cat === 'Todos' || i.cat === this.cat) && this.matches(i, this.q));
+    if (!vis.length) { list.append(h('div', { class: 'lib-empty' }, com ? Com.nota : this.cat === 'Mis patrones' && !this.q ? 'Todavía no hay patrones propios. Créelos en el editor, el generador o desde una captura.' : 'Sin resultados.')); return; }
     let lastCat = null;
     const thumbs = [];
     for (const it of vis) {
-      if (this.cat === 'Todos' && it.cat !== lastCat) { list.append(h('div', { class: 'lib-grp' }, it.cat)); lastCat = it.cat; }
+      const grupo = com ? it.grupo : it.cat;
+      if ((com || this.cat === 'Todos') && grupo !== lastCat) { list.append(h('div', { class: 'lib-grp' }, grupo)); lastCat = grupo; }
       const cv = h('canvas');
       const qa = h('div', { class: 'qa' },
         h('button', { class: 'btn ic', title: 'Guardar en el YC600', onclick: e => { e.stopPropagation(); sendToDevice(it); } }, '↥'),
@@ -2368,13 +2371,14 @@ const Lib = {
         } }, '✕') : null);
       const chs = usedChannels(it).map(CH_NAME).join(' ');
       const el = h('div', { class: 'lib-item' + (this.selId === it.id ? ' on' : ''), title: it.note || it.file || '', onclick: () => Ed.open(it) },
-        h('div', { class: 'nm' }, it.en || '(sin nombre)'),
+        h('div', { class: 'nm' }, com ? it.nombre : it.en || '(sin nombre)'),
         qa,
-        h('div', { class: 'mt' }, h('span', { class: 'wl' }, wheelOf(it)), ` · ${it.n} pasos · ${it.cycle}°`),
+        h('div', { class: 'mt' }, h('span', { class: 'wl' }, wheelOf(it)), com ? ` · ${it.estado}` : ` · ${it.n} pasos · ${it.cycle}°`),
         cv);
       list.append(el);
       thumbs.push([cv, it]);
     }
+    if (com && Com.sigue) list.append(h('button', { class: 'btn', style: 'margin:12px', onclick: () => Com.busca(true) }, 'Ver más'));
     // solo se dibuja lo que se ve: con miles de patrones la lista sigue siendo inmediata
     if (this.io) this.io.disconnect();
     const by = new Map(thumbs);
@@ -4364,7 +4368,7 @@ const Fw = {
       toast(r.some(l => l.startsWith('OK')) ? 'Borrado' : 'No se pudo borrar', r.some(l => l.startsWith('OK')) ? 'ok' : 'bad'); this.readPats();
     };
     $('#fwPut').onclick = () => this.putPat();
-    $('#fwUpd').onclick = () => FW_APP ? this.update(FW_APP.bin, FW_APP.version) : toast('Este Studio no trae firmware incluido.', 'warn');
+    $('#fwUpd').onclick = async () => FW_APP ? await Com.puede() && this.update(FW_APP.bin, FW_APP.version) : toast('Este Studio no trae firmware incluido.', 'warn');
     $('#fwUpdFile').onclick = () => {
       const inp = h('input', { type: 'file', accept: '.bin' });
       inp.onchange = async () => { const f = inp.files[0]; if (f) this.update(new Uint8Array(await f.arrayBuffer()), f.name); };
@@ -4852,8 +4856,8 @@ const Link = {
     if (Live.connected) Live.detach();
     this.kind = 'boot'; if (line) this.id = line; Fw.attach('boot'); this.ui();
   },
-  updateNow() {
-    if (!FW_APP || !Fw.connected) return;
+  async updateNow() {
+    if (!FW_APP || !Fw.connected || !await Com.puede() || !Fw.connected) return;
     View.show('fw'); Fw.update(FW_APP.bin, 'Trigger Lab ' + this.bundled());
   },
   async close() {
@@ -4957,7 +4961,7 @@ async function exportMine() {
 function showHelp() {
   dialog('Cómo se usa Trigger Lab Studio', `
   <ol>
-    <li><b>Biblioteca</b> (izquierda): ruedas estándar con su nombre de uso común (60-2, 36-2, 4A-FE…). Los patrones del programa original se pueden traer con “Abrir carpeta…”. Clic para abrir.</li>
+    <li><b>Biblioteca</b> (izquierda): ruedas estándar con su nombre de uso común (60-2, 36-2, 4A-FE…). Con internet aparece <b>Comunidad</b>: lo que subió la gente, por marca y motor. Los patrones del programa original se pueden traer con “Abrir carpeta…”. Clic para abrir.</li>
     <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva.</li>
     <li><b>Capturar</b>: abra o pegue (Ctrl+V) una captura del osciloscopio o un CSV/WAV, encierre cada señal con un rectángulo, marque el ciclo de 0° a 720° y presione “Abrir en el editor”.</li>
     <li><b>Rueda</b>: arme ruedas N-M y pulsos de leva por grados. La rueda se dibuja en círculo: clic en un diente para quitarlo, arrastre la leva para moverla, y con el YC600 conectado la genera al instante.</li>
@@ -5018,6 +5022,50 @@ async function nuevaRueda() {
 
 /* ===================== web de Trigger Lab: dirección que pone tools/build.py (vacía si todavía no hay) ===================== */
 const WEB = '';
+
+/* ===================== biblioteca de la comunidad, registro y aviso de versión nueva ===================== */
+const Com = {
+  on: false, registro: false, yo: null, total: 0, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
+  async pide(ruta) { const r = await fetch(new URL(ruta, this.base), { credentials: this.propia ? 'same-origin' : 'omit', signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
+  async init() {
+    if (!WEB) return;
+    this.base = new URL('.', new URL(WEB, location.href)); this.propia = this.base.origin === location.origin && location.protocol !== 'file:';
+    this.version();
+    try { const l = await this.pide('api/indice'); if (!Array.isArray(l)) return; this.total = l.reduce((a, x) => a + x.n, 0); this.on = true; } catch { return; }   /* sin internet o sin servidor: el Studio sigue igual */
+    Lib.render(); this.sesion();
+  },
+  /* el registro solo existe en la web: la copia guardada en la computadora no manda datos de nadie */
+  async sesion() { if (this.propia) try { const e = await this.pide('api/estado'); this.registro = !!e.registro; this.yo = e.yo; } catch {} },
+  async version() {
+    let v; try { v = await this.pide('version.json'); } catch { return; }
+    const mio = Link.bundled(); if (!v || !/^[\d.]+$/.test(v.firmware) || !mio || Link.cmpVer(mio, v.firmware) >= 0) return;
+    const a = $('#hayNueva'); setT(a, `Firmware ${v.firmware} disponible`); a.classList.remove('hidden');
+    if (this.propia) { a.title = 'Volver a cargar el Studio para tener la versión nueva'; a.onclick = async e => { e.preventDefault(); if (await Ed.confirmLeave()) location.reload(); }; }
+    else { a.title = 'Esta copia del Studio trae el ' + mio + '. Abra el de la web, que trae el nuevo'; a.href = new URL('studio/index.html', this.base).href; a.target = '_blank'; }
+  },
+  luego() { clearTimeout(this.t); this.t = setTimeout(() => this.busca(), 250); },
+  async busca(mas) {
+    const me = ++this.seq; if (!mas) { this.sigue = 0; this.nota = 'Buscando…'; if (!this.items.length) Lib.render(); }
+    try {
+      const r = await this.pide('api/triggers?' + new URLSearchParams({ q: Lib.q, desde: mas ? this.sigue : 0 })); if (me !== this.seq) return;
+      const l = r.triggers.filter(t => Number.isInteger(t.n) && t.n >= Core.MIN_STEPS && t.n <= Core.MAX_STEPS && Array.isArray(t.d) && t.d.length === t.n && t.d.every(v => Number.isInteger(v) && v >= 0 && v < 64)).map(t => ({
+        id: 'c_' + t.slug, src: 'web', cat: 'Comunidad', zh: '', en: Core.toAscii(t.nombre).slice(0, 17) || 'TRIGGER WEB', nombre: t.nombre, n: t.n, d: t.d, freq: 10, volt: 1.25, cycle: t.cycle === 360 ? 360 : 720,
+        grupo: t.marca ? t.marca + ' ' + t.motor : 'Ruedas genéricas', estado: t.fallas && t.fallas >= t.pruebas ? 'no funcionó en ECU' : t.pruebas ? (t.pruebas > 1 ? `probado en ${t.pruebas} ECU` : 'probado en una ECU') : 'sin probar',
+        note: [[t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' '), t.ecu && 'ECU ' + t.ecu, t.nota, 'Subido por ' + t.autor].filter(Boolean).join('. ') }));
+      this.items = mas ? [...this.items, ...l] : l; this.sigue = r.sigue || 0; this.nota = Lib.q ? 'Nadie subió uno así todavía.' : 'Todavía no hay triggers de la comunidad.';
+    } catch { if (me !== this.seq) return; if (!mas) this.items = []; this.nota = 'No se pudo consultar la biblioteca. Revise la conexión a internet.'; }
+    if (Lib.cat === 'Comunidad') Lib.render();
+  },
+  /* actualizar desde la web pide registrarse. Un equipo sin firmware siempre se puede recuperar */
+  async puede() {
+    if (!this.registro || this.yo || Link.kind === 'boot') return true;
+    await this.sesion(); if (!this.registro || this.yo) return true;
+    const p = dialog('Regístrese para actualizar', h('div', {}, h('p', { style: 'margin:0 0 10px' }, 'Es gratis y toma un minuto: su correo, un código y un nombre. Se abre en otra pestaña; el YC600 sigue conectado aquí.'), h('a', { class: 'btn', style: 'color:var(--tx);text-decoration:none', href: new URL('index.html#entrar', this.base).href, target: '_blank' }, 'Registrarme o entrar')), [{ label: 'Cancelar', value: false }, { label: 'Ya me registré, actualizar', value: true, pri: true }]);
+    if (!await p) return false;
+    await this.sesion(); if (this.yo) return true;
+    toast('Todavía no aparece su registro. Termínelo en la otra pestaña y vuelva a presionar Actualizar.', 'warn'); return false;
+  },
+};
 function initWeb() {
   if (!WEB) return;
   const a = $('#goWeb'), b = $('.brand'); a.href = WEB; a.classList.remove('hidden');
@@ -5052,7 +5100,7 @@ window.addEventListener('DOMContentLoaded', () => {
     inp.click();
   };
   $('#btnExportMine').onclick = exportMine;
-  Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init(); initWeb();
+  Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init(); initWeb(); Com.init();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
   Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show('editor'));
   window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */

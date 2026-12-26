@@ -1,57 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Servidor de la web de Trigger Lab (Cloudflare Workers + D1). Secretos: ANTHROPIC_API_KEY, SAL, ADMIN, TURNSTILE_SECRET.
+// Servidor de la web de Trigger Lab (Cloudflare Workers + D1). Secretos: SAL, CORREO_KEY, ADMIN, TURNSTILE_SECRET y, si se usa la IA, ANTHROPIC_API_KEY.
 import coreMod from '../../src/core.js';
+import { marca, motorClave, ficha, anios, firma, VARIOS, GEN, DE } from '../src/js/catalogo.js';
+import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund } from './comun.js';
+import { quienEs, estadoCuenta, rutasCuenta } from './cuentas.js';
+export { red } from './comun.js';
 const { Core } = coreMod;
 
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
-class Bad extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]+/g, ' ').trim().slice(0, max);
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
-const today = () => new Date().toISOString().slice(0, 10);
-// quién: huella irreversible de la IP, para límites y votos. La IP no se guarda.
-// Sin SAL la huella se podría revertir probando todas las IP, así que sin ella no se acepta nada.
-const who = (rq, env) => { if (!env.SAL) { console.error('Falta el secreto SAL'); throw new Bad('El servidor está sin terminar de configurar.', 503); } return sha(env.SAL + '|' + red(rq.headers.get('cf-connecting-ip') || 'local')).then(h => h.slice(0, 24)); };
-// en IPv6 una sola conexión tiene millones de direcciones: cuenta la red (/64), no la dirección
-export function red(ip) {
-  if (!ip.includes(':') || /^::ffff:[\d.]+$/i.test(ip)) return ip.replace(/^::ffff:/i, '');
-  const [a, b] = ip.split('::'), l = a ? a.split(':') : [], r = b ? b.split(':') : [], t = b === undefined ? l : [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r];
-  return t.slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(':') + '::/64';
-}
-
-async function body(rq, max) {
-  if (+(rq.headers.get('content-length') || 0) > max) throw new Bad('El archivo es demasiado grande.', 413);
-  const t = await rq.text(); if (t.length > max) throw new Bad('El archivo es demasiado grande.', 413);
-  try { const o = JSON.parse(t || '{}'); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch {}
-  throw new Bad('Pedido mal formado.');
-}
-async function human(rq, env, token) {
-  if (!env.TURNSTILE_SECRET) return;
-  if (!env.TURNSTILE_SITEKEY) { console.error('Hay TURNSTILE_SECRET pero falta TURNSTILE_SITEKEY'); throw new Bad('El servidor está sin terminar de configurar.', 503); }
-  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: String(token || ''), remoteip: rq.headers.get('cf-connecting-ip') || '' }) }).then(r => r.json()).catch(() => null);
-  if (!r?.success) throw new Bad('No pasó la comprobación anti-robots. Recargue la página e intente de nuevo.', 403);
-}
-const spend = async (env, que) => {
-  const n = (await env.DB.prepare('INSERT INTO usos (dia, que, n) VALUES (?1, ?2, 1) ON CONFLICT (dia, que) DO UPDATE SET n = n + 1 RETURNING n').bind(today(), que).first()).n;
-  if (n === 1) await env.DB.prepare('DELETE FROM usos WHERE dia < ?1').bind(new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)).run();   // los contadores viejos no se guardan
-  return n;
-};
-const refund = (env, que) => env.DB.prepare('UPDATE usos SET n = n - 1 WHERE dia = ?1 AND que = ?2').bind(today(), que).run();
-
 /* ---------- triggers ---------- */
-const COLS = 'slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, pruebas, fallas, creado, EXISTS (SELECT 1 FROM fotos f WHERE f.slug = triggers.slug) AS foto';
-const out = r => ({ ...r, d: JSON.parse(r.d), foto: !!r.foto });
+const COLS = 'slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, ficha, persona, pruebas, fallas, creado, EXISTS (SELECT 1 FROM fotos f WHERE f.slug = triggers.slug) AS foto';
+const out = ({ persona, ...r }) => ({ ...r, d: JSON.parse(r.d), foto: !!r.foto, miembro: persona || null });
 const PAGE = 48;
+const VISTA = "visibilidad = 'publico' AND estado = 'visible'";
 async function list(env, u) {
-  const tipo = u.searchParams.get('tipo') || '', from = Math.max(0, Math.min(5000, parseInt(u.searchParams.get('desde')) || 0));
-  const words = norm(txt(u.searchParams.get('q'), 80)).split(/\s+/).filter(Boolean).slice(0, 6), w = ["visibilidad = 'publico'", "estado = 'visible'"], b = [];
-  for (const x of words) { w.push("buscar LIKE ? ESCAPE '\\'"); b.push('%' + x.replace(/[\\%_]/g, c => '\\' + c) + '%'); }
-  if (tipo === 'probados') w.push('pruebas > 0'); else if (tipo) { w.push('tipo = ?'); b.push(tipo); }
-  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE ${w.join(' AND ')} ORDER BY creado DESC LIMIT ${PAGE + 1} OFFSET ${from}`).bind(...b).all();
+  const g = k => txt(u.searchParams.get(k), 80), tipo = g('tipo'), from = Math.max(0, Math.min(5000, parseInt(g('desde')) || 0));
+  const words = norm(g('q')).split(/\s+/).filter(Boolean).slice(0, 6), w = [VISTA], b = [];
+  // se busca también sin guiones ni espacios: 4afe encuentra 4A-FE
+  for (const x of words) { const l = v => '%' + v.replace(/[\\%_]/g, c => '\\' + c) + '%', c = motorClave(x); w.push(c.length > 2 && !/^\d+-\d/.test(x) ? "(buscar LIKE ? ESCAPE '\\' OR ficha LIKE ?)" : "buscar LIKE ? ESCAPE '\\'"); b.push(l(x)); if (c.length > 2 && !/^\d+-\d/.test(x)) b.push('%' + c + '%'); }
+  if (tipo === 'probados') w.push('pruebas > fallas'); else if (tipo === 'genericas') { w.push('ficha >= ? AND ficha < ?'); b.push(GEN + '|', GEN + '}'); } else if (tipo) { w.push('tipo = ?'); b.push(tipo); }
+  if (g('ficha')) { w.push('ficha = ?'); b.push(g('ficha')); }
+  else if (g('marca')) { const m = motorClave(marca(g('marca'))); w.push('ficha >= ? AND ficha < ?'); b.push(m + '|', m + '}'); }
+  const y = parseInt(g('anio')); if (y) { w.push('(desde IS NULL OR (desde <= ? AND hasta >= ?))'); b.push(y, y); }
+  // por marca y motor, y dentro de cada motor primero los que más gente confirmó
+  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE ${w.join(' AND ')} ORDER BY ficha, pruebas - fallas DESC, creado DESC, slug LIMIT ${PAGE + 1} OFFSET ${from}`).bind(...b).all();
   return json({ triggers: results.slice(0, PAGE).map(out), sigue: results.length > PAGE ? from + PAGE : 0 });
 }
+// qué marcas y motores hay, y cuántos de cada uno
+const indice = async env => json((await env.DB.prepare(`SELECT ficha, MAX(marca) AS marca, MAX(motor) AS motor, COUNT(*) AS n, SUM(pruebas > fallas) AS ok FROM triggers WHERE ${VISTA} GROUP BY ficha ORDER BY ficha LIMIT 5000`).all()).results);
 const one = async (env, slug) => { const r = await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE slug = ?1 AND estado = 'visible'`).bind(slug).first(); if (!r) throw new Bad('Ese trigger no existe o se retiró.', 404); return out(r); };
 const ensayos = async (env, slug) => (await env.DB.prepare('SELECT ok, ecu, vehiculo, nota, autor, creado FROM ensayos WHERE slug = ? ORDER BY creado DESC LIMIT 20').bind(slug).all()).results.map(r => ({ ...r, ok: !!r.ok }));
 const sinEnlaces = t => { if (/https?:|www\./i.test(Object.values(t).join(' '))) throw new Bad('No se permiten enlaces en los textos.'); };
@@ -62,10 +38,10 @@ async function anota(env, slug, me, e) {
     env.DB.prepare('UPDATE triggers SET pruebas = (SELECT COUNT(*) FROM ensayos WHERE slug = ?1 AND ok = 1), fallas = (SELECT COUNT(*) FROM ensayos WHERE slug = ?1 AND ok = 0) WHERE slug = ?1').bind(slug)]);
 }
 async function probar(rq, env, slug) {
-  const o = await body(rq, 5000); await human(rq, env, o.humano); await one(env, slug);
-  const e = { ok: o.ok !== false, ecu: txt(o.ecu, 40), vehiculo: txt(o.vehiculo, 80), nota: txt(o.nota, 300), autor: txt(o.autor, 30) || 'Anónimo' };
+  const o = await body(rq, 5000), yo = await quienEs(rq, env, true); if (!yo) await human(rq, env, o.humano); await one(env, slug);
+  const e = { ok: o.ok !== false, ecu: txt(o.ecu, 40), vehiculo: txt(o.vehiculo, 80), nota: txt(o.nota, 300), autor: yo ? yo.nombre : txt(o.autor, 30) || 'Anónimo' };
   if (e.ecu.length < 3) throw new Bad('Escriba el número de la ECU en que lo probó.'); sinEnlaces(e);
-  const me = await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
+  const me = yo ? yo.id : await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
   await anota(env, slug, me, e); return json({ ...await one(env, slug), ensayos: await ensayos(env, slug) });
 }
 export function check(o) {
@@ -76,24 +52,33 @@ export function check(o) {
   return { ...p, rueda: w.label, tipo: w.label.includes('/720') ? 'Distribuidor' : w.cam > 0 ? 'Cigüeñal + leva' : 'Cigüeñal' };
 }
 async function create(rq, env) {
-  const o = await body(rq, 420000); await human(rq, env, o.humano);
-  const p = check(o), t = { nombre: txt(o.nombre, 40), marca: txt(o.marca, 30), modelo: txt(o.modelo, 40), anio: txt(o.anio, 12), motor: txt(o.motor, 30), ecu: txt(o.ecu, 40), sensores: txt(o.sensores, 60), nota: txt(o.nota, 600), autor: txt(o.autor, 30) || 'Anónimo' };
+  const o = await body(rq, 420000), yo = await quienEs(rq, env, true); if (!yo) await human(rq, env, o.humano);
+  const p = check(o), gen = o.generica === true, v = (x, n) => gen ? '' : txt(x, n);
+  const t = { nombre: txt(o.nombre, 40), marca: marca(v(o.marca, 30)), modelo: v(o.modelo, 40), anio: v(o.anio, 12), motor: v(o.motor, 30), ecu: txt(o.ecu, 40), sensores: txt(o.sensores, 60), nota: txt(o.nota, 600), autor: yo ? yo.nombre : txt(o.autor, 30) || 'Anónimo' };
   if (t.nombre.length < 2) throw new Bad('Póngale un nombre al trigger.');
+  if (!gen && (motorClave(t.marca).length < 2 || (t.motor !== VARIOS && motorClave(t.motor).length < 2))) throw new Bad('Escriba la marca y el motor, o márquelo como rueda genérica.');
+  const [desde, hasta] = anios(t.anio) || (() => { throw new Bad('Escriba el año así: 1995, o 1993-1997.'); })();
   sinEnlaces(t); if (o.probado && t.ecu.length < 3) throw new Bad('Si ya lo probó, escriba el número de la ECU.');
   let foto = null;
   if (o.foto) { foto = String(o.foto); if (foto.length > 400000 || !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(foto)) throw new Bad('La captura adjunta no es válida.'); }
-  const me = await who(rq, env); if (await spend(env, 'subir:' + me) > 30) throw new Bad('Llegó al límite de triggers por hoy. Siga mañana.', 429);
+  const f = ficha({ ...t, generica: gen, rueda: p.rueda }), fi = await sha(firma(p)), me = yo ? yo.id : await who(rq, env);
+  const ya = await env.DB.prepare(`SELECT slug, nombre FROM triggers WHERE ficha = ? AND firma = ? AND ${VISTA}`).bind(f, fi).first();
+  if (ya) throw new Bad(`Ese mismo trigger ya está: «${ya.nombre}». Si lo probó, anote su prueba ahí.`, 409, { ya: ya.slug });
+  // si el motor ya está, se usa el nombre con que se guardó la primera vez
+  const casa = Object.values(DE).find(x => x.motor !== VARIOS && ficha(x) === f); if (casa) t.motor = casa.motor;
+  const antes = gen || casa ? null : await env.DB.prepare('SELECT motor FROM triggers WHERE ficha = ? ORDER BY creado LIMIT 1').bind(f).first(); if (antes) t.motor = antes.motor;
+  if (await spend(env, 'subir:' + me) > 30) throw new Bad('Llegó al límite de triggers por hoy. Siga mañana.', 429);
   const id = hex(crypto.getRandomValues(new Uint8Array(5))), slug = (norm([t.marca, t.motor, t.nombre].join(' ')).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '') || 'trigger') + '-' + id, clave = hex(crypto.getRandomValues(new Uint8Array(18)));
   // todo lo que se sube es público: lo privado se queda en la computadora de cada uno
-  const vis = 'publico', q = [env.DB.prepare('INSERT INTO triggers (slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, buscar, visibilidad, clave, creado) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(slug, ...Object.values(t), p.n, JSON.stringify(p.d), p.cycle, p.tipo, p.rueda, norm([...Object.values(t), p.rueda].join(' ')), vis, await sha(clave), Date.now())];
+  const q = [env.DB.prepare('INSERT INTO triggers (slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, buscar, visibilidad, clave, creado, ficha, firma, desde, hasta, persona) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(slug, ...Object.values(t), p.n, JSON.stringify(p.d), p.cycle, p.tipo, p.rueda, norm([...Object.values(t), p.rueda].join(' ')), 'publico', await sha(clave), Date.now(), f, fi, desde, hasta, yo ? yo.num : null)];
   if (foto) q.push(env.DB.prepare('INSERT INTO fotos (slug, jpg) VALUES (?, ?)').bind(slug, foto));
   await env.DB.batch(q); if (o.probado) await anota(env, slug, me, { ok: true, ecu: t.ecu, vehiculo: [t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' '), nota: '', autor: t.autor });
-  return json({ slug, clave, foto: !!foto }, 201);
+  return json({ slug, clave, foto: !!foto, ficha: f }, 201);
 }
 async function vote(rq, env, slug, tipo) {
-  const o = await body(rq, 5000); await human(rq, env, o.humano); await one(env, slug);
-  const me = await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
+  const o = await body(rq, 5000), yo = await quienEs(rq, env); if (!yo) await human(rq, env, o.humano); await one(env, slug);
+  const me = yo ? yo.id : await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
   const r = await env.DB.prepare('INSERT OR IGNORE INTO votos (slug, tipo, quien, creado) VALUES (?, ?, ?, ?)').bind(slug, tipo, me, Date.now()).run(), nuevo = r.meta.changes > 0;
   // con 5 reportes de personas distintas se oculta hasta que alguien lo revise
   if (nuevo && tipo === 'reporte') await env.DB.prepare("UPDATE triggers SET estado = 'revision' WHERE slug = ?1 AND (SELECT COUNT(*) FROM votos WHERE slug = ?1 AND tipo = 'reporte') >= 5").bind(slug).run();
@@ -101,8 +86,8 @@ async function vote(rq, env, slug, tipo) {
 }
 const wipe = (env, slug) => env.DB.batch(['triggers', 'fotos', 'votos', 'ensayos'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE slug = ?`).bind(slug)));
 async function remove(rq, env, slug) {
-  const r = await env.DB.prepare('SELECT clave FROM triggers WHERE slug = ?').bind(slug).first(); if (!r) return json({ ok: true });
-  if (r.clave !== await sha(rq.headers.get('x-clave') || '')) throw new Bad('Solo quien lo subió puede borrarlo.', 403);
+  const r = await env.DB.prepare('SELECT clave, persona FROM triggers WHERE slug = ?').bind(slug).first(); if (!r) return json({ ok: true });
+  const yo = await quienEs(rq, env); if (!(yo && r.persona === yo.num) && r.clave !== await sha(rq.headers.get('x-clave') || '')) throw new Bad('Solo quien lo subió puede borrarlo.', 403);
   await wipe(env, slug); return json({ ok: true });
 }
 async function admin(rq, env, u) {
@@ -166,7 +151,9 @@ async function route(rq, env) {
   const u = new URL(rq.url), p = u.pathname, m = rq.method, s = p.match(/^\/api\/triggers\/([a-z0-9-]{3,80})(?:\/(probado|reporte|foto))?$/);
   // un pedido que escribe tiene que venir de esta misma web
   if (m !== 'GET' && m !== 'HEAD') { const o = rq.headers.get('origin'); if (o && o !== u.origin) throw new Bad('Origen no permitido.', 403); }
-  if (p === '/api/estado') return json({ ia: !!env.ANTHROPIC_API_KEY, sitekey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITEKEY || null : null });
+  if (p === '/api/estado') return json({ ia: !!env.ANTHROPIC_API_KEY, sitekey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITEKEY || null : null, ...await estadoCuenta(rq, env) });
+  if (p.startsWith('/api/cuenta')) return rutasCuenta(rq, env, p, m, async num => (await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE persona = ? AND estado = 'visible' ORDER BY creado DESC LIMIT 200`).bind(num).all()).results.map(out));
+  if (p === '/api/indice' && m === 'GET') return indice(env);
   if (p === '/api/triggers' && m === 'GET') return list(env, u);
   if (p === '/api/triggers' && m === 'POST') return create(rq, env);
   if (p === '/api/analizar' && m === 'POST') return analyze(rq, env);
@@ -190,4 +177,9 @@ async function route(rq, env) {
   if (p.startsWith('/api/')) throw new Bad('No existe.', 404);
   return env.ASSETS.fetch(rq);
 }
-export default { async fetch(rq, env) { try { return await route(rq, env); } catch (e) { if (e instanceof Bad) return json({ error: e.message }, e.status); console.error(e); return json({ error: 'Algo falló en el servidor. Intente de nuevo.' }, 500); } } };
+// leer la biblioteca se puede desde cualquier lado (el Studio abierto como archivo, por ejemplo); no lleva datos de la sesión
+const ABIERTO = /^\/api\/(triggers|indice)(\/|$)/;
+export default { async fetch(rq, env) {
+  const abre = r => { if (rq.method === 'GET' && ABIERTO.test(new URL(rq.url).pathname)) r.headers.set('access-control-allow-origin', '*'); return r; };
+  try { return abre(await route(rq, env)); } catch (e) { if (e instanceof Bad) return abre(json({ error: e.message, ...e.mas }, e.status)); console.error(e); return json({ error: 'Algo falló en el servidor. Intente de nuevo.' }, 500); }
+} };

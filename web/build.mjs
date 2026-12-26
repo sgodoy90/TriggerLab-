@@ -23,6 +23,8 @@ const exe = readFileSync(root + 'dist/Trigger Lab Grabador.exe'), ver = readFile
 if (!exe.includes(readFileSync(root + 'firmware/yc600-open/trigger-lab/trigger-lab-completo.hex'))) throw new Error('El grabador es de otra versión: python3 tools/mkgrabador.py');
 mkdirSync(out + 'descargas', { recursive: true }); writeFileSync(out + 'descargas/Trigger-Lab-Grabador.exe', exe);
 const guia = readFileSync(src + 'grabar.html', 'utf8').replace('__VER__', ver).replace('__SHA__', createHash('sha256').update(exe).digest('hex')); writeFileSync(out + 'grabar.html', guia);
+// la última versión, para que las copias del Studio guardadas en la computadora sepan que hay una nueva
+writeFileSync(out + 'version.json', JSON.stringify({ firmware: ver }) + '\n');
 // la misma guía en un solo archivo, para llevar junto al programa sin internet
 const b64 = (f, t) => `data:${t};base64,` + readFileSync(out + f).toString('base64');
 writeFileSync(root + 'dist/Guia primera grabacion.html', guia.replace(/<link rel="icon"[^>]*>/, '').replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + readFileSync(out + 'site.css', 'utf8').replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(${b64(f, 'font/woff2')})`) + '</style>')

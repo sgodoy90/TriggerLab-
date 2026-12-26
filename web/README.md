@@ -1,10 +1,12 @@
 # Web de Trigger Lab
 
-Portada, **convertidor** (imagen, CSV o WAV → trigger), **comunidad** y el Studio, en un solo sitio.
+Portada, **convertidor** (imagen, archivo de osciloscopio o WAV → trigger), **comunidad**, guía de la primera grabación y el Studio, en un solo sitio.
 
 - `src/` — la página. `js/hero.js` es la rueda 3D, `js/trace.js` mide las señales, `js/convert.js` y `js/community.js` son las dos herramientas.
 - `src/config.js` — enlaces (repositorio, guía, donaciones, servicio de instalación). **Lo que está vacío no se muestra.**
-- `worker/` — el servidor (Cloudflare Workers) y la base de datos (D1).
+- `worker/` — el servidor (Cloudflare Workers) y la base de datos (D1). `cuentas.js` es el registro.
+- `src/js/catalogo.js` — cómo se ordena la biblioteca: marcas con sus otros nombres («vw», «chevy»), motores y años. Para
+  agregar una marca, se agrega ahí. Lo usan la página y el servidor.
 - Todo se mide en el navegador, sin IA. Si se activa (es opcional y cuesta por uso), la IA **reconoce** qué señal es cada una y dónde está. Los ángulos los **mide** `trace.js` con el mismo motor del Studio
   (`../src/core.js`). Si la IA y la medición no coinciden, la página lo dice.
 
@@ -27,11 +29,21 @@ npx wrangler d1 execute triggerlab --remote --file worker/schema.sql
 npm run deploy
 npx wrangler secret put SAL                # obligatorio: cualquier texto largo al azar, y no cambiarlo después
 npx wrangler secret put ADMIN              # contraseña de moderación, larga
+npx wrangler secret put CORREO_KEY         # clave de Resend, para el registro (ver abajo)
 npx wrangler secret put ANTHROPIC_API_KEY  # sin esto la web funciona igual, pero sin IA
 ```
 
 El dominio propio se agrega en Cloudflare: Workers → triggerlab → Settings → Domains. Después, escribirlo en `sitio` de
 `src/config.js` (sin eso, WhatsApp y Facebook muestran los enlaces sin imagen) y el correo en `contacto`, y volver a publicar.
+
+**Registro gratis:** se entra con un código que llega por correo, sin contraseña. Lo manda [Resend](https://resend.com):
+crear la cuenta, verificar ahí el dominio y poner el remitente en `CORREO_DE` (`wrangler.jsonc`). El plan gratis manda 100
+correos al día; `CODIGOS_POR_DIA` corta antes. Mientras falte `CORREO_KEY` o `CORREO_DE`, la web funciona sin registro:
+cualquiera publica y actualiza. Con registro, buscar y bajar triggers sigue abierto; publicar, anotar pruebas y actualizar
+el YC600 desde el Studio de la web piden entrar. Es un pedido, no un candado: el firmware es GPL-3.0 y está en el repositorio.
+
+**Actualizaciones:** al publicar la web se publica también el firmware, que va dentro del Studio. `version.json` le dice a las
+copias guardadas en la computadora que hay uno nuevo.
 
 **Anti-robots (recomendado antes de difundirla):** crear un widget en Cloudflare Turnstile, poner su clave pública en
 `TURNSTILE_SITEKEY` (`wrangler.jsonc`) y la privada con `npx wrangler secret put TURNSTILE_SECRET`.
@@ -40,6 +52,12 @@ El dominio propio se agrega en Cloudflare: Workers → triggerlab → Settings �
 
 Solo la IA cuesta por uso. Los topes están en `wrangler.jsonc`: `IA_POR_PERSONA` (8 por día) y `IA_POR_DIA` (150 entre
 todos). El modelo es `IA_MODELO`. Ponga además un límite de gasto mensual en la consola de Claude.
+
+## Biblioteca
+
+Cada trigger va en la ficha de su marca y motor, o en «Ruedas genéricas». El servidor unifica los nombres (`4afe` = `4A-FE`),
+rechaza el mismo patrón en la misma ficha aunque venga girado, y ordena primero los más confirmados. Antes de publicar, la
+página compara la forma y avisa si ya está.
 
 ## Moderación
 
