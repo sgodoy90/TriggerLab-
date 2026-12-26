@@ -22,8 +22,8 @@ export function entrar(porque) {
       if (r.nueva) return pasoNombre(codigo);
       Srv.yo = r.yo; listo = true; d.close(); cambio(); toast(r.estrena ? `Listo, ${r.yo.nombre}: usted es el miembro ${r.yo.num}` : `Hola de nuevo, ${r.yo.nombre}`); fin(true);
     };
-    const pasoCorreo = () => forma([h('h2', {}, 'Entrar o registrarse'), h('p', {}, porque || 'Es gratis. Sirve para publicar triggers, anotar pruebas y actualizar el YC600.'), h('p', { class: 'small' }, 'Le mandamos un código por correo. No hay contraseña.'),
-      field('aCor', 'Su correo', { value: correo, type: 'email', required: true, maxLength: 120, autocomplete: 'email' }, 'No se muestra a nadie ni se usa para publicidad.')], 'Mandar el código', async () => { correo = $('#aCor').value.trim(); await pedir(); pasoCodigo(); });
+    const pasoCorreo = () => forma([h('h2', {}, 'Entrar o registrarse'), h('p', {}, porque || 'Es gratis. Sirve para usar el Studio, publicar triggers, anotar pruebas y actualizar el YC600.'), h('p', { class: 'small' }, 'Le mandamos un código por correo. No hay contraseña.'),
+      field('aCor', 'Su correo', { value: correo, type: 'email', required: true, maxLength: 120, autocomplete: 'email' }, 'No se publica ni se usa para publicidad.')], 'Mandar el código', async () => { correo = $('#aCor').value.trim(); await pedir(); pasoCodigo(); });
     const pasoCodigo = () => forma([h('h2', {}, 'Escriba el código'), h('p', {}, `Lo mandamos a ${correo}. Vence en 10 minutos. Si no llega, mire en el correo no deseado.`),
       field('aCod', 'Código de 6 números', { required: true, inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 7, pattern: '[0-9 ]{6,7}' })], 'Entrar', () => probar($('#aCod').value.trim()), h('button', { class: 'lk', type: 'button', onclick: pasoCorreo }, 'Cambiar el correo o pedir otro'));
     const pasoNombre = codigo => forma([h('h2', {}, '¿Cómo quiere aparecer?'), h('p', {}, 'Este nombre sale en los triggers que publique y en las pruebas que anote. Puede ser el suyo, el del taller o un apodo.'), field('aNom', 'Nombre', { required: true, minLength: 3, maxLength: 30 }),
@@ -39,7 +39,7 @@ export function cuenta() {
     await api('cuenta', { method: 'DELETE' }); Srv.yo = null; d.close(); cambio(); toast('Su cuenta se borró');
   }) }, 'Borrar mi cuenta');
   dialog(h('form', { class: 'dform', onsubmit: e => { e.preventDefault(); hace(async () => { Srv.yo = (await api('cuenta', { method: 'PUT', body: JSON.stringify({ nombre: $('#aNom').value.trim() }) })).yo; d.close(); cambio(); toast('Nombre cambiado'); })(); } },
-    h('h2', {}, y.nombre), h('p', {}, `Miembro número ${y.num}. Entra con ${y.correo}.`), field('aNom', 'Nombre que ven los demás', { value: y.nombre, required: true, minLength: 3, maxLength: 30 }), err,
+    h('h2', {}, y.nombre), h('p', {}, `Miembro número ${y.num}. Entra con ${y.correo}.`), y.jefe ? h('p', {}, h('a', { href: '#panel', onclick: () => d.close() }, 'Ver el panel de visitas y miembros')) : null, field('aNom', 'Nombre que ven los demás', { value: y.nombre, required: true, minLength: 3, maxLength: 30 }), err,
     h('div', { class: 'acts' }, h('button', { class: 'btn big ink', type: 'submit' }, 'Guardar'), h('button', { class: 'btn big line', type: 'button', onclick: hace(async () => { await api('cuenta/salir', { method: 'POST', body: '{}' }); Srv.yo = null; d.close(); cambio(); toast('Sesión cerrada'); }) }, 'Salir')), borrar));
 }
 export const abre = () => (Srv.yo ? cuenta() : entrar());

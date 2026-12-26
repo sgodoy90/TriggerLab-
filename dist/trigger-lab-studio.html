@@ -324,6 +324,16 @@ dialog{border-radius:8px}
 .conn .pill span{max-width:230px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1320px){.top{gap:10px;padding:0 10px}.tab{padding:0 9px;font-size:13.5px}.tab.sub{padding:0 7px}.brand .studio{display:none}.tabsep{margin:14px 2px}}
 @media (max-width:1120px){#btnHelp{display:none}.conn .pill span{max-width:150px}}
+/* teléfono: la biblioteca arriba y todo en una columna. Para conectar el equipo hace falta una computadora */
+@media (max-width:760px){
+#app{height:auto;min-height:100dvh}.top{height:auto;flex-wrap:wrap;padding:8px 12px 0;row-gap:4px}.top>.spacer{display:none}.brand{margin-right:auto}.brand img{height:16px}.tabs{order:9;flex:1 1 100%;height:42px}.tab{padding:0 11px}#connPill{display:none}
+.sbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:6px 10px}.sbar>:is(.sb-k,.sb-sep,.leds,#sbSrc,#sbHall){display:none}.sb-rpm{font-size:20px;min-width:0}
+.body{display:block}.lib{width:auto;height:290px;border-right:0;border-bottom:1px solid var(--line)}.lib-foot{display:none}.lib-item .qa{opacity:1}.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:8px}.chip{flex:none;padding:5px 11px}
+main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,.dev,.ed-head,.fwpats{grid-template-columns:minmax(0,1fr)}.ed-actions{grid-column:auto}.ed-head canvas{max-width:100%}.toolbar .sep,.toolbar .spacer,.toolbar .spacer~.small{display:none}
+.lane-labels{width:92px}.lane-lab .t span{display:none}.lane-lab .a{flex-wrap:wrap}.lane-lab .a .btn:nth-child(n+3){display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 :is(input,select){width:100%}#v-fw [style*=grid]{grid-template-columns:minmax(0,1fr)!important}.body:has(#v-cap.on,#v-gen.on,#v-fw.on) .lib{display:none}.stage-scroll{min-height:300px}.drop{padding:12px}.drop .box{padding:20px 14px}.btn,select,input:not([type=range],[type=checkbox],[type=radio]){min-height:36px}.lane-lab .btn{min-height:0}
+}
+/* entrada con cuenta, solo en el Studio de la web */
+.puerta{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#0d1014e6;backdrop-filter:blur(7px)}.puerta>div{width:min(460px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:32px;display:grid;gap:16px;justify-items:start}.puerta h1{font-size:25px;line-height:1.15;margin:8px 0 0}.puerta p{margin:0;font-size:16px;color:var(--tx2)}.puertaB{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.puerta a.btn{text-decoration:none;color:var(--tx);min-height:44px;padding:7px 18px;font-size:15px}.puerta a.btn.pri{color:#0d1014}
 </style>
 </head>
 <body>
@@ -4659,7 +4669,7 @@ const Fw = {
       this.inBoot = false;
       set(id ? `Listo: ${id.replace(/^YC600-OPEN /, '')}` : 'Listo. Si el equipo no responde, apáguelo y enciéndalo.', 1);
       if (id) Link.identified('tl', id);
-      toast('Firmware actualizado');
+      toast('Firmware actualizado'); Com.avisa('actualizado');
     } catch (e) {
       set('No se completó: ' + e.message + (this.inBoot ? '. El equipo quedó en el cargador; puede reintentar.' : '. El firmware del equipo no se tocó.'), null);
       toast('Actualización no completada: ' + e.message, 'bad', 8000);
@@ -5039,17 +5049,29 @@ const WEB = 'https://triggerlab.studio/';
 
 /* ===================== biblioteca de la comunidad, registro y aviso de versión nueva ===================== */
 const Com = {
-  on: false, registro: false, yo: null, total: 0, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
+  on: false, registro: false, yo: null, total: 0, traia: location.hash, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
   async pide(ruta) { const r = await fetch(new URL(ruta, this.base), { credentials: this.propia ? 'same-origin' : 'omit', signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
   async init() {
     if (!WEB) return;
     this.base = new URL('.', new URL(WEB, location.href)); this.propia = this.base.origin === location.origin && location.protocol !== 'file:';
-    this.version();
+    this.version(); this.sesion().then(() => this.puerta());
     try { const l = await this.pide('api/indice'); if (!Array.isArray(l)) return; this.total = l.reduce((a, x) => a + x.n, 0); this.on = true; } catch { return; }   /* sin internet o sin servidor: el Studio sigue igual */
-    Lib.render(); this.sesion();
+    Lib.render();
   },
   /* el registro solo existe en la web: la copia guardada en la computadora no manda datos de nadie */
   async sesion() { if (this.propia) try { const e = await this.pide('api/estado'); this.registro = !!e.registro; this.yo = e.yo; } catch {} },
+  avisa(que) { if (this.propia) fetch(new URL('api/visita', this.base), { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ que }) }).catch(() => {}); },
+  /* el Studio de la web se usa con la cuenta. Si el servidor no contesta, abre igual: nadie se queda sin trabajar por eso */
+  puerta() {
+    if (!this.registro || this.yo) { this.avisa('studio'); return; }
+    try { sessionStorage.setItem('tl.vuelve', this.traia); } catch {}
+    $('#app').inert = true;
+    document.body.append(h('div', { class: 'puerta', id: 'puerta', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'puertaT' }, h('div', {},
+      h('img', { src: $('.brand img').src, alt: 'Trigger Lab', height: 24 }), h('h1', { id: 'puertaT' }, 'Entre para usar el Studio'),
+      h('p', {}, 'Es gratis y sin contraseña: su correo, un código y un nombre. Lo que comparta queda a su nombre.'),
+      h('div', { class: 'puertaB' }, h('a', { class: 'btn pri', href: new URL('index.html#entrar-studio', this.base).href }, 'Entrar o registrarme'), h('a', { class: 'btn', href: this.base.href }, 'Volver a la portada')))));
+    $('#puerta a').focus();
+  },
   async version() {
     let v; try { v = await this.pide('version.json'); } catch { return; }
     const mio = Link.bundled(); if (!v || !/^[\d.]+$/.test(v.firmware) || !mio || Link.cmpVer(mio, v.firmware) >= 0) return;

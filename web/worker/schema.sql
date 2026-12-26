@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS usos (dia TEXT NOT NULL, que TEXT NOT NULL, n INTEGER
 CREATE TABLE IF NOT EXISTS pedidos (id TEXT PRIMARY KEY, ficha TEXT NOT NULL, marca TEXT NOT NULL, modelo TEXT, anio TEXT, motor TEXT NOT NULL, ecu TEXT, nota TEXT, autor TEXT, quien TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, cumplido TEXT, creado INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS p_ficha ON pedidos (ficha);
 -- cuentas: sin contraseña. «num» es el número de miembro. Del código y de la sesión solo se guarda una huella
-CREATE TABLE IF NOT EXISTS personas (num INTEGER PRIMARY KEY AUTOINCREMENT, correo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL, llave TEXT NOT NULL UNIQUE, creado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS personas (num INTEGER PRIMARY KEY AUTOINCREMENT, correo TEXT NOT NULL UNIQUE, nombre TEXT NOT NULL, llave TEXT NOT NULL UNIQUE, creado INTEGER NOT NULL, ultima INTEGER);
 CREATE TABLE IF NOT EXISTS codigos (correo TEXT PRIMARY KEY, huella TEXT NOT NULL, vence INTEGER NOT NULL, intentos INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sesiones (huella TEXT PRIMARY KEY, num INTEGER NOT NULL, vence INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS s_num ON sesiones (num);
+-- visitas: cada persona cuenta una vez por día en cada parte. «quien» es una huella que cambia cada día: no sirve para seguir a nadie
+CREATE TABLE IF NOT EXISTS visitas (dia TEXT NOT NULL, que TEXT NOT NULL, quien TEXT NOT NULL, pais TEXT, aparato TEXT, origen TEXT, PRIMARY KEY (dia, que, quien)) WITHOUT ROWID;

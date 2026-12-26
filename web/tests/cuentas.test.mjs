@@ -15,7 +15,7 @@ before(async () => {
   ms = http.createServer((q, r) => { let b = ''; q.on('data', c => (b += c)).on('end', () => { if (roto) { r.writeHead(500); return r.end('{}'); } buzon.push({ h: q.headers, u: q.url, ...JSON.parse(b) }); r.end('{"id":"1"}'); }); }).listen(8796, '127.0.0.1');
   const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'triggerlab', '--local', '--persist-to', st, '--file', 'worker/schema.sql'], { cwd, env });
-  w = spawn('npx', ['wrangler', 'dev', '--port', '8795', '--inspector-port', '9345', '--ip', '127.0.0.1', '--persist-to', st, '--var', 'SAL:s', '--var', 'CODIGOS_POR_RED:100', '--var', 'CORREO_KEY:k', '--var', 'CORREO_DE:Trigger Lab <a@b.test>', '--var', 'CORREO_URL:http://127.0.0.1:8796'], { cwd, env, detached: true });
+  w = spawn('npx', ['wrangler', 'dev', '--port', '8795', '--inspector-port', '9345', '--ip', '127.0.0.1', '--persist-to', st, '--var', 'SAL:s', '--var', 'CODIGOS_POR_RED:100', '--var', 'CORREO_KEY:k', '--var', 'ADMIN_CORREO:Jefa@taller.test', '--var', 'CORREO_DE:Trigger Lab <a@b.test>', '--var', 'CORREO_URL:http://127.0.0.1:8796'], { cwd, env, detached: true });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(U + '/api/estado')).ok) return; } catch {} await new Promise(r => setTimeout(r, 500)); }
   throw new Error('el servidor no arrancó');
 }, { timeout: 90000 });
@@ -80,4 +80,15 @@ test('nombres que imitan a otro, cookie en https y freno por conexión', async (
   const m = await import('../worker/index.js'), env = { SAL: 's', FRENO: { limit: async ({ key }) => ({ success: key !== '203.0.113.9' }) } }, q = ip => m.default.fetch(new Request('https://x.test/api/estado', { headers: { 'cf-connecting-ip': ip } }), env);
   assert.equal((await q('203.0.113.9')).status, 429); assert.equal((await q('203.0.113.8')).status, 200);
   const salir = await m.default.fetch(new Request('https://x.test/api/cuenta/salir', { method: 'POST', body: '{}' }), { SAL: 's', CORREO_KEY: 'k', CORREO_DE: 'd' }); assert.match(salir.headers.get('set-cookie'), /^__Host-tl_s=; Path=\/; HttpOnly; SameSite=Lax; Max-Age=0; Secure$/);
+});
+
+test('visitas: una por persona y por día; el panel solo lo ve quien administra', async () => {
+  const V = (que, ua, x = {}) => fetch(U + '/api/visita', { method: 'POST', body: JSON.stringify({ que, ...x }), headers: { 'content-type': 'application/json', 'user-agent': ua } }), win = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140', tel = 'Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile';
+  for (const q of ['inicio', 'inicio', 'studio', 'inventada']) assert.equal((await V(q, win, { de: 'www.google.com' })).status, 200); await V('inicio', tel); await V('inicio', 'Googlebot/2.1');
+  const g = await fetch(U + '/grabar', { headers: { 'user-agent': tel } }); assert.equal(g.status, 200); assert.match(g.headers.get('content-security-policy'), /default-src 'none'/); const d = await fetch(U + '/descargas/Trigger-Lab-Grabador.exe', { headers: { 'user-agent': win } }); assert.equal(d.status, 200); assert.ok((await d.arrayBuffer()).byteLength > 1e5);
+  const j = await alta('jefa@taller.test', 'Jefa'), o = await alta('pepe@taller.test', 'Pepe'); assert.equal(j.j.yo.jefe, true); assert.equal(o.j.yo.jefe, undefined);
+  assert.equal((await J('/api/panel')).s, 404); assert.equal((await pide('GET', '/api/panel', undefined, o.c)).s, 404); assert.equal((await pide('GET', '/api/admin', undefined, o.c)).s, 401); assert.equal((await pide('GET', '/api/admin', undefined, j.c)).s, 200);
+  await J('/api/estado', { headers: { cookie: j.c } }); await new Promise(r => setTimeout(r, 300)); const p = (await pide('GET', '/api/panel', undefined, j.c)).j, n = Object.fromEntries(p.partes.map(x => [x.que, x.n]));
+  assert.deepEqual(n, { inicio: 2, studio: 1, grabar: 1, grabador: 1 }); assert.equal(p.dias.length, 30); assert.equal(p.dias.at(-1).n, 2); assert.equal(p.dias.at(-1).studio, 1); assert.deepEqual(p.origenes, [{ que: 'google.com', n: 1 }]); assert.equal(p.aparatos.length, 2);
+  const yo = p.gente.find(x => x.nombre === 'Jefa'); assert.ok(yo.ultima > 0); assert.equal(yo.correo, 'jefa@taller.test');
 });

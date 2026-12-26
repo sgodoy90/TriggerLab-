@@ -18,8 +18,15 @@ export async function quienEs(rq, env, exige = false) {
   if (exige) throw new Bad('Para esto hace falta registrarse. Es gratis.', 401, { registro: true });
   return null;
 }
-const ver = p => p && { num: p.num, nombre: p.nombre, correo: p.correo };
-export const estadoCuenta = async (rq, env) => ({ registro: activo(env), yo: ver(await quienEs(rq, env)) });
+// quien administra la web: la cuenta con el correo de ADMIN_CORREO. Entra como todos, con el código que le llega a ese correo
+export const esJefe = (env, p) => !!p && !!env.ADMIN_CORREO && p.correo === String(env.ADMIN_CORREO).trim().toLowerCase();
+const ver = (env, p) => p && { num: p.num, nombre: p.nombre, correo: p.correo, ...(esJefe(env, p) ? { jefe: true } : {}) };
+export async function estadoCuenta(rq, env) {
+  const yo = await quienEs(rq, env);
+  // la última vez que entró, anotada como mucho una vez por hora
+  if (yo) await env.DB.prepare('UPDATE personas SET ultima = ?1 WHERE num = ?2 AND (ultima IS NULL OR ultima < ?1 - 3600000)').bind(Date.now(), yo.num).run();
+  return { registro: activo(env), yo: ver(env, yo) };
+}
 
 const correoDe = v => { const c = txt(v, 120).toLowerCase(); if (!/^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[a-z0-9-]{2,}$/.test(c)) throw new Bad('Ese correo no parece válido.'); return c; };
 async function pedir(rq, env) {
@@ -64,7 +71,7 @@ async function entrar(rq, env) {
   const s = azar(32);
   await env.DB.batch([env.DB.prepare('DELETE FROM codigos WHERE correo = ?').bind(correo), env.DB.prepare('DELETE FROM sesiones WHERE vence < ?').bind(Date.now()), env.DB.prepare('INSERT INTO sesiones (huella, num, vence) VALUES (?, ?, ?)').bind(await sha(s), num, Date.now() + DURA)]);
   const p = await env.DB.prepare('SELECT num, nombre, correo FROM personas WHERE num = ?').bind(num).first();
-  return json({ yo: ver(p), estrena: !existe }, 200, pon(rq, s, DURA / 1000));
+  return json({ yo: ver(env, p), estrena: !existe }, 200, pon(rq, s, DURA / 1000));
 }
 export async function rutasCuenta(rq, env, p, m, susTriggers) {
   if (!activo(env)) throw new Bad('El registro todavía no está activado.', 503);
@@ -72,11 +79,11 @@ export async function rutasCuenta(rq, env, p, m, susTriggers) {
   if (p === '/api/cuenta/entrar' && m === 'POST') return entrar(rq, env);
   if (p === '/api/cuenta/salir' && m === 'POST') { const g = galleta(rq); if (g) await env.DB.prepare('DELETE FROM sesiones WHERE huella = ?').bind(await sha(g)).run(); return json({ ok: true }, 200, pon(rq, '', 0)); }
   const yo = await quienEs(rq, env, true);
-  if (p === '/api/cuenta' && m === 'GET') return json({ yo: ver(yo), triggers: await susTriggers(yo.num) });
+  if (p === '/api/cuenta' && m === 'GET') return json({ yo: ver(env, yo), triggers: await susTriggers(yo.num) });
   if (p === '/api/cuenta' && m === 'PUT') {
     const nombre = nombreDe((await body(rq, 2000)).nombre);
     try { await env.DB.batch([env.DB.prepare('UPDATE personas SET nombre = ?, llave = ? WHERE num = ?').bind(nombre, llave(nombre), yo.num), env.DB.prepare('UPDATE triggers SET autor = ? WHERE persona = ?').bind(nombre, yo.num), env.DB.prepare('UPDATE ensayos SET autor = ? WHERE quien = ?').bind(nombre, yo.id), env.DB.prepare('UPDATE pedidos SET autor = ? WHERE quien = ?').bind(nombre, yo.id)]); } catch (e) { unico(e); }
-    return json({ yo: ver({ ...yo, nombre }) });
+    return json({ yo: ver(env, { ...yo, nombre }) });
   }
   // borrar la cuenta: se van el correo, el nombre y las sesiones; lo publicado queda, sin nombre
   if (p === '/api/cuenta' && m === 'DELETE') {

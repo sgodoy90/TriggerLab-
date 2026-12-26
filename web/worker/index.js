@@ -3,7 +3,8 @@
 import coreMod from '../../src/core.js';
 import { marca, motorClave, ficha, anios, firma, VARIOS, GEN, DE } from '../src/js/catalogo.js';
 import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund } from './comun.js';
-import { quienEs, estadoCuenta, rutasCuenta } from './cuentas.js';
+import { quienEs, estadoCuenta, rutasCuenta, esJefe } from './cuentas.js';
+import { anota as anotaVisita, visita, panel } from './panel.js';
 import { red } from './comun.js';
 export { red };
 const { Core } = coreMod;
@@ -138,7 +139,7 @@ async function unPedido(rq, env, id, que) {
 }
 
 async function admin(rq, env, u) {
-  if (!env.ADMIN || env.ADMIN.length < 16 || await sha(rq.headers.get('authorization') || '') !== await sha('Bearer ' + env.ADMIN)) { if (env.ADMIN && await spend(env, 'admin:' + await who(rq, env)) > 20) throw new Bad('Demasiados intentos.', 429); throw new Bad('No autorizado.', 401); }
+  if (!esJefe(env, await quienEs(rq, env))) if (!env.ADMIN || env.ADMIN.length < 16 || await sha(rq.headers.get('authorization') || '') !== await sha('Bearer ' + env.ADMIN)) { if (env.ADMIN && await spend(env, 'admin:' + await who(rq, env)) > 20) throw new Bad('Demasiados intentos.', 429); throw new Bad('No autorizado.', 401); }
   if (rq.method === 'GET') return json((await env.DB.prepare("SELECT slug, nombre, autor, nota, estado, creado, (SELECT COUNT(*) FROM votos v WHERE v.slug = triggers.slug AND tipo = 'reporte') AS reportes FROM triggers WHERE estado != 'visible' OR reportes > 0 ORDER BY creado DESC LIMIT 100").all()).results);
   const o = await body(rq, 2000), slug = txt(o.slug, 80);
   if (o.accion === 'borrar') await wipe(env, slug); else if (o.accion === 'borrar-pedido') await borraPedido(env, slug);
@@ -194,7 +195,7 @@ export function reading(t) {
 }
 
 /* ---------- rutas ---------- */
-async function route(rq, env) {
+async function route(rq, env, ctx) {
   const u = new URL(rq.url), p = u.pathname, m = rq.method, s = p.match(/^\/api\/triggers\/([a-z0-9-]{3,80})(?:\/(probado|reporte|foto|uso))?$/), pe = p.match(/^\/api\/pedidos\/([a-f0-9]{16})(\/busco)?$/);
   // un pedido que escribe tiene que venir de esta misma web
   if (m !== 'GET' && m !== 'HEAD') { const o = rq.headers.get('origin'); if (o && o !== u.origin) throw new Bad('Origen no permitido.', 403); }
@@ -211,6 +212,8 @@ async function route(rq, env) {
   if (p === '/api/triggers' && m === 'POST') return create(rq, env);
   if (p === '/api/analizar' && m === 'POST') return analyze(rq, env);
   if (p === '/api/admin') return admin(rq, env, u);
+  if (p === '/api/visita' && m === 'POST') return visita(rq, env);
+  if (p === '/api/panel' && m === 'GET') { if (!esJefe(env, await quienEs(rq, env))) throw new Bad('No existe.', 404); return panel(env); }
   if (s && s[2] === 'foto' && m === 'GET') {
     await one(env, s[1]); const f = await env.DB.prepare('SELECT jpg FROM fotos WHERE slug = ?').bind(s[1]).first(); if (!f) throw new Bad('Sin captura.', 404);
     return new Response(Uint8Array.from(atob(f.jpg), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'cache-control': 'public, max-age=3600' } });
@@ -229,11 +232,13 @@ async function route(rq, env) {
   }
   if (p === '/favicon.ico') return Response.redirect(u.origin + '/img/icono.svg', 302);
   if (p.startsWith('/api/')) throw new Bad('No existe.', 404);
+  // la guía y el programa se cuentan aquí, sin demorar ni frenar la descarga si el contador falla
+  if (m === 'GET' && (p === '/grabar' || p.startsWith('/descargas/')) && !/^bytes=[1-9]/.test(rq.headers.get('range') || '')) ctx.waitUntil(anotaVisita(rq, env, p === '/grabar' ? 'grabar' : 'grabador').catch(e => console.error('visita', e)));
   return env.ASSETS.fetch(rq);
 }
 // leer la biblioteca se puede desde cualquier lado (el Studio abierto como archivo, por ejemplo); no lleva datos de la sesión
 const ABIERTO = /^\/api\/(triggers|indice)(\/|$)/;
-export default { async fetch(rq, env) {
+export default { async fetch(rq, env, ctx) {
   const abre = r => { if (rq.method === 'GET' && ABIERTO.test(new URL(rq.url).pathname)) r.headers.set('access-control-allow-origin', '*'); return r; };
-  try { return abre(await route(rq, env)); } catch (e) { if (e instanceof Bad) return abre(json({ error: e.message, ...e.mas }, e.status)); console.error(e); return json({ error: 'Algo falló en el servidor. Intente de nuevo.' }, 500); }
+  try { return abre(await route(rq, env, ctx)); } catch (e) { if (e instanceof Bad) return abre(json({ error: e.message, ...e.mas }, e.status)); console.error(e); return json({ error: 'Algo falló en el servidor. Intente de nuevo.' }, 500); }
 } };

@@ -3,7 +3,7 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true, // también en triggerlab.triggerlab-studio.workers.dev; se apaga cuando el dominio esté activo
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/t/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/t/*", "/grabar", "/descargas/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "triggerlab", "database_id": "73a2b987-1c93-4073-a8c9-e9795afd8df6" }],
   // tope por conexión: 150 pedidos por minuto a /api
   "ratelimits": [{ "name": "FRENO", "namespace_id": "1001", "simple": { "limit": 150, "period": 60 } }],

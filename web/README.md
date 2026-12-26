@@ -18,37 +18,38 @@ npm run dev       # http://localhost:8787, con base de datos local
 npm test          # motor, servidor y recorrido en Chrome (la IA se simula)
 ```
 
-## Publicar (una sola vez)
+## Publicar
 
-Hace falta una cuenta de Cloudflare y, para la IA, una clave de la API de Claude (https://platform.claude.com).
+La web vive en Cloudflare (Worker `triggerlab`, base D1 `triggerlab`) y se publica desde este repositorio con Workers Builds:
+carpeta `web`, `npm run build` y `npx wrangler deploy`. A mano, con permiso en la cuenta: `npm run deploy`.
 
-```bash
-npx wrangler login
-npx wrangler d1 create triggerlab          # copiar el database_id en wrangler.jsonc
-npx wrangler d1 execute triggerlab --remote --file worker/schema.sql
-npm run deploy
-npx wrangler secret put SAL                # obligatorio: cualquier texto largo al azar, y no cambiarlo después
-npx wrangler secret put ADMIN              # contraseña de moderación: al azar y de 16 caracteres o más, o no funciona
-npx wrangler secret put CORREO_KEY         # clave de Resend, para el registro (ver abajo)
-npx wrangler secret put ANTHROPIC_API_KEY  # sin esto la web funciona igual, pero sin IA
-```
+Para montarla en otra cuenta: `npx wrangler d1 create triggerlab`, poner su `database_id` en `wrangler.jsonc`, cargar
+`worker/schema.sql` con `npx wrangler d1 execute triggerlab --remote --file worker/schema.sql` y guardar los secretos:
 
-El dominio es **triggerlab.studio**, registrado en Vercel. Antes del primer `npm run deploy` tiene que estar agregado en
-Cloudflare (Domains → Onboard a domain, plan Free) y con los servidores de nombres de Cloudflare puestos en Vercel. Para
-usar otro: `sitio` y `contacto` en `src/config.js`, `CORREO_DE` en `wrangler.jsonc` y `--domain` en `package.json`.
-`hola@triggerlab.studio` se reenvía a un correo personal con Email Routing de Cloudflare.
+| Secreto | Para qué |
+|---|---|
+| `SAL` | Obligatorio. Texto largo al azar; no se cambia después |
+| `CORREO_KEY` | Clave de Resend, para el registro. Sin ella la web funciona sin cuentas |
+| `ADMIN_CORREO` | El correo de quien administra: su cuenta ve el panel y modera |
+| `TURNSTILE_SECRET` | Comprobación contra robots; la clave pública va en `TURNSTILE_SITEKEY` |
+| `ADMIN` | Opcional: moderar por línea de comandos (16 caracteres o más) |
+| `ANTHROPIC_API_KEY` | Opcional y se paga por uso: activa «Analizar con IA» |
+
+El dominio **triggerlab.studio** está registrado en Vercel y usa los servidores de nombres de Cloudflare. `hola@triggerlab.studio`
+se reenvía a un correo personal con Email Routing. Para usar otro: `sitio` y `contacto` en `src/config.js`, `CORREO_DE` en
+`wrangler.jsonc` y `--domain` en `package.json`.
 
 **Registro gratis:** se entra con un código que llega por correo, sin contraseña. Lo manda [Resend](https://resend.com):
 crear la cuenta, verificar ahí el dominio y poner el remitente en `CORREO_DE` (`wrangler.jsonc`). El plan gratis manda 100
 correos al día; `CODIGOS_POR_DIA` corta antes. Mientras falte `CORREO_KEY` o `CORREO_DE`, la web funciona sin registro:
-cualquiera publica y actualiza. Con registro, buscar y bajar triggers sigue abierto; publicar, anotar pruebas y actualizar
-el YC600 desde el Studio de la web piden entrar. Es un pedido, no un candado: el firmware es GPL-3.0 y está en el repositorio.
+cualquiera publica y actualiza. Con registro, buscar y bajar triggers sigue abierto; publicar, anotar pruebas y usar el Studio
+de la web piden entrar. La copia del Studio guardada en la computadora abre sin cuenta, para trabajar sin internet. Es un pedido, no un candado: el firmware es GPL-3.0 y está en el repositorio.
 
 **Actualizaciones:** al publicar la web se publica también el firmware, que va dentro del Studio. `version.json` le dice a las
 copias guardadas en la computadora que hay uno nuevo.
 
-**Anti-robots (recomendado antes de difundirla):** crear un widget en Cloudflare Turnstile, poner su clave pública en
-`TURNSTILE_SITEKEY` (`wrangler.jsonc`) y la privada con `npx wrangler secret put TURNSTILE_SECRET`.
+**Panel** (`#panel`, desde la cuenta de `ADMIN_CORREO`): visitantes por día, qué abrieron, país, aparato, de dónde llegan,
+miembros y triggers reportados. El contador es propio y sin cookies: la huella de cada visitante cambia cada día.
 
 ## Gasto de la IA
 
@@ -73,7 +74,8 @@ La lista de aportes ordena por triggers probados, no por cantidad.
 - Cookie `HttpOnly`, `Secure`, `SameSite=Lax`, con prefijo `__Host-`. Las escrituras de otra web se rechazan por `Origin`.
 - `FRENO` (`wrangler.jsonc`): 150 pedidos por minuto y por conexión a `/api`. Además hay topes diarios por persona.
 - Lo que escribe la gente entra siempre como texto, sin enlaces. El Studio valida cada patrón antes de dibujarlo.
-- Los secretos se cargan con `wrangler secret put`, nunca en el repositorio.
+- Los secretos se cargan en Cloudflare, nunca en el repositorio.
+- El panel y la moderación responden solo a la cuenta de `ADMIN_CORREO`, que entra con el código que llega a ese correo.
 
 ## Moderación
 

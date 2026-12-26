@@ -279,6 +279,16 @@ dialog{border-radius:8px}
 .conn .pill span{max-width:230px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1320px){.top{gap:10px;padding:0 10px}.tab{padding:0 9px;font-size:13.5px}.tab.sub{padding:0 7px}.brand .studio{display:none}.tabsep{margin:14px 2px}}
 @media (max-width:1120px){#btnHelp{display:none}.conn .pill span{max-width:150px}}
+/* teléfono: la biblioteca arriba y todo en una columna. Para conectar el equipo hace falta una computadora */
+@media (max-width:760px){
+#app{height:auto;min-height:100dvh}.top{height:auto;flex-wrap:wrap;padding:8px 12px 0;row-gap:4px}.top>.spacer{display:none}.brand{margin-right:auto}.brand img{height:16px}.tabs{order:9;flex:1 1 100%;height:42px}.tab{padding:0 11px}#connPill{display:none}
+.sbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:6px 10px}.sbar>:is(.sb-k,.sb-sep,.leds,#sbSrc,#sbHall){display:none}.sb-rpm{font-size:20px;min-width:0}
+.body{display:block}.lib{width:auto;height:290px;border-right:0;border-bottom:1px solid var(--line)}.lib-foot{display:none}.lib-item .qa{opacity:1}.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:8px}.chip{flex:none;padding:5px 11px}
+main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,.dev,.ed-head,.fwpats{grid-template-columns:minmax(0,1fr)}.ed-actions{grid-column:auto}.ed-head canvas{max-width:100%}.toolbar .sep,.toolbar .spacer,.toolbar .spacer~.small{display:none}
+.lane-labels{width:92px}.lane-lab .t span{display:none}.lane-lab .a{flex-wrap:wrap}.lane-lab .a .btn:nth-child(n+3){display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 :is(input,select){width:100%}#v-fw [style*=grid]{grid-template-columns:minmax(0,1fr)!important}.body:has(#v-cap.on,#v-gen.on,#v-fw.on) .lib{display:none}.stage-scroll{min-height:300px}.drop{padding:12px}.drop .box{padding:20px 14px}.btn,select,input:not([type=range],[type=checkbox],[type=radio]){min-height:36px}.lane-lab .btn{min-height:0}
+}
+/* entrada con cuenta, solo en el Studio de la web */
+.puerta{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#0d1014e6;backdrop-filter:blur(7px)}.puerta>div{width:min(460px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:32px;display:grid;gap:16px;justify-items:start}.puerta h1{font-size:25px;line-height:1.15;margin:8px 0 0}.puerta p{margin:0;font-size:16px;color:var(--tx2)}.puertaB{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.puerta a.btn{text-decoration:none;color:var(--tx);min-height:44px;padding:7px 18px;font-size:15px}.puerta a.btn.pri{color:#0d1014}
 </style>
 </head>
 <body>

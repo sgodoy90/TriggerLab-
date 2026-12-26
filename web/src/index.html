@@ -54,7 +54,7 @@
   <section class="turn">
     <div class="col">
       <h2>Lo que vio el osciloscopio, listo para generarse</h2>
-      <p>Suba la foto de la pantalla, una captura o el archivo que exportó. La IA reconoce qué señal es cada una; los grados los mide un algoritmo sobre la imagen, flanco por flanco. Arrastre la línea para comparar.</p>
+      <p>Suba la foto de la pantalla, una captura o el archivo que exportó. La página ubica las señales y mide los grados sobre la imagen, flanco por flanco. Arrastre la línea para comparar.</p>
       <a class="btn big ink" href="#convertir">Probar con una captura</a>
     </div>
     <div class="cmp" id="cmp"><canvas id="cmpC"></canvas><input type="range" id="cmpR" min="0" max="100" value="56" aria-label="Comparar captura y trigger"><i id="cmpL"></i><span class="cl">Su captura</span><span class="cr">El trigger</span></div>
@@ -114,15 +114,19 @@
   <button class="btn big line more" id="more" hidden>Ver más</button>
 </div>
 
+<!-- ================= PANEL (solo quien administra) ================= -->
+<div class="view" id="panel" hidden><div class="pagehead"><h1>Panel</h1></div><div class="pan" id="panelc"></div></div>
+
 <!-- ================= PRIVACIDAD Y CONDICIONES ================= -->
 <div class="view" id="privacidad" hidden>
   <div class="pagehead"><h1>Privacidad y condiciones</h1><p>Corto y en claro: qué se guarda, qué no, y a qué se compromete cada uno.</p></div>
   <div class="legal">
     <h2>Qué se guarda</h2>
-    <p>No hay publicidad ni programas que lo sigan. Buscar y bajar triggers no pide cuenta. Si comparte uno, se guarda lo que escribió en el formulario, el patrón y, solo si usted la adjunta, la captura.</p>
-    <p><b>Si se registra</b>, se guardan su correo, el nombre que eligió, su número de miembro y la fecha. El nombre y el número los ve todo el mundo en lo que publique; el correo, nadie. Se usa solo para mandarle el código de entrada, y lo envía Resend, el servicio de correo. No hay contraseñas. Para recordar la sesión se usa una sola cookie, que dura 180 días o hasta que salga. Desde su cuenta puede borrarla cuando quiera: se van el correo y el nombre, y lo que publicó queda como «Anónimo».</p>
+    <p>No hay publicidad ni programas que lo sigan. Buscar y bajar triggers no pide cuenta; publicar y usar el Studio de esta web, sí. Si comparte uno, se guarda lo que escribió en el formulario, el patrón y, solo si usted la adjunta, la captura.</p>
+    <p><b>Si se registra</b>, se guardan su correo, el nombre que eligió, su número de miembro, cuándo se registró y la última vez que entró. El nombre y el número los ve todo el mundo en lo que publique. El correo solo lo ve quien administra Trigger Lab: se usa para mandarle el código de entrada y, si hiciera falta, avisarle de algo de su cuenta o de lo que publicó. No se vende ni se comparte. El código lo envía Resend, el servicio de correo. No hay contraseñas. Para recordar la sesión se usa una sola cookie, que dura 180 días o hasta que salga. Desde su cuenta puede borrarla cuando quiera: se van el correo y el nombre, y lo que publicó queda como «Anónimo».</p>
     <p>Su dirección IP no se guarda. Se guarda una huella hecha a partir de ella, que sirve para poner límites diarios y para contar uno solo por persona en los usos y los avisos de quien no tiene cuenta. Los contadores diarios se borran a la semana; la de esos dos avisos dura lo que dure el trigger.</p>
     <p>El Studio trabaja en su computadora: sus patrones y lo que habla con el equipo no salen de ahí. Cuando guarda una rueda que no está en la biblioteca, le pregunta si la quiere compartir; si dice que no, no se manda nada.</p>
+    <p>Se cuentan las visitas para saber cuánta gente usa la web: el día, la parte que abrió, el país, el tipo de aparato y el sitio desde el que llegó. Para no contar dos veces a la misma persona se usa una huella que cambia cada día, así que no sirve para seguirlo. Se hace sin cookies ni servicios de terceros, y se borra a los 13 meses.</p>
     <p>Se cuenta cuántas personas abren o bajan cada trigger, una vez por persona. No se muestra quiénes.</p>
     <h2>Las imágenes y la IA</h2>
     <p>Medir una captura ocurre en su navegador. La imagen sale de su computadora solo en dos casos. Si la adjunta al compartir, se guarda con el trigger. Si pulsa «Analizar con IA», se envía a la API de Claude, de Anthropic, que la procesa según sus propias condiciones, y esta web no la guarda. No suba imágenes con datos personales, placas ni números de chasis.</p>

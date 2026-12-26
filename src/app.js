@@ -2538,7 +2538,7 @@ const Fw = {
       this.inBoot = false;
       set(id ? `Listo: ${id.replace(/^YC600-OPEN /, '')}` : 'Listo. Si el equipo no responde, apáguelo y enciéndalo.', 1);
       if (id) Link.identified('tl', id);
-      toast('Firmware actualizado');
+      toast('Firmware actualizado'); Com.avisa('actualizado');
     } catch (e) {
       set('No se completó: ' + e.message + (this.inBoot ? '. El equipo quedó en el cargador; puede reintentar.' : '. El firmware del equipo no se tocó.'), null);
       toast('Actualización no completada: ' + e.message, 'bad', 8000);
@@ -2918,17 +2918,29 @@ const WEB = '__WEB__';
 
 /* ===================== biblioteca de la comunidad, registro y aviso de versión nueva ===================== */
 const Com = {
-  on: false, registro: false, yo: null, total: 0, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
+  on: false, registro: false, yo: null, total: 0, traia: location.hash, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
   async pide(ruta) { const r = await fetch(new URL(ruta, this.base), { credentials: this.propia ? 'same-origin' : 'omit', signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
   async init() {
     if (!WEB) return;
     this.base = new URL('.', new URL(WEB, location.href)); this.propia = this.base.origin === location.origin && location.protocol !== 'file:';
-    this.version();
+    this.version(); this.sesion().then(() => this.puerta());
     try { const l = await this.pide('api/indice'); if (!Array.isArray(l)) return; this.total = l.reduce((a, x) => a + x.n, 0); this.on = true; } catch { return; }   /* sin internet o sin servidor: el Studio sigue igual */
-    Lib.render(); this.sesion();
+    Lib.render();
   },
   /* el registro solo existe en la web: la copia guardada en la computadora no manda datos de nadie */
   async sesion() { if (this.propia) try { const e = await this.pide('api/estado'); this.registro = !!e.registro; this.yo = e.yo; } catch {} },
+  avisa(que) { if (this.propia) fetch(new URL('api/visita', this.base), { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ que }) }).catch(() => {}); },
+  /* el Studio de la web se usa con la cuenta. Si el servidor no contesta, abre igual: nadie se queda sin trabajar por eso */
+  puerta() {
+    if (!this.registro || this.yo) { this.avisa('studio'); return; }
+    try { sessionStorage.setItem('tl.vuelve', this.traia); } catch {}
+    $('#app').inert = true;
+    document.body.append(h('div', { class: 'puerta', id: 'puerta', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'puertaT' }, h('div', {},
+      h('img', { src: $('.brand img').src, alt: 'Trigger Lab', height: 24 }), h('h1', { id: 'puertaT' }, 'Entre para usar el Studio'),
+      h('p', {}, 'Es gratis y sin contraseña: su correo, un código y un nombre. Lo que comparta queda a su nombre.'),
+      h('div', { class: 'puertaB' }, h('a', { class: 'btn pri', href: new URL('index.html#entrar-studio', this.base).href }, 'Entrar o registrarme'), h('a', { class: 'btn', href: this.base.href }, 'Volver a la portada')))));
+    $('#puerta a').focus();
+  },
   async version() {
     let v; try { v = await this.pide('version.json'); } catch { return; }
     const mio = Link.bundled(); if (!v || !/^[\d.]+$/.test(v.firmware) || !mio || Link.cmpVer(mio, v.firmware) >= 0) return;
