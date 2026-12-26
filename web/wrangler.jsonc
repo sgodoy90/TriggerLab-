@@ -2,12 +2,12 @@
   "name": "triggerlab",
   "main": "worker/index.js",
   "compatibility_date": "2026-11-01",
+  "workers_dev": true, // también en triggerlab.triggerlab-studio.workers.dev; se apaga cuando el dominio esté activo
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/t/*"] },
-  // después de «wrangler d1 create triggerlab», pegar aquí el database_id
-  "d1_databases": [{ "binding": "DB", "database_name": "triggerlab", "database_id": "PEGAR_AQUI" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "triggerlab", "database_id": "73a2b987-1c93-4073-a8c9-e9795afd8df6" }],
   // tope por conexión: 150 pedidos por minuto a /api
   "ratelimits": [{ "name": "FRENO", "namespace_id": "1001", "simple": { "limit": 150, "period": 60 } }],
   "vars": { "IA_MODELO": "claude-sonnet-5-6", "IA_POR_PERSONA": "8", "IA_POR_DIA": "150",
     // registro: remitente verificado en Resend, por ejemplo «Trigger Lab <hola@su-dominio>». Mientras falte la clave CORREO_KEY, la web funciona sin registro
-    "CORREO_DE": "Trigger Lab <hola@triggerlab.studio>", "CODIGOS_POR_DIA": "95", "TURNSTILE_SITEKEY": "" }
+    "CORREO_DE": "Trigger Lab <hola@triggerlab.studio>", "CODIGOS_POR_DIA": "95", "TURNSTILE_SITEKEY": "0x4AAAAAAHDLZDV43F63uiPr" }
 }
