@@ -33,8 +33,10 @@ npx wrangler secret put CORREO_KEY         # clave de Resend, para el registro (
 npx wrangler secret put ANTHROPIC_API_KEY  # sin esto la web funciona igual, pero sin IA
 ```
 
-El dominio propio se agrega en Cloudflare: Workers → triggerlab → Settings → Domains. Después, escribirlo en `sitio` de
-`src/config.js` (sin eso, WhatsApp y Facebook muestran los enlaces sin imagen) y el correo en `contacto`, y volver a publicar.
+El dominio es **triggerlab.studio**, registrado en Vercel. Antes del primer `npm run deploy` tiene que estar agregado en
+Cloudflare (Domains → Onboard a domain, plan Free) y con los servidores de nombres de Cloudflare puestos en Vercel. Para
+usar otro: `sitio` y `contacto` en `src/config.js`, `CORREO_DE` en `wrangler.jsonc` y `--domain` en `package.json`.
+`hola@triggerlab.studio` se reenvía a un correo personal con Email Routing de Cloudflare.
 
 **Registro gratis:** se entra con un código que llega por correo, sin contraseña. Lo manda [Resend](https://resend.com):
 crear la cuenta, verificar ahí el dominio y poner el remitente en `CORREO_DE` (`wrangler.jsonc`). El plan gratis manda 100

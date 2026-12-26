@@ -25,7 +25,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=chrome, args=['--no-sandbox'])
         pg = await b.new_page(viewport={'width': 1600, 'height': 950}, accept_downloads=True)
-        errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and 'triggerlab.studio' not in (m.location or {}).get('url', '') and errs.append(m.text))   # sin internet la comunidad no aparece, y está bien
         await pg.add_init_script(path=str(ROOT / 'tests' / 'fake_serial.js'))
         await pg.goto(URL); await pg.wait_for_timeout(600)
         check = lambda c, m: print(('✓ ' if c else '✗ ') + m) or (c or errs.append('FALLO: ' + m))

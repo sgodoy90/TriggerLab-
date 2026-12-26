@@ -6,6 +6,6 @@
   // después de «wrangler d1 create triggerlab», pegar aquí el database_id
   "d1_databases": [{ "binding": "DB", "database_name": "triggerlab", "database_id": "PEGAR_AQUI" }],
   "vars": { "IA_MODELO": "claude-sonnet-5-6", "IA_POR_PERSONA": "8", "IA_POR_DIA": "150",
-    // registro: remitente verificado en Resend, por ejemplo «Trigger Lab <hola@su-dominio>». Vacío = la web funciona sin registro
-    "CORREO_DE": "", "CODIGOS_POR_DIA": "95", "TURNSTILE_SITEKEY": "" }
+    // registro: remitente verificado en Resend, por ejemplo «Trigger Lab <hola@su-dominio>». Mientras falte la clave CORREO_KEY, la web funciona sin registro
+    "CORREO_DE": "Trigger Lab <hola@triggerlab.studio>", "CODIGOS_POR_DIA": "95", "TURNSTILE_SITEKEY": "" }
 }
