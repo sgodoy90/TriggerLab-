@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import * as T from './trace.js';
 import { $, h, api, ready, Srv, toast, human, wheelSVG, stripSVG, wheelName, studioURL, downloadYC } from './common.js';
-import { publish, mine } from './community.js';
+import { publish } from './community.js';
 const COL = { ckp: '#ffffff', cmp1: '#ff4a3d', cmp2: '#ffb3ab' }, ROLE = { ckp: 'Cigüeñal', cmp1: 'Leva', cmp2: 'Leva 2' };
 const C = { src: null, sig: [], a: 0, b: 1, cyc: 720, how: '', ia: null, res: null, mode: '', drag: null, k: 1, nombre: '' };
 const hint = t => ($('#cHint').textContent = t);
@@ -156,7 +156,8 @@ function render() {
     const P = () => ({ ...r, nombre: ($('#cName').value.trim() || r.label).slice(0, 40), ...(C.ia?.vehiculo ? { nota: '' } : {}) });
     out.push(h('label', { class: 'fld' }, 'Nombre', h('input', { type: 'text', id: 'cName', maxLength: 40, value: C.nombre, placeholder: r.label, oninput: e => { C.nombre = e.target.value; op.href = studioURL(P()); } })));
     const op = h('a', { class: 'btn big ink', href: studioURL({ ...r, nombre: C.nombre || r.label }) }, 'Abrir en el Studio');
-    out.push(h('div', { class: 'acts' }, op, h('button', { class: 'btn big', onclick: () => publish(P(), photo()) }, 'Publicar')), h('div', { class: 'acts', style: 'gap:4px 22px' }, h('button', { class: 'lk', onclick: () => toast(mine.add({ ...P(), id: 'm' + Date.now().toString(36) }) ? 'Guardado en «Los míos», en este navegador' : 'Este navegador no permite guardar') }, 'Guardar para mí'), h('button', { class: 'lk', onclick: () => downloadYC(P()) }, 'Descargar .yc')));
+    if (Srv.on) out.push(h('div', { class: 'acts' }, h('button', { class: 'btn big ink', onclick: () => publish(P(), photo()) }, 'Publicar y usar')), h('p', { class: 'small' }, 'Queda en la biblioteca con su nombre, y ahí mismo la abre en el Studio o la baja. Si le falta algo, ', h('a', { class: 'lk', href: op.href, onclick: e => { e.target.href = op.href; } }, 'corríjala antes en el Studio'), '.'));
+    else out.push(h('div', { class: 'acts' }, op, h('button', { class: 'btn big', onclick: () => publish(P(), photo()) }, 'Publicar')), h('div', { class: 'acts', style: 'gap:4px 22px' }, h('button', { class: 'lk', onclick: () => downloadYC(P()) }, 'Descargar .yc')));
   }
   box.replaceChildren(...out.filter(Boolean));
 }

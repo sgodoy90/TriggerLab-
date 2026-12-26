@@ -28,7 +28,7 @@ npx wrangler d1 create triggerlab          # copiar el database_id en wrangler.j
 npx wrangler d1 execute triggerlab --remote --file worker/schema.sql
 npm run deploy
 npx wrangler secret put SAL                # obligatorio: cualquier texto largo al azar, y no cambiarlo después
-npx wrangler secret put ADMIN              # contraseña de moderación, larga
+npx wrangler secret put ADMIN              # contraseña de moderación: al azar y de 16 caracteres o más, o no funciona
 npx wrangler secret put CORREO_KEY         # clave de Resend, para el registro (ver abajo)
 npx wrangler secret put ANTHROPIC_API_KEY  # sin esto la web funciona igual, pero sin IA
 ```
@@ -61,6 +61,20 @@ Cada trigger va en la ficha de su marca y motor, o en «Ruedas genéricas». El 
 rechaza el mismo patrón en la misma ficha aunque venga girado, y ordena primero los más confirmados. Antes de publicar, la
 página compara la forma y avisa si ya está.
 
+## Compartir, pedidos y aportes
+
+Convertir en la web es a cambio de publicar. El Studio ofrece compartir una rueda al guardarla o mandarla al YC600, solo si no
+está en la biblioteca y una sola vez; nunca manda nada solo. Un pedido se resuelve cuando alguien publica un trigger de ese motor.
+La lista de aportes ordena por triggers probados, no por cantidad.
+
+## Seguridad
+
+- Sin contraseñas. Del código y de la sesión solo se guarda una huella; el código vence en 10 minutos y a los 5 intentos.
+- Cookie `HttpOnly`, `Secure`, `SameSite=Lax`, con prefijo `__Host-`. Las escrituras de otra web se rechazan por `Origin`.
+- `FRENO` (`wrangler.jsonc`): 150 pedidos por minuto y por conexión a `/api`. Además hay topes diarios por persona.
+- Lo que escribe la gente entra siempre como texto, sin enlaces. El Studio valida cada patrón antes de dibujarlo.
+- Los secretos se cargan con `wrangler secret put`, nunca en el repositorio.
+
 ## Moderación
 
 Con 5 reportes de personas distintas, un trigger se oculta hasta revisarlo.
@@ -69,6 +83,8 @@ Con 5 reportes de personas distintas, un trigger se oculta hasta revisarlo.
 curl -H "Authorization: Bearer $ADMIN" https://SU-DOMINIO/api/admin                      # lo reportado
 curl -H "Authorization: Bearer $ADMIN" -d '{"slug":"…","accion":"mostrar"}' https://SU-DOMINIO/api/admin   # u ocultar, borrar
 ```
+
+Para borrar un pedido: `{"slug":"<id del pedido>","accion":"borrar-pedido"}`.
 
 ## Privacidad
 

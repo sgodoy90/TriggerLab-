@@ -4,12 +4,13 @@ import coreMod from '../../src/core.js';
 import { marca, motorClave, ficha, anios, firma, VARIOS, GEN, DE } from '../src/js/catalogo.js';
 import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund } from './comun.js';
 import { quienEs, estadoCuenta, rutasCuenta } from './cuentas.js';
-export { red } from './comun.js';
+import { red } from './comun.js';
+export { red };
 const { Core } = coreMod;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /* ---------- triggers ---------- */
-const COLS = 'slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, ficha, persona, pruebas, fallas, creado, EXISTS (SELECT 1 FROM fotos f WHERE f.slug = triggers.slug) AS foto';
+const COLS = 'slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, ficha, persona, usos, pruebas, fallas, creado, EXISTS (SELECT 1 FROM fotos f WHERE f.slug = triggers.slug) AS foto';
 const out = ({ persona, ...r }) => ({ ...r, d: JSON.parse(r.d), foto: !!r.foto, miembro: persona || null });
 const PAGE = 48;
 const VISTA = "visibilidad = 'publico' AND estado = 'visible'";
@@ -21,6 +22,7 @@ async function list(env, u) {
   if (tipo === 'probados') w.push('pruebas > fallas'); else if (tipo === 'genericas') { w.push('ficha >= ? AND ficha < ?'); b.push(GEN + '|', GEN + '}'); } else if (tipo) { w.push('tipo = ?'); b.push(tipo); }
   if (g('ficha')) { w.push('ficha = ?'); b.push(g('ficha')); }
   else if (g('marca')) { const m = motorClave(marca(g('marca'))); w.push('ficha >= ? AND ficha < ?'); b.push(m + '|', m + '}'); }
+  if (/^\d{1,9}$/.test(g('miembro'))) { w.push('persona = ?'); b.push(+g('miembro')); }
   const y = parseInt(g('anio')); if (y) { w.push('(desde IS NULL OR (desde <= ? AND hasta >= ?))'); b.push(y, y); }
   // por marca y motor, y dentro de cada motor primero los que más gente confirmó
   const { results } = await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE ${w.join(' AND ')} ORDER BY ficha, pruebas - fallas DESC, creado DESC, slug LIMIT ${PAGE + 1} OFFSET ${from}`).bind(...b).all();
@@ -73,15 +75,18 @@ async function create(rq, env) {
   const q = [env.DB.prepare('INSERT INTO triggers (slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, buscar, visibilidad, clave, creado, ficha, firma, desde, hasta, persona) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(slug, ...Object.values(t), p.n, JSON.stringify(p.d), p.cycle, p.tipo, p.rueda, norm([...Object.values(t), p.rueda].join(' ')), 'publico', await sha(clave), Date.now(), f, fi, desde, hasta, yo ? yo.num : null)];
   if (foto) q.push(env.DB.prepare('INSERT INTO fotos (slug, jpg) VALUES (?, ?)').bind(slug, foto));
+  // si alguien lo había pedido, queda resuelto
+  if (!gen) q.push(env.DB.prepare('UPDATE pedidos SET cumplido = ? WHERE ficha = ? AND cumplido IS NULL').bind(slug, f));
   await env.DB.batch(q); if (o.probado) await anota(env, slug, me, { ok: true, ecu: t.ecu, vehiculo: [t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' '), nota: '', autor: t.autor });
   return json({ slug, clave, foto: !!foto, ficha: f }, 201);
 }
 async function vote(rq, env, slug, tipo) {
-  const o = await body(rq, 5000), yo = await quienEs(rq, env); if (!yo) await human(rq, env, o.humano); await one(env, slug);
+  const o = await body(rq, 5000), yo = await quienEs(rq, env, true); if (!yo) await human(rq, env, o.humano); await one(env, slug);
   const me = yo ? yo.id : await who(rq, env); if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429);
   const r = await env.DB.prepare('INSERT OR IGNORE INTO votos (slug, tipo, quien, creado) VALUES (?, ?, ?, ?)').bind(slug, tipo, me, Date.now()).run(), nuevo = r.meta.changes > 0;
-  // con 5 reportes de personas distintas se oculta hasta que alguien lo revise
-  if (nuevo && tipo === 'reporte') await env.DB.prepare("UPDATE triggers SET estado = 'revision' WHERE slug = ?1 AND (SELECT COUNT(*) FROM votos WHERE slug = ?1 AND tipo = 'reporte') >= 5").bind(slug).run();
+  // con 5 reportes de personas distintas se oculta hasta que alguien lo revise; uno que a muchos les funcionó aguanta más,
+  // para que un grupo no pueda tumbar un trigger bueno
+  if (nuevo && tipo === 'reporte') await env.DB.prepare("UPDATE triggers SET estado = 'revision' WHERE slug = ?1 AND (SELECT COUNT(*) FROM votos WHERE slug = ?1 AND tipo = 'reporte') >= 5 + pruebas").bind(slug).run();
   return json({ ok: true, ya: !nuevo });
 }
 const wipe = (env, slug) => env.DB.batch(['triggers', 'fotos', 'votos', 'ensayos'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE slug = ?`).bind(slug)));
@@ -90,11 +95,53 @@ async function remove(rq, env, slug) {
   const yo = await quienEs(rq, env); if (!(yo && r.persona === yo.num) && r.clave !== await sha(rq.headers.get('x-clave') || '')) throw new Bad('Solo quien lo subió puede borrarlo.', 403);
   await wipe(env, slug); return json({ ok: true });
 }
+// quién lo abrió en el Studio o lo bajó: uno por persona, y el autor no cuenta. No pide cuenta ni molesta si falla
+async function uso(rq, env, slug) {
+  const t = await one(env, slug), yo = await quienEs(rq, env), me = yo ? yo.id : await who(rq, env); if (yo && t.miembro === yo.num) return json({ ok: true });
+  if (await spend(env, 'usar:' + me) > 200) return json({ ok: true });
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO votos (slug, tipo, quien, creado) VALUES (?, 'uso', ?, ?)").bind(slug, me, Date.now()).run();
+  if (r.meta.changes) await env.DB.prepare('UPDATE triggers SET usos = usos + 1 WHERE slug = ?').bind(slug).run(); return json({ ok: true });
+}
+// los que más aportan: primero cuenta lo comprobado, para que no gane el que sube por subir
+const aportes = async env => json((await env.DB.prepare(`SELECT p.num, p.nombre, COUNT(*) AS n, SUM(t.pruebas > t.fallas) AS ok, SUM(t.usos) AS usos FROM triggers t JOIN personas p ON p.num = t.persona WHERE t.visibilidad = 'publico' AND t.estado = 'visible' GROUP BY p.num ORDER BY ok DESC, n DESC, usos DESC, p.num LIMIT 30`).all()).results);
+
+/* ---------- pedidos ---------- */
+const PED = 'id, ficha, marca, modelo, anio, motor, ecu, nota, autor, n, cumplido, creado, (SELECT COUNT(*) FROM triggers t WHERE t.ficha = pedidos.ficha AND t.estado = \'visible\') AS hay';
+async function pedidos(rq, env) {
+  const yo = await quienEs(rq, env), { results } = await env.DB.prepare(`SELECT ${PED}, quien FROM pedidos ORDER BY cumplido IS NOT NULL, n DESC, creado DESC LIMIT 200`).all();
+  const mios = yo ? new Set((await env.DB.prepare("SELECT slug FROM votos WHERE quien = ? AND tipo = 'busco'").bind(yo.id).all()).results.map(x => x.slug)) : new Set();
+  return json(results.map(({ quien, ...p }) => ({ ...p, mio: !!yo && quien === yo.id, busco: mios.has(p.id) })));
+}
+async function pedir(rq, env) {
+  const o = await body(rq, 5000), yo = await quienEs(rq, env, true); if (!yo) await human(rq, env, o.humano);
+  const t = { marca: marca(txt(o.marca, 30)), modelo: txt(o.modelo, 40), anio: txt(o.anio, 12), motor: txt(o.motor, 30), ecu: txt(o.ecu, 40), nota: txt(o.nota, 300) };
+  if (motorClave(t.marca).length < 2 || motorClave(t.motor).length < 2) throw new Bad('Escriba la marca y el motor.'); if (!anios(t.anio)) throw new Bad('Escriba el año así: 1995, o 1993-1997.'); sinEnlaces(t);
+  const f = ficha(t), me = yo ? yo.id : await who(rq, env);
+  const ya = await env.DB.prepare('SELECT id FROM pedidos WHERE ficha = ? AND cumplido IS NULL').bind(f).first(); if (ya) { await busco(env, ya.id, me); return json({ id: ya.id, sumado: true }); }
+  if (!o.igual && await env.DB.prepare(`SELECT 1 FROM triggers WHERE ficha = ? AND ${VISTA}`).bind(f).first()) throw new Bad('De ese motor ya hay triggers. Mírelos primero: si ninguno le sirve, diga en las notas por qué y pídalo igual.', 409, { ficha: f });
+  if (await spend(env, 'pedir:' + me) > 5) throw new Bad('Llegó al límite de pedidos por hoy. Siga mañana.', 429);
+  const id = hex(crypto.getRandomValues(new Uint8Array(8)));
+  await env.DB.batch([env.DB.prepare('INSERT INTO pedidos (id, ficha, marca, modelo, anio, motor, ecu, nota, autor, quien, creado) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id, f, t.marca, t.modelo, t.anio, t.motor, t.ecu, t.nota, yo ? yo.nombre : 'Anónimo', me, Date.now()),
+    env.DB.prepare("INSERT OR IGNORE INTO votos (slug, tipo, quien, creado) VALUES (?, 'busco', ?, ?)").bind(id, me, Date.now())]);
+  return json({ id }, 201);
+}
+async function busco(env, id, me) {
+  await env.DB.prepare("INSERT OR IGNORE INTO votos (slug, tipo, quien, creado) VALUES (?, 'busco', ?, ?)").bind(id, me, Date.now()).run();
+  return env.DB.prepare("UPDATE pedidos SET n = (SELECT COUNT(*) FROM votos WHERE slug = ?1 AND tipo = 'busco') WHERE id = ?1").bind(id).run();
+}
+const borraPedido = (env, id) => env.DB.batch([env.DB.prepare('DELETE FROM pedidos WHERE id = ?').bind(id), env.DB.prepare("DELETE FROM votos WHERE slug = ? AND tipo = 'busco'").bind(id)]);
+async function unPedido(rq, env, id, que) {
+  const yo = await quienEs(rq, env, true); if (!yo && que) await human(rq, env, (await body(rq, 5000)).humano);
+  const me = yo ? yo.id : await who(rq, env), p = await env.DB.prepare('SELECT quien FROM pedidos WHERE id = ?').bind(id).first(); if (!p) throw new Bad('Ese pedido ya no está.', 404);
+  if (que) { if (await spend(env, 'votar:' + me) > 60) throw new Bad('Demasiados avisos por hoy.', 429); await busco(env, id, me); } else { if (p.quien !== me) throw new Bad('Solo quien lo pidió puede borrarlo.', 403); await borraPedido(env, id); }
+  return json({ ok: true });
+}
+
 async function admin(rq, env, u) {
-  if (!env.ADMIN || await sha(rq.headers.get('authorization') || '') !== await sha('Bearer ' + env.ADMIN)) throw new Bad('No autorizado.', 401);
+  if (!env.ADMIN || env.ADMIN.length < 16 || await sha(rq.headers.get('authorization') || '') !== await sha('Bearer ' + env.ADMIN)) { if (env.ADMIN && await spend(env, 'admin:' + await who(rq, env)) > 20) throw new Bad('Demasiados intentos.', 429); throw new Bad('No autorizado.', 401); }
   if (rq.method === 'GET') return json((await env.DB.prepare("SELECT slug, nombre, autor, nota, estado, creado, (SELECT COUNT(*) FROM votos v WHERE v.slug = triggers.slug AND tipo = 'reporte') AS reportes FROM triggers WHERE estado != 'visible' OR reportes > 0 ORDER BY creado DESC LIMIT 100").all()).results);
   const o = await body(rq, 2000), slug = txt(o.slug, 80);
-  if (o.accion === 'borrar') await wipe(env, slug);
+  if (o.accion === 'borrar') await wipe(env, slug); else if (o.accion === 'borrar-pedido') await borraPedido(env, slug);
   else if (o.accion === 'mostrar') await env.DB.batch([env.DB.prepare("UPDATE triggers SET estado = 'visible' WHERE slug = ?").bind(slug), env.DB.prepare("DELETE FROM votos WHERE slug = ? AND tipo = 'reporte'").bind(slug)]);
   else if (o.accion === 'ocultar') await env.DB.prepare("UPDATE triggers SET estado = 'revision' WHERE slug = ?").bind(slug).run();
   else throw new Bad('Acción desconocida.');
@@ -148,12 +195,18 @@ export function reading(t) {
 
 /* ---------- rutas ---------- */
 async function route(rq, env) {
-  const u = new URL(rq.url), p = u.pathname, m = rq.method, s = p.match(/^\/api\/triggers\/([a-z0-9-]{3,80})(?:\/(probado|reporte|foto))?$/);
+  const u = new URL(rq.url), p = u.pathname, m = rq.method, s = p.match(/^\/api\/triggers\/([a-z0-9-]{3,80})(?:\/(probado|reporte|foto|uso))?$/), pe = p.match(/^\/api\/pedidos\/([a-f0-9]{16})(\/busco)?$/);
   // un pedido que escribe tiene que venir de esta misma web
   if (m !== 'GET' && m !== 'HEAD') { const o = rq.headers.get('origin'); if (o && o !== u.origin) throw new Bad('Origen no permitido.', 403); }
+  // freno por conexión: que nadie agote solo la base de datos gratis de todos
+  if (p.startsWith('/api/') && env.FRENO) { const ip = rq.headers.get('cf-connecting-ip'); if (ip && !(await env.FRENO.limit({ key: red(ip) })).success) throw new Bad('Demasiados pedidos seguidos. Espere un minuto.', 429); }
   if (p === '/api/estado') return json({ ia: !!env.ANTHROPIC_API_KEY, sitekey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITEKEY || null : null, ...await estadoCuenta(rq, env) });
   if (p.startsWith('/api/cuenta')) return rutasCuenta(rq, env, p, m, async num => (await env.DB.prepare(`SELECT ${COLS} FROM triggers WHERE persona = ? AND estado = 'visible' ORDER BY creado DESC LIMIT 200`).bind(num).all()).results.map(out));
   if (p === '/api/indice' && m === 'GET') return indice(env);
+  if (p === '/api/aportes' && m === 'GET') return aportes(env);
+  if (p === '/api/pedidos' && m === 'GET') return pedidos(rq, env);
+  if (p === '/api/pedidos' && m === 'POST') return pedir(rq, env);
+  if (pe && m === (pe[2] ? 'POST' : 'DELETE')) return unPedido(rq, env, pe[1], !!pe[2]);
   if (p === '/api/triggers' && m === 'GET') return list(env, u);
   if (p === '/api/triggers' && m === 'POST') return create(rq, env);
   if (p === '/api/analizar' && m === 'POST') return analyze(rq, env);
@@ -163,6 +216,7 @@ async function route(rq, env) {
     return new Response(Uint8Array.from(atob(f.jpg), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'", 'cache-control': 'public, max-age=3600' } });
   }
   if (s && s[2] === 'probado' && m === 'POST') return probar(rq, env, s[1]);
+  if (s && s[2] === 'uso' && m === 'POST') return uso(rq, env, s[1]);
   if (s && s[2] === 'reporte' && m === 'POST') return vote(rq, env, s[1], s[2]);
   if (s && !s[2] && m === 'GET') return json({ ...await one(env, s[1]), ensayos: await ensayos(env, s[1]) });
   if (s && !s[2] && m === 'DELETE') return remove(rq, env, s[1]);

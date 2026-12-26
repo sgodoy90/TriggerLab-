@@ -15,7 +15,7 @@ before(async () => {
   ms = http.createServer((q, r) => { let b = ''; q.on('data', c => (b += c)).on('end', () => { if (roto) { r.writeHead(500); return r.end('{}'); } buzon.push({ h: q.headers, u: q.url, ...JSON.parse(b) }); r.end('{"id":"1"}'); }); }).listen(8796, '127.0.0.1');
   const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'triggerlab', '--local', '--persist-to', st, '--file', 'worker/schema.sql'], { cwd, env });
-  w = spawn('npx', ['wrangler', 'dev', '--port', '8795', '--inspector-port', '9345', '--ip', '127.0.0.1', '--persist-to', st, '--var', 'SAL:s', '--var', 'CORREO_KEY:k', '--var', 'CORREO_DE:Trigger Lab <a@b.test>', '--var', 'CORREO_URL:http://127.0.0.1:8796'], { cwd, env, detached: true });
+  w = spawn('npx', ['wrangler', 'dev', '--port', '8795', '--inspector-port', '9345', '--ip', '127.0.0.1', '--persist-to', st, '--var', 'SAL:s', '--var', 'CODIGOS_POR_RED:100', '--var', 'CORREO_KEY:k', '--var', 'CORREO_DE:Trigger Lab <a@b.test>', '--var', 'CORREO_URL:http://127.0.0.1:8796'], { cwd, env, detached: true });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(U + '/api/estado')).ok) return; } catch {} await new Promise(r => setTimeout(r, 500)); }
   throw new Error('el servidor no arrancó');
 }, { timeout: 90000 });
@@ -57,4 +57,27 @@ test('borrar la cuenta quita correo y nombre; lo publicado queda anónimo', asyn
 test('si el correo falla se avisa y se puede pedir otra vez; pedidos de otra web, no', async () => {
   roto = true; assert.equal((await pide('POST', '/api/cuenta/codigo', { correo: 'leo@taller.test' })).s, 502); roto = false; assert.equal((await pide('POST', '/api/cuenta/codigo', { correo: 'leo@taller.test' })).s, 200);
   assert.equal((await J('/api/cuenta/salir', { method: 'POST', body: '{}', headers: { origin: 'https://otra.web' } })).s, 403);
+});
+
+test('pedidos: se suman, se resuelven solos y solo los borra quien los hizo', async () => {
+  const a = await alta('pia@taller.test', 'Pía'), b = await alta('teo@taller.test', 'Teo'), o = { marca: 'mazda', motor: 'B6-ZE', nota: 'Miata' };
+  assert.equal((await pide('POST', '/api/pedidos', o)).s, 401); assert.equal((await pide('POST', '/api/pedidos', { marca: 'Mazda' }, a.c)).s, 400); assert.equal((await pide('POST', '/api/pedidos', { ...o, nota: 'vea www.spam.com' }, a.c)).s, 400);
+  const p = await pide('POST', '/api/pedidos', o, a.c); assert.equal(p.s, 201); assert.equal((await pide('POST', '/api/pedidos', { marca: 'Mazda', motor: 'b6ze' }, b.c)).j.sumado, true);
+  let l = (await pide('GET', '/api/pedidos', undefined, a.c)).j; assert.deepEqual([l[0].n, l[0].mio, l[0].busco, l[0].autor], [2, true, true, 'Pía']); assert.ok(!('quien' in l[0]));
+  assert.equal((await pide('DELETE', '/api/pedidos/' + p.j.id, undefined, b.c)).s, 403);
+  const t = await pide('POST', '/api/triggers', T({ marca: 'Mazda', motor: 'B6ZE' }), b.c); l = (await J('/api/pedidos')).j; assert.equal(l[0].cumplido, t.j.slug);
+  assert.equal((await pide('POST', '/api/pedidos', o, a.c)).s, 409, 'ya hay de ese motor'); assert.equal((await pide('POST', '/api/pedidos', { ...o, igual: true }, a.c)).s, 201);
+  assert.equal((await pide('DELETE', '/api/pedidos/' + p.j.id, undefined, a.c)).s, 200);
+});
+test('usos: uno por persona y el autor no cuenta; la lista de aportes no muestra correos', async () => {
+  const a = await alta('uma@taller.test', 'Uma'), b = await alta('raf@taller.test', 'Raf'), t = await pide('POST', '/api/triggers', T({ motor: '5A-FE' }), a.c), P = `/api/triggers/${t.j.slug}/uso`;
+  for (const c of [a.c, b.c, b.c, undefined, undefined]) assert.equal((await pide('POST', P, {}, c)).s, 200); assert.equal((await J('/api/triggers/' + t.j.slug)).j.usos, 2);
+  const l = (await J('/api/aportes')).j, u = l.find(x => x.nombre === 'Uma'); assert.deepEqual([u.n, u.usos], [1, 2]); assert.ok(!JSON.stringify(l).includes('@')); assert.equal((await J('/api/triggers?miembro=' + u.num)).j.triggers.length, 1);
+});
+test('nombres que imitan a otro, cookie en https y freno por conexión', async () => {
+  await pide('POST', '/api/cuenta/codigo', { correo: 'imi@taller.test' }); const n = codigo(), e = nombre => pide('POST', '/api/cuenta/entrar', { correo: 'imi@taller.test', codigo: n, nombre });
+  assert.equal((await e('Сarlos')).s, 400, 'C rusa'); assert.equal((await e('ana  ruíz')).s < 500, true); assert.equal((await pide('POST', '/api/cuenta/codigo', { correo: 'imi@taller.test' })).s < 500, true);
+  const m = await import('../worker/index.js'), env = { SAL: 's', FRENO: { limit: async ({ key }) => ({ success: key !== '203.0.113.9' }) } }, q = ip => m.default.fetch(new Request('https://x.test/api/estado', { headers: { 'cf-connecting-ip': ip } }), env);
+  assert.equal((await q('203.0.113.9')).status, 429); assert.equal((await q('203.0.113.8')).status, 200);
+  const salir = await m.default.fetch(new Request('https://x.test/api/cuenta/salir', { method: 'POST', body: '{}' }), { SAL: 's', CORREO_KEY: 'k', CORREO_DE: 'd' }); assert.match(salir.headers.get('set-cookie'), /^__Host-tl_s=; Path=\/; HttpOnly; SameSite=Lax; Max-Age=0; Secure$/);
 });

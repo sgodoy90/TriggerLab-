@@ -5,8 +5,10 @@ import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund } from 
 const DURA = 180 * 864e5, MIN = 6e4;
 const activo = env => !!(env.SAL && env.CORREO_KEY && env.CORREO_DE);
 const azar = n => hex(crypto.getRandomValues(new Uint8Array(n)));
-const galleta = rq => (rq.headers.get('cookie') || '').match(/(?:^|;\s*)tl_s=([a-f0-9]{64})(?:;|$)/)?.[1];
-const pon = (rq, v, s) => ({ 'set-cookie': `tl_s=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${s}${new URL(rq.url).protocol === 'https:' ? '; Secure' : ''}` });
+// en https la cookie lleva __Host-: el navegador no deja que otro subdominio la ponga ni la pise
+const segura = rq => new URL(rq.url).protocol === 'https:', suNombre = rq => segura(rq) ? '__Host-tl_s' : 'tl_s';
+const galleta = rq => (rq.headers.get('cookie') || '').split(/;\s*/).map(x => x.split('=')).find(([k, v]) => k === suNombre(rq) && /^[a-f0-9]{64}$/.test(v || ''))?.[1];
+const pon = (rq, v, s) => ({ 'set-cookie': `${suNombre(rq)}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${s}${segura(rq) ? '; Secure' : ''}` });
 
 // quién tiene la sesión abierta, o null. Con exige, si el registro está activo y no entró, no sigue
 export async function quienEs(rq, env, exige = false) {
@@ -23,7 +25,7 @@ const correoDe = v => { const c = txt(v, 120).toLowerCase(); if (!/^[^\s@<>"',;:
 async function pedir(rq, env) {
   const o = await body(rq, 5000), correo = correoDe(o.correo); await human(rq, env, o.humano);
   const hc = 'correo:' + (await sha(env.SAL + '|' + correo)).slice(0, 24), hq = 'codigo:' + await who(rq, env);
-  if (await spend(env, hq) > 12 || await spend(env, hc) > 6) throw new Bad('Pidió demasiados códigos por hoy. Pruebe mañana.', 429);
+  if (await spend(env, hq) > (+env.CODIGOS_POR_RED || 12) || await spend(env, hc) > 6) throw new Bad('Pidió demasiados códigos por hoy. Pruebe mañana.', 429);
   const v = await env.DB.prepare('SELECT vence FROM codigos WHERE correo = ?').bind(correo).first();
   if (v && v.vence - 10 * MIN > Date.now() - MIN) throw new Bad('Le acabamos de mandar un código. Espere un minuto antes de pedir otro.', 429);
   // el plan gratis de Resend manda 100 al día: se avisa antes de pasarse
@@ -35,10 +37,12 @@ async function pedir(rq, env) {
   if (!r?.ok) { console.error('Correo', r?.status, r && (await r.text()).slice(0, 300)); await env.DB.prepare('DELETE FROM codigos WHERE correo = ?').bind(correo).run(); await refund(env, 'codigos'); throw new Bad('No se pudo mandar el correo. Intente de nuevo en un rato.', 502); }
   return json({ ok: true });
 }
-const llave = n => norm(n).replace(/[^a-z0-9]+/g, '');
+const llave = n => norm(n).replace(/[^\p{L}\p{N}]+/gu, '');
 function nombreDe(v) {
   const n = txt(v, 30); if (llave(n).length < 3) throw new Bad('Use un nombre de al menos 3 letras o números.');
   if (/https?:|www\.|@/i.test(n)) throw new Bad('El nombre no puede llevar enlaces ni correos.');
+  // sin mezclar alfabetos: «Сarlos» con С rusa se ve igual que «Carlos» y serviría para hacerse pasar por otro
+  if ([/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u].filter(r => r.test(n)).length > 1) throw new Bad('Use letras de un solo alfabeto en el nombre.');
   if (/^(triggerlab|speedtech|admin|administrador|soporte|anonimo)/.test(llave(n))) throw new Bad('Ese nombre está reservado.');
   return n;
 }
@@ -71,13 +75,13 @@ export async function rutasCuenta(rq, env, p, m, susTriggers) {
   if (p === '/api/cuenta' && m === 'GET') return json({ yo: ver(yo), triggers: await susTriggers(yo.num) });
   if (p === '/api/cuenta' && m === 'PUT') {
     const nombre = nombreDe((await body(rq, 2000)).nombre);
-    try { await env.DB.batch([env.DB.prepare('UPDATE personas SET nombre = ?, llave = ? WHERE num = ?').bind(nombre, llave(nombre), yo.num), env.DB.prepare('UPDATE triggers SET autor = ? WHERE persona = ?').bind(nombre, yo.num), env.DB.prepare('UPDATE ensayos SET autor = ? WHERE quien = ?').bind(nombre, yo.id)]); } catch (e) { unico(e); }
+    try { await env.DB.batch([env.DB.prepare('UPDATE personas SET nombre = ?, llave = ? WHERE num = ?').bind(nombre, llave(nombre), yo.num), env.DB.prepare('UPDATE triggers SET autor = ? WHERE persona = ?').bind(nombre, yo.num), env.DB.prepare('UPDATE ensayos SET autor = ? WHERE quien = ?').bind(nombre, yo.id), env.DB.prepare('UPDATE pedidos SET autor = ? WHERE quien = ?').bind(nombre, yo.id)]); } catch (e) { unico(e); }
     return json({ yo: ver({ ...yo, nombre }) });
   }
   // borrar la cuenta: se van el correo, el nombre y las sesiones; lo publicado queda, sin nombre
   if (p === '/api/cuenta' && m === 'DELETE') {
     await env.DB.batch([env.DB.prepare('DELETE FROM sesiones WHERE num = ?').bind(yo.num), env.DB.prepare('DELETE FROM codigos WHERE correo = ?').bind(yo.correo), env.DB.prepare("UPDATE triggers SET persona = NULL, autor = 'Anónimo' WHERE persona = ?").bind(yo.num),
-      env.DB.prepare("UPDATE ensayos SET autor = 'Anónimo' WHERE quien = ?").bind(yo.id), env.DB.prepare('DELETE FROM personas WHERE num = ?').bind(yo.num)]);
+      env.DB.prepare("UPDATE ensayos SET autor = 'Anónimo' WHERE quien = ?").bind(yo.id), env.DB.prepare("UPDATE pedidos SET autor = 'Anónimo' WHERE quien = ?").bind(yo.id), env.DB.prepare('DELETE FROM personas WHERE num = ?').bind(yo.num)]);
     return json({ ok: true }, 200, pon(rq, '', 0));
   }
   throw new Bad('No existe.', 404);

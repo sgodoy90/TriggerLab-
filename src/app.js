@@ -566,7 +566,7 @@ const Ed = {
     const it = Lib.upsertUser(this.p, this.srcKind === 'user' ? this.srcId : null);
     this.srcId = it.id; this.srcKind = 'user'; this.dirty = false;
     Lib.selId = it.id; Lib.render();
-    toast(`Guardado en Mis patrones: ${patName(it)}`);
+    toast(`Guardado en Mis patrones: ${patName(it)}`); Com.ofrece(it);
     return true;
   },
 };
@@ -614,7 +614,7 @@ const Gen = {
       this.cfg.cam.on = true; this.pulsesUI(); this.compute();
     };
     $('#gToEditor').onclick = () => this.res && Ed.open({ ...this.pattern() }, { dirty: true });
-    $('#gSave').onclick = () => { if (!this.res) return; const it = Lib.upsertUser(this.pattern()); toast(`Guardado en Mis patrones: ${patName(it)}`); };
+    $('#gSave').onclick = () => { if (!this.res) return; const it = Lib.upsertUser(this.pattern()); toast(`Guardado en Mis patrones: ${patName(it)}`); Com.ofrece(it); };
     $('#gDownload').onclick = () => this.res && download(Core.fileNameYC(this.pattern()), Core.serializeYC(this.pattern()));
     $('#gName').addEventListener('input', e => { const v = Core.toAscii(e.target.value).slice(0, 17); if (v !== e.target.value) e.target.value = v; });
     sel.value = '4afe'; this.load('4afe');
@@ -2492,7 +2492,7 @@ const Fw = {
     const r = await this.cmd(`PUT ${dest} ${p.cycle} ${p.n} ${hex} ${name}`, /^(OK PUT|ERR)/, 6000);
     const ok = r.some(l => l.startsWith('OK PUT'));
     toast(ok ? `Guardado en la posición ${dest} del equipo` : 'No se guardó: ' + (r.find(l => l.startsWith('ERR')) || 'sin respuesta').replace(/^ERR (PUT )?/, ''), ok ? 'ok' : 'bad', 6000);
-    if (ok) { this.psel = dest; this.readPats(); }
+    if (ok) { this.psel = dest; this.readPats(); Com.ofrece(p); }
   },
   // ---- actualización por USB con el cargador Trigger Lab ----
   async update(bin, label) {
@@ -2949,6 +2949,19 @@ const Com = {
     } catch { if (me !== this.seq) return; if (!mas) this.items = []; this.nota = 'No se pudo consultar la biblioteca. Revise la conexión a internet.'; }
     if (Lib.cat === 'Comunidad') Lib.render();
   },
+  /* rueda guardada o mandada al equipo que no está en ninguna biblioteca: se ofrece compartirla. Una sola vez por rueda, y nunca se manda sola */
+  async ofrece(p) {
+    if (!this.on || this.ofreciendo || new Set(p.d).size < 2) return; const q = { n: p.n, d: p.d.slice(0, p.n), cycle: p.cycle || 720 }, f = Core.wheelLabel(q).label + ':' + q.n + ':' + q.d.reduce((a, v) => (a * 31 + v) >>> 0, 7);
+    const vistos = store.get('tl.ofrecidas', []); if (vistos.includes(f)) return;
+    if (Lib.items.some(i => i.src === 'std' && Core.parecido(i, q))) return;
+    this.ofreciendo = true;
+    try {
+      const l = (await this.pide('api/triggers?' + new URLSearchParams({ q: Core.wheelLabel(q).label.split(' ')[0] }))).triggers; if (l.some(t => Core.parecido({ n: t.n, d: t.d, cycle: t.cycle }, q))) return;
+      if ($('#dlg').open) return;
+      store.set('tl.ofrecidas', [...vistos, f].slice(-300));
+      if (await dialog('Esta rueda no está en la biblioteca', h('div', {}, h('p', { style: 'margin:0 0 10px' }, h('b', {}, patName(p) + ', ' + Core.wheelLabel(q).label + '. '), 'Compártala y le sirve al próximo que tenga esa ECU en el banco. Queda con su nombre.'), h('p', { class: 'small muted', style: 'margin:0' }, 'Se abre el formulario en otra pestaña con la rueda ya puesta. Falta decir de qué motor es. Si no la comparte, no se manda nada.')), [{ label: 'Ahora no', value: false }, { label: 'Compartirla con todos', value: true, pri: true }])) window.open(enlacePublicar(p), '_blank', 'noopener');
+    } catch {} finally { this.ofreciendo = false; }
+  },
   /* actualizar desde la web pide registrarse. Un equipo sin firmware siempre se puede recuperar */
   async puede() {
     if (!this.registro || this.yo || Link.kind === 'boot') return true;
@@ -2959,12 +2972,13 @@ const Com = {
     toast('Todavía no aparece su registro. Termínelo en la otra pestaña y vuelva a presionar Actualizar.', 'warn'); return false;
   },
 };
+const enlacePublicar = p => WEB + '#subir-' + btoa(JSON.stringify({ n: p.n, d: p.d.slice(0, p.n), cycle: p.cycle, en: Core.toAscii(patName(p)) })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 function initWeb() {
   if (!WEB) return;
   const a = $('#goWeb'), b = $('.brand'); a.href = WEB; a.classList.remove('hidden');
   b.style.cursor = 'pointer'; b.title = 'Volver a la portada'; b.onclick = () => a.click();
   const p = $('#btnPub'); p.classList.remove('hidden');
-  p.onclick = () => { if (!Ed.p || !Ed.validate()) return; const o = { n: Ed.p.n, d: Ed.p.d, cycle: Ed.p.cycle, en: patName(Ed.p) }; location.href = WEB + '#subir-' + btoa(JSON.stringify({ ...o, en: Core.toAscii(o.en) })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  p.onclick = () => { if (Ed.p && Ed.validate()) location.href = enlacePublicar(Ed.p); };
 }
 
 /* ===================== trigger recibido desde la web: studio/#t=<base64url de {n,d,en,cycle}> ===================== */

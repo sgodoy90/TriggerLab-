@@ -16,7 +16,7 @@ before(async () => {
   ia = http.createServer((q, r) => { let b = ''; q.on('data', c => (b += c)).on('end', () => { pedido = { h: q.headers, b: JSON.parse(b) }; if (falla) { r.writeHead(529); return r.end('{}'); } r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({ tipo: 'osciloscopio', resumen: 'Dos señales.', nombre: 'Señal ñandú larguísima', senales: [{ rol: 'ckp', x0: 900, y0: 100, x1: -5, y1: 5000, dientes: 36, faltantes: 2 }], rueda: null }) }] })); }); }).listen(8792);
   const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'triggerlab', '--local', '--persist-to', st, '--file', 'worker/schema.sql'], { cwd, env });
-  w = spawn('npx', ['wrangler', 'dev', '--port', '8791', '--inspector-port', '9341', '--ip', '127.0.0.1', '--persist-to', st, '--var', 'ANTHROPIC_API_KEY:x', '--var', 'ANTHROPIC_URL:http://127.0.0.1:8792', '--var', 'IA_POR_PERSONA:2', '--var', 'ADMIN:jefe', '--var', 'SAL:s'], { cwd, env, detached: true });
+  w = spawn('npx', ['wrangler', 'dev', '--port', '8791', '--inspector-port', '9341', '--ip', '127.0.0.1', '--persist-to', st, '--var', 'ANTHROPIC_API_KEY:x', '--var', 'ANTHROPIC_URL:http://127.0.0.1:8792', '--var', 'IA_POR_PERSONA:2', '--var', 'ADMIN:jefe-de-la-prueba', '--var', 'SAL:s'], { cwd, env, detached: true });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(U + '/api/estado')).ok) return; } catch {} await new Promise(r => setTimeout(r, 500)); }
   throw new Error('el servidor no arrancó');
 }, { timeout: 90000 });
@@ -52,7 +52,7 @@ test('probado en ECU: pide el número, uno por persona, se corrige y se ve en cu
 test('un reporte por persona, y moderación', async () => {
   const { j: { slug } } = await post('/api/triggers', otro());
   assert.equal((await post(`/api/triggers/${slug}/reporte`, {})).j.ya, false); assert.equal((await post(`/api/triggers/${slug}/reporte`, {})).j.ya, true);
-  assert.equal((await J('/api/admin')).s, 401); const H = { authorization: 'Bearer jefe' }; assert.equal((await J('/api/admin', { headers: H })).j[0].reportes, 1);
+  assert.equal((await J('/api/admin')).s, 401); const H = { authorization: 'Bearer jefe-de-la-prueba' }; assert.equal((await J('/api/admin', { headers: H })).j[0].reportes, 1);
   await post('/api/admin', { slug, accion: 'ocultar' }, H); assert.equal((await J('/api/triggers/' + slug)).s, 404);
 });
 test('IA: pedido correcto, respuesta saneada, límite y reintegro si falla', async () => {

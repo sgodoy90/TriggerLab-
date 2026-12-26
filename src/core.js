@@ -393,6 +393,20 @@ const Core = (() => {
   };
 })();
 
+/* Señales distintas de un patrón (cigüeñal primero), sin las copias Hall/magnética, y si dos patrones son el mismo trigger
+ * aunque vengan girados, con otra resolución o en otros canales. Tolera los bordes de una medición. */
+Core.senales = p => {
+  const used = [1, 2, 3, 4, 5, 6].filter(c => p.d.some(v => Core.bit(v, c))), out = [];
+  for (const c of used) if (!out.some(o => p.d.every(v => Core.bit(v, o) === Core.bit(v, c)))) out.push(c);
+  const k = Core.wheelLabel(p).crank; return out.sort((a, b) => (b === k) - (a === k)).slice(0, 3);
+};
+Core.parecido = (a, b) => {
+  const sa = Core.senales(a), sb = Core.senales(b); if (!sa.length || sa.length !== sb.length) return false;
+  const T = 720, m = (p, c) => Uint8Array.from({ length: T }, (_, i) => Core.bit(p.d[Math.floor((i % p.cycle) / p.cycle * p.n)], c) ? 1 : 0), A = sa.map(c => m(a, c)), B = sb.map(c => m(b, c)), lim = T * sa.length * 0.03;
+  for (let s = 0; s < T; s++) { let e = 0; for (let k = 0; k < A.length && e <= lim; k++) for (let i = 0; i < T; i++) e += A[k][i] ^ B[k][(i + s) % T]; if (e <= lim) return true; }
+  return false;
+};
+
 /* ===== Biblioteca estándar (generada por código, nombres de uso común) =====
  * Convención "N-M": N posiciones en la rueda, M dientes faltantes (60-2 = 58 dientes reales).
  * El software original del YC600 usa la notación inversa "58+2" para la misma rueda.

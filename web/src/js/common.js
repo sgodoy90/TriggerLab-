@@ -24,7 +24,7 @@ export const Srv = { on: false, ia: false, sitekey: null, registro: false, yo: n
 export async function api(path, opt = {}) {
   const r = await fetch('/api/' + path, { ...opt, headers: { ...(opt.body ? { 'content-type': 'application/json' } : {}), ...opt.headers } });
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j) { if (j?.registro) Srv.yo = null; throw Object.assign(new Error(j?.error || 'El servidor no respondió. Intente de nuevo.'), { ya: j?.ya, registro: j?.registro }); }
+  if (!r.ok || !j) { if (j?.registro) Srv.yo = null; throw Object.assign(new Error(j?.error || 'El servidor no respondió. Intente de nuevo.'), { ya: j?.ya, ficha: j?.ficha, registro: j?.registro }); }
   return j;
 }
 export const ready = api('estado').then(e => Object.assign(Srv, e, { on: true })).catch(() => Srv);
@@ -62,18 +62,7 @@ export const BASE = LIBRARY.map(l => {
 });
 
 const runs = (p, ch) => { const o = []; let s = -1; for (let i = 0; i <= p.n; i++) { const b = i < p.n && Core.bit(p.d[i], ch); if (b && s < 0) s = i; if (!b && s >= 0) { o.push([s, i]); s = -1; } } return o; };
-export function signals(p) {
-  const used = [1, 2, 3, 4, 5, 6].filter(c => p.d.some(v => Core.bit(v, c))), out = [];
-  for (const c of used) if (!out.some(o => p.d.every(v => Core.bit(v, o) === Core.bit(v, c)))) out.push(c);
-  const k = Core.wheelLabel(p).crank; return out.sort((a, b) => (b === k) - (a === k)).slice(0, 3);
-}
-// ¿es el mismo trigger aunque venga girado, con otra resolución o en otros canales? Tolera los bordes de una medición
-export function parecido(a, b) {
-  const sa = signals(a), sb = signals(b); if (sa.length !== sb.length) return false;
-  const T = 720, m = (p, c) => Uint8Array.from({ length: T }, (_, i) => Core.bit(p.d[Math.floor((i / T * 720 % p.cycle) / p.cycle * p.n)], c) ? 1 : 0), A = sa.map(c => m(a, c)), B = sb.map(c => m(b, c)), lim = T * sa.length * 0.03;
-  for (let s = 0; s < T; s++) { let e = 0; for (let k = 0; k < A.length && e <= lim; k++) for (let i = 0; i < T; i++) e += A[k][i] ^ B[k][(i + s) % T]; if (e <= lim) return true; }
-  return false;
-}
+export const signals = p => Core.senales(p), parecido = (a, b) => Core.parecido(a, b);
 const NS = 'http://www.w3.org/2000/svg';
 const S = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 // La rueda de un patrón: corona = cigüeñal, anillos interiores = levas. Es su «cara» en toda la web.

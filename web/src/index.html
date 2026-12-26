@@ -86,7 +86,7 @@
 
 <!-- ================= CONVERTIR ================= -->
 <div class="view" id="convertir" hidden>
-  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto o captura de la pantalla, el archivo del osciloscopio (PicoScope, Rigol, Siglent, Keysight, Tektronix, LeCroy, USB Autoscope, MT Pro, CSV o WAV) o la foto de una rueda fónica. Todo se mide en su navegador.</p></div>
+  <div class="pagehead"><h1>De una captura a un trigger</h1><p>Sirve una foto o captura de la pantalla, el archivo del osciloscopio (PicoScope, Rigol, Siglent, Keysight, Tektronix, LeCroy, USB Autoscope, MT Pro, CSV o WAV) o la foto de una rueda fónica. Todo se mide en su navegador.</p><p><b>Es gratis, a cambio de compartir:</b> la rueda que saque queda en la biblioteca para todos, con su nombre.</p></div>
   <div class="work">
     <div class="bench" id="bench">
       <div class="drop" id="drop">
@@ -104,10 +104,13 @@
 <!-- ================= COMUNIDAD ================= -->
 <div class="view" id="comunidad" hidden>
   <div class="pagehead"><h1>Triggers de la comunidad</h1><p>Ordenados por marca y motor. Cada uno dice si alguien ya lo probó en una ECU real, y en cuál.</p></div>
-  <div class="find"><input type="search" id="q" placeholder="4A-FE, Honda, 36-2, 89661…" aria-label="Buscar triggers"><a class="btn ink" href="#convertir">Agregar una rueda</a>
+  <nav class="sub" id="subnav" aria-label="Comunidad"><a href="#comunidad">Triggers</a><a href="#pedidos">Pedidos</a><a href="#aportes">Quién aporta</a></nav>
+  <div class="find" id="buscar"><input type="search" id="q" placeholder="4A-FE, Honda, 36-2, 89661…" aria-label="Buscar triggers"><a class="btn ink" href="#convertir">Agregar una rueda</a>
     <div class="filt"><select id="fMar" aria-label="Marca"></select><select id="fMot" aria-label="Motor" disabled></select><input type="text" id="fAni" inputmode="numeric" maxlength="4" placeholder="Año" aria-label="Año"></div><div class="tabs" id="tipos" role="group" aria-label="Tipo"></div></div>
   <p class="note" id="comNote" role="status"></p>
+  <div class="acts" style="padding:0 var(--g) 18px"><button class="btn big ink" id="pedir" hidden>Pedir un trigger</button></div>
   <div id="grid"></div>
+  <div id="lista" hidden></div>
   <button class="btn big line more" id="more" hidden>Ver más</button>
 </div>
 
@@ -118,13 +121,14 @@
     <h2>Qué se guarda</h2>
     <p>No hay publicidad ni programas que lo sigan. Buscar y bajar triggers no pide cuenta. Si comparte uno, se guarda lo que escribió en el formulario, el patrón y, solo si usted la adjunta, la captura.</p>
     <p><b>Si se registra</b>, se guardan su correo, el nombre que eligió, su número de miembro y la fecha. El nombre y el número los ve todo el mundo en lo que publique; el correo, nadie. Se usa solo para mandarle el código de entrada, y lo envía Resend, el servicio de correo. No hay contraseñas. Para recordar la sesión se usa una sola cookie, que dura 180 días o hasta que salga. Desde su cuenta puede borrarla cuando quiera: se van el correo y el nombre, y lo que publicó queda como «Anónimo».</p>
-    <p>Su dirección IP no se guarda. Se guarda una huella hecha a partir de ella, que sirve para poner límites diarios y para contar uno solo por persona en «Lo probé en una ECU» y en «Reportar». Los contadores diarios se borran a la semana; la de esos dos avisos dura lo que dure el trigger.</p>
-    <p>«Guardar para mí» deja el trigger en su navegador, no en el servidor. El Studio también trabaja en su computadora: sus patrones y lo que habla con el equipo no salen de ahí.</p>
+    <p>Su dirección IP no se guarda. Se guarda una huella hecha a partir de ella, que sirve para poner límites diarios y para contar uno solo por persona en los usos y los avisos de quien no tiene cuenta. Los contadores diarios se borran a la semana; la de esos dos avisos dura lo que dure el trigger.</p>
+    <p>El Studio trabaja en su computadora: sus patrones y lo que habla con el equipo no salen de ahí. Cuando guarda una rueda que no está en la biblioteca, le pregunta si la quiere compartir; si dice que no, no se manda nada.</p>
+    <p>Se cuenta cuántas personas abren o bajan cada trigger, una vez por persona. No se muestra quiénes.</p>
     <h2>Las imágenes y la IA</h2>
     <p>Medir una captura ocurre en su navegador. La imagen sale de su computadora solo en dos casos. Si la adjunta al compartir, se guarda con el trigger. Si pulsa «Analizar con IA», se envía a la API de Claude, de Anthropic, que la procesa según sus propias condiciones, y esta web no la guarda. No suba imágenes con datos personales, placas ni números de chasis.</p>
     <p>La web y su base de datos funcionan en Cloudflare, que como cualquier alojamiento ve las conexiones. Al compartir o avisar puede aparecer su comprobación contra robots.</p>
     <h2>Lo que comparte</h2>
-    <p>Comparta solo lo que sea suyo o pueda compartir. Todo lo que se publica aquí lo ve todo el mundo, con la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>: cualquiera puede usarlo, cambiarlo y volver a compartirlo, también para vender, si nombra al autor y mantiene la misma licencia. Lo que no quiera hacer público, déjelo en «Guardar para mí»: eso no sale de su computadora.</p>
+    <p>Comparta solo lo que sea suyo o pueda compartir. Todo lo que se publica aquí lo ve todo el mundo, con la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>: cualquiera puede usarlo, cambiarlo y volver a compartirlo, también para vender, si nombra al autor y mantiene la misma licencia. Lo que no quiera hacer público, guárdelo en el Studio sin publicarlo: eso no sale de su computadora.</p>
     <p>Puede borrarlo de aquí cuando quiera desde «Los míos»; quien ya lo haya copiado puede seguir usándolo. Lo que otros reporten se puede ocultar o borrar.</p>
     <h2>Úselo con criterio</h2>
     <p>Los triggers los suben personas y pueden tener errores. «Probado» quiere decir que alguien contó que le funcionó en esa ECU, no que Trigger Lab lo garantice. Pruébelos en una ECU de banco, nunca en un vehículo en marcha. El firmware y el Studio se entregan sin garantía, como dice la licencia GPL-3.0. Grabar el firmware borra el de fábrica para siempre.</p>

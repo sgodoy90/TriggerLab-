@@ -5,7 +5,7 @@ import { asegura } from './cuenta.js';
 export const mine = { all: () => store.get('tl.mios', []), save(l) { return store.set('tl.mios', l); }, add(p) { return this.save([p, ...this.all().filter(x => x.id !== p.id)]); }, del(id) { this.save(this.all().filter(x => x.id !== id)); } };
 const TIPOS = [['', 'Todos'], ['Cigüeñal', 'Cigüeñal'], ['Cigüeñal + leva', 'Con leva'], ['Distribuidor', 'Distribuidor'], ['probados', 'Probados'], ['genericas', 'Genéricas'], ['mios', 'Los míos']];
 export const veh = t => [t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' ');
-const S = { tipo: '', q: '', marca: '', ficha: '', anio: '', list: [], next: 0, seq: 0, indice: [] };
+const S = { tipo: '', q: '', miembro: 0, quien: '', marca: '', ficha: '', anio: '', list: [], next: 0, seq: 0, indice: [] };
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const hay = t => norm([t.nombre, t.titulo, t.nota, t.probado, veh(t), t.ecu, t.autor, wheelName(t)].join(' '));
 
@@ -55,28 +55,35 @@ async function refrescaIndice() {
   let srv = []; if (Srv.on) try { srv = await api('indice'); } catch {}
   S.indice = [...b.values(), ...srv]; menus();
 }
+// abrir la lista ya filtrada, desde un pedido o desde la lista de aportes
+const limpia = () => { Object.assign(S, { tipo: '', q: '', marca: '', ficha: '', anio: '', miembro: 0, quien: '' }); $('#q').value = $('#fAni').value = ''; $$('#tipos button').forEach((b, i) => b.setAttribute('aria-pressed', String(!i))); menus(); };
+const ir = () => (location.hash === '#comunidad' ? load() : (location.hash = '#comunidad'));
+export function verFicha(m, f) { limpia(); S.marca = marca(m); S.ficha = f; menus(); ir(); }
+export function verMiembro(num, nombre) { $('#dlg').close(); limpia(); S.miembro = num; S.quien = nombre; ir(); }
+// abrirlo o bajarlo cuenta como uso; es un aviso suelto: si falla no pasa nada
+const usado = t => { if (t.slug && !t.base && Srv.on && !(Srv.yo && t.miembro === Srv.yo.num)) fetch('/api/triggers/' + t.slug + '/uso', { method: 'POST', body: '{}', keepalive: true }).catch(() => {}); };
 export async function load(more = false) {
   const me = ++S.seq; await ready; if (me !== S.seq) return;
   const words = norm(S.q).split(/\s+/).filter(Boolean), pass = t => words.every(w => hay(t).includes(w) || (motorClave(w).length > 2 && !/^\d+-\d/.test(w) && clave(t).includes(motorClave(w)))) && pasaTipo(t) && pasaFicha(t) && pasaAnio(t);
-  const base = BASE.filter(pass); let note = '', srv = [];
+  const base = S.miembro ? [] : BASE.filter(pass); let note = '', srv = [];
   if (S.tipo === 'mios') {
     let suyos = []; if (Srv.yo) try { suyos = (await api('cuenta')).triggers; } catch {} if (me !== S.seq) return;
     S.list = [...suyos, ...mine.all().filter(m => !suyos.some(s => s.slug === m.slug))].filter(pass).sort(orden); S.next = 0;
-    if (!S.list.length) note = 'Aquí quedan los triggers que publique y los que guarde solo para usted en este navegador. Convierta una captura para empezar.';
+    if (!S.list.length) note = 'Aquí quedan los triggers que publique. Convierta una captura para empezar.';
   } else if (Srv.on) {
     try {
-      const r = await api('triggers?' + new URLSearchParams({ q: S.q, tipo: S.tipo, marca: S.marca, ficha: S.ficha, anio: S.anio, desde: more ? S.next : 0 })); if (me !== S.seq) return;
+      const r = await api('triggers?' + new URLSearchParams({ q: S.q, tipo: S.tipo, marca: S.marca, ficha: S.ficha, anio: S.anio, miembro: S.miembro || '', desde: more ? S.next : 0 })); if (me !== S.seq) return;
       srv = more ? [...S.list.filter(t => !t.base), ...r.triggers] : r.triggers; S.next = r.sigue || 0;
       // si faltan páginas, los de Trigger Lab que van después esperan su turno para no romper el orden
       const tope = S.next ? clave(srv.at(-1)) : null; S.list = [...srv, ...base.filter(t => tope == null || clave(t) <= tope)].sort(orden);
     } catch (e) { S.list = base.sort(orden); S.next = 0; note = 'No se pudieron cargar los triggers de la comunidad. Se muestra la biblioteca de Trigger Lab.'; }
   } else { S.list = base.sort(orden); S.next = 0; note = 'Se muestra la biblioteca de Trigger Lab. Los triggers de la comunidad aparecen cuando el servidor está conectado.'; }
   if (!S.list.length && !note) note = S.q ? `Nada para «${S.q}». Pruebe con el número de la ECU o la rueda (36-2), o suba el suyo.` : 'Nada con esos filtros. Quite el año o el tipo.';
-  $('#comNote').textContent = note; pintaLista(); $('#more').hidden = !S.next;
+  const nada = !S.list.length && S.q; $('#comNote').replaceChildren(...(S.miembro ? [`Triggers de ${S.quien}. `, h('button', { class: 'lk', onclick: () => { limpia(); load(); } }, 'Ver todos')] : [note, ...(nada ? [' ', h('button', { class: 'lk', onclick: () => import('./gente.js').then(g => g.pide()) }, 'Pedirlo a la comunidad')] : [])])); pintaLista(); $('#more').hidden = !S.next;
 }
 export function detail(t) {
-  const rows = [['Vehículo', veh(t)], ['ECU', t.ecu], ['Rueda', wheelName(t)], ['Sensores', t.sensores], ['Ciclo', `${t.cycle}° en ${t.n} pasos`], ['Subido por', t.autor], ['Estado', nivel(t)[1] + (t.probado ? '. ' + t.probado : nivel(t)[0] === 'no' ? '. Pruébelo en banco antes de confiar en él.' : '')]].filter(r => r[1]);
-  const acts = h('div', { class: 'acts' }, h('a', { class: 'btn big ink', href: studioURL(t) }, 'Abrir en el Studio'), h('button', { class: 'btn big', onclick: () => downloadYC(t) }, 'Descargar .yc'));
+  const rows = [['Vehículo', veh(t)], ['ECU', t.ecu], ['Rueda', wheelName(t)], ['Sensores', t.sensores], ['Ciclo', `${t.cycle}° en ${t.n} pasos`], ['Subido por', t.miembro ? h('button', { class: 'lk', onclick: () => verMiembro(t.miembro, t.autor) }, t.autor) : t.autor], ['Uso', t.usos ? (t.usos === 1 ? 'Lo usó 1 persona' : `Lo usaron ${t.usos} personas`) : ''], ['Estado', nivel(t)[1] + (t.probado ? '. ' + t.probado : nivel(t)[0] === 'no' ? '. Pruébelo en banco antes de confiar en él.' : '')]].filter(r => r[1]);
+  const acts = h('div', { class: 'acts' }, h('a', { class: 'btn big ink', href: studioURL(t), onclick: () => usado(t) }, 'Abrir en el Studio'), h('button', { class: 'btn big', onclick: () => { usado(t); downloadYC(t); } }, 'Descargar .yc'));
   const more = h('div', { class: 'acts' });
   if (t.slug && !t.base) {
     const url = location.origin + '/t/' + t.slug;
@@ -87,7 +94,7 @@ export function detail(t) {
   const mio = Srv.yo && t.miembro === Srv.yo.num;
   if (t.id || mio) more.append(h('button', { class: 'lk', onclick: () => remove(t) }, t.clave || mio ? 'Borrar de la comunidad' : 'Borrar'), h('span', {}, ' '), t.slug ? '' : h('button', { class: 'lk', onclick: () => publish(t) }, 'Publicarlo'));
   dialog(h('div', { class: 'dd' }, h('div', { class: 'l' }, wheelSVG(t, 270)), h('div', { class: 'r' }, h('h2', {}, t.nombre), t.titulo ? h('p', {}, t.titulo) : null, stripSVG(t, 30),
-    h('table', {}, h('tbody', {}, rows.map(([a, b]) => h('tr', {}, h('th', { scope: 'row' }, a), h('td', {}, String(b)))))), t.nota ? h('p', { class: 'small' }, t.nota) : null,
+    h('table', {}, h('tbody', {}, rows.map(([a, b]) => h('tr', {}, h('th', { scope: 'row' }, a), h('td', {}, b instanceof Node ? b : String(b)))))), t.nota ? h('p', { class: 'small' }, t.nota) : null,
     t.ensayos?.length ? h('div', { class: 'ens' }, h('h3', {}, 'Pruebas en ECU'), t.ensayos.map(e => h('p', { class: e.ok ? 'ok' : 'mal' }, h('b', {}, (e.ok ? 'Funcionó en ' : 'No funcionó en ') + e.ecu), h('span', {}, [e.vehiculo, e.nota, `${e.autor}, ${new Date(e.creado).toLocaleDateString('es')}`].filter(Boolean).join('. '))))) : null,
     t.foto ? h('img', { class: 'evid', src: '/api/triggers/' + t.slug + '/foto', alt: 'Captura de donde salió el trigger', loading: 'lazy' }) : null, acts, more)));
 }
