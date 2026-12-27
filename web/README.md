@@ -36,8 +36,8 @@ Para montarla en otra cuenta: `npx wrangler d1 create triggerlab`, poner su `dat
 | `ANTHROPIC_API_KEY` | Opcional y se paga por uso: activa «Analizar con IA» |
 
 El dominio **triggerlab.studio** está registrado en Vercel y usa los servidores de nombres de Cloudflare. `hola@triggerlab.studio`
-se reenvía a un correo personal con Email Routing. Para usar otro: `sitio` y `contacto` en `src/config.js`, `CORREO_DE` en
-`wrangler.jsonc` y `--domain` en `package.json`.
+se reenvía a un correo personal con Email Routing. Para usar otro: `sitio` y `contacto` en `src/config.js`, `CORREO_DE` y
+`routes` en `wrangler.jsonc`.
 
 **Registro gratis:** se entra con un código que llega por correo, sin contraseña. Lo manda [Resend](https://resend.com):
 crear la cuenta, verificar ahí el dominio y poner el remitente en `CORREO_DE` (`wrangler.jsonc`). El plan gratis manda 100
