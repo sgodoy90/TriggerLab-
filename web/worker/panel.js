@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Contador de visitas propio, sin cookies ni servicios ajenos, y los datos del panel de quien administra la web.
-import { json, body, txt, who, sha } from './comun.js';
+import { json, body, txt, who, sha, espacio } from './comun.js';
 const PARTES = ['inicio', 'convertir', 'comunidad', 'pedidos', 'studio', 'actualizado'];   // lo que avisa la página; «grabar» y «grabador» los cuenta el servidor
 const diaDe = t => new Date(t - 6 * 36e5).toISOString().slice(0, 10);   // el día de Costa Rica (UTC−6)
 const aparato = ua => /iPhone|iPad/.test(ua) ? 'iPhone o iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'Mac' : /Linux|CrOS/.test(ua) ? 'Linux' : 'Otro';
@@ -26,5 +26,5 @@ export async function panel(env) {
     q("SELECT slug, nombre, autor, nota, estado, creado, (SELECT COUNT(*) FROM votos v WHERE v.slug = triggers.slug AND tipo = 'reporte') AS reportes FROM triggers WHERE estado != 'visible' OR reportes > 0 ORDER BY creado DESC LIMIT 100"),
     q('DELETE FROM visitas WHERE dia < ?1', diaDe(Date.now() - 400 * 864e5)),
   ])).map(x => x.results), en = (l, d, k = 'n') => l.find(x => x.dia === d)?.[k] || 0;
-  return json({ dias: dias.map(d => ({ dia: d, n: en(r[0], d), studio: en(r[0], d, 'studio'), miembros: en(r[1], d), triggers: en(r[2], d) })), partes: r[3], paises: r[4], aparatos: r[5], origenes: r[6], total: r[7][0], gente: r[8], revisar: r[9] });
+  return json({ dias: dias.map(d => ({ dia: d, n: en(r[0], d), studio: en(r[0], d, 'studio'), miembros: en(r[1], d), triggers: en(r[2], d) })), partes: r[3], paises: r[4], aparatos: r[5], origenes: r[6], total: r[7][0], gente: r[8], revisar: r[9], espacio: await espacio(env) });
 }

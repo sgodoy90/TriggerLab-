@@ -2,7 +2,7 @@
 // Servidor de la web de Trigger Lab (Cloudflare Workers + D1). Secretos: SAL, CORREO_KEY, ADMIN, TURNSTILE_SECRET y, si se usa la IA, ANTHROPIC_API_KEY.
 import coreMod from '../../src/core.js';
 import { marca, motorClave, ficha, anios, firma, VARIOS, GEN, DE } from '../src/js/catalogo.js';
-import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund } from './comun.js';
+import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund, espacio } from './comun.js';
 import { quienEs, estadoCuenta, rutasCuenta, esJefe } from './cuentas.js';
 import { anota as anotaVisita, visita, panel } from './panel.js';
 import { red } from './comun.js';
@@ -75,6 +75,8 @@ async function create(rq, env) {
   // todo lo que se sube es público: lo privado se queda en la computadora de cada uno
   const q = [env.DB.prepare('INSERT INTO triggers (slug, nombre, marca, modelo, anio, motor, ecu, sensores, nota, autor, n, d, cycle, tipo, rueda, buscar, visibilidad, clave, creado, ficha, firma, desde, hasta, persona) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(slug, ...Object.values(t), p.n, JSON.stringify(p.d), p.cycle, p.tipo, p.rueda, norm([...Object.values(t), p.rueda].join(' ')), 'publico', await sha(clave), Date.now(), f, fi, desde, hasta, yo ? yo.num : null)];
+  // una captura pesa como cien triggers: cuando la base va por el 80 % se dejan de guardar, y los triggers siguen entrando
+  if (foto && await espacio(env) > 0.8) foto = null;
   if (foto) q.push(env.DB.prepare('INSERT INTO fotos (slug, jpg) VALUES (?, ?)').bind(slug, foto));
   // si alguien lo había pedido, queda resuelto
   if (!gen) q.push(env.DB.prepare('UPDATE pedidos SET cumplido = ? WHERE ficha = ? AND cumplido IS NULL').bind(slug, f));

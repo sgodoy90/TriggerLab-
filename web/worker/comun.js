@@ -35,4 +35,5 @@ export const spend = async (env, que) => {
   return n;
 };
 export const refund = (env, que) => env.DB.prepare('UPDATE usos SET n = n - 1 WHERE dia = ?1 AND que = ?2').bind(today(), que).run();
-
+// parte de la base de datos ya ocupada, de 0 a 1. El plan gratis de D1 da 500 MB por base
+export const espacio = async env => ((await env.DB.prepare('SELECT 1').all()).meta?.size_after || 0) / ((+env.BASE_MB || 500) * 1e6);

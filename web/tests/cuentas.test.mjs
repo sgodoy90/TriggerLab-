@@ -90,7 +90,7 @@ test('visitas: una por persona y por día; el panel solo lo ve quien administra'
   assert.equal((await J('/api/panel')).s, 404); assert.equal((await pide('GET', '/api/panel', undefined, o.c)).s, 404); assert.equal((await pide('GET', '/api/admin', undefined, o.c)).s, 401); assert.equal((await pide('GET', '/api/admin', undefined, j.c)).s, 200);
   await J('/api/estado', { headers: { cookie: j.c } }); await new Promise(r => setTimeout(r, 300)); const p = (await pide('GET', '/api/panel', undefined, j.c)).j, n = Object.fromEntries(p.partes.map(x => [x.que, x.n]));
   assert.deepEqual(n, { inicio: 2, studio: 1, grabar: 1, grabador: 1 }); assert.equal(p.dias.length, 30); assert.equal(p.dias.at(-1).n, 2); assert.equal(p.dias.at(-1).studio, 1); assert.deepEqual(p.origenes, [{ que: 'google.com', n: 1 }]); assert.equal(p.aparatos.length, 2);
-  const yo = p.gente.find(x => x.nombre === 'Jefa'); assert.ok(yo.ultima > 0); assert.equal(yo.correo, 'jefa@taller.test');
+  assert.ok(p.espacio > 0 && p.espacio < .01); const yo = p.gente.find(x => x.nombre === 'Jefa'); assert.ok(yo.ultima > 0); assert.equal(yo.correo, 'jefa@taller.test');
 });
 
 test('con los correos del día agotados se avisa, y quien ya entró sigue igual', async () => {
