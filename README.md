@@ -1,4 +1,7 @@
-<img src="docs/img/marca/trigger-lab-claro.png" alt="Trigger Lab" height="48">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/marca/trigger-lab-oscuro.png">
+  <img src="docs/img/marca/trigger-lab-claro.png" alt="Trigger Lab" height="48">
+</picture>
 
 # Trigger Lab
 
@@ -8,7 +11,7 @@ más de 200 patrones, fallas simuladas, salidas magnéticas bipolares ±12 V, IG
 
 ### 👉 [triggerlab.studio](https://triggerlab.studio)
 
-| | |
+| Dónde | Qué encuentra |
 |---|---|
 | [**Abrir el Studio**](https://triggerlab.studio/studio/) | Funciona en el navegador, no hay que instalar nada. Cuenta gratis, sin contraseña |
 | [**Comunidad**](https://triggerlab.studio/#comunidad) | Triggers por marca y motor, y en qué ECU los probaron |
