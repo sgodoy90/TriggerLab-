@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later · Copyright (C) 2026 Steven Godoy
 // Lee los archivos propios de cada osciloscopio y devuelve columnas [{name, vals}] con .dt (segundos entre muestras).
 // Las estructuras de Rigol, Siglent, Tektronix, Keysight y LeCroy siguen las que documenta RigolWFM, de Scott Prahl
 // (https://github.com/scottprahl/RigolWFM, licencia BSD de 3 cláusulas, copia en licencias/RigolWFM.txt). Las de MT Pro,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later · Copyright (C) 2026 Steven Godoy
 /* ===================== el equipo: el dibujo del YC600 es el equipo conectado =====================
    Su pantalla muestra lo que dice la de verdad (orden SCR), sus botones son los de verdad (orden KEY) y sus LED se encienden
    con cada salida. Sin equipo, simula el patrón del editor. */

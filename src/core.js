@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later · Copyright (C) 2026 Steven Godoy */
 /* ===== YC600 Studio – núcleo (formato .yc, trama USB, generador, cuantizador) ===== */
 const Core = (() => {
   const MAX_STEPS = 240, MIN_STEPS = 2, MAX_EN = 17, MAX_ZH = 6, MAX_SLOT = 99;
@@ -289,6 +290,8 @@ const Core = (() => {
       if (Math.abs((p.fall - p.rise) / pitch - duty) < 0.35) return;
       const x = (p.rise - ref) / pitch, q = Math.round(x), i = ((q % wheel.positions) + wheel.positions) % wheel.positions; esp[i] = [x - q, x - q + (p.fall - p.rise) / pitch];
     });
+    // un cigüeñal repite lo mismo en cada vuelta: un diente raro que sale en una sola de las dos es un error de lectura
+    const M = wheel.positions / 2; if (C === 720 && Number.isInteger(M) && [...present].every(i => present.has((i + M) % wheel.positions))) for (const i in esp) { const o = esp[(+i + M) % wheel.positions]; if (!o || Math.abs(o[0] - esp[i][0]) > 0.2 || Math.abs(o[1] - esp[i][1]) > 0.2) delete esp[i]; }
     return { ref, pitch, present: [...present].sort((a, b) => a - b), duty, esp, fin };
   }
 

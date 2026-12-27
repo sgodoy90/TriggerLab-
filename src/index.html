@@ -89,6 +89,7 @@ main{flex:1;min-width:0;overflow:auto;padding:16px}
 .lib-item:hover .qa{opacity:1}
 .lib-grp{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--tx3);padding:10px 10px 4px}
 .lib-foot{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.autor{flex:1 1 100%;font-size:12px;color:var(--tx3)}
 .lib-empty{color:var(--tx3);padding:20px;text-align:center}
 
 /* ---- controles ---- */
@@ -222,7 +223,7 @@ dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 }
 html,body{font:14px/1.45 var(--font);font-variant-numeric:tabular-nums;letter-spacing:.1px}
 .top{background:var(--bg);height:52px;border-bottom:1px solid var(--line)}
-.brand .studio{letter-spacing:2px;color:var(--tx3);font-weight:400;font-stretch:condensed}
+.brand .studio{display:grid;letter-spacing:2px;line-height:1.25;color:var(--tx3);font-weight:400;font-stretch:condensed}.brand small{font-size:11px;letter-spacing:0;color:var(--tx2)}
 .tab{font-size:14.5px;color:var(--tx2);padding:0 13px}
 .tab.on{color:var(--tx);border-bottom:2px solid var(--acc)}
 .tab.sub{font-size:13.5px}
@@ -297,7 +298,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
     <a class="btn sm hidden" id="goWeb" style="flex:none;text-decoration:none;color:var(--tx)" title="Volver a la portada de Trigger Lab">← Inicio</a>
     <div class="brand">
       <img src="__LOGO__" alt="Trigger Lab" height="20" style="display:block">
-      <span class="studio">STUDIO</span>
+      <span class="studio">STUDIO<small>por Steven Godoy</small></span>
     </div>
     <nav class="tabs" id="tabs">
       <button class="tab on" data-v="editor">Editor</button>
@@ -342,6 +343,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
         <button class="btn sm" id="btnImportYC" title="Agregar archivos .yc a Mis patrones">Importar .yc</button>
         <button class="btn sm" id="btnOpenDir" title="Leer todos los .yc de una carpeta">Abrir carpeta…</button>
         <button class="btn sm" id="btnExportMine" title="Guardar todos Mis patrones como .yc">Exportar mis .yc</button>
+        <span class="autor">Trigger Lab, hecho por Steven Godoy</span>
         <input type="file" id="fileYC" accept=".yc" multiple class="hidden">
       </div>
     </aside>

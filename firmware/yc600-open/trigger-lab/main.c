@@ -1,5 +1,7 @@
 /*
  * Trigger Lab · YC600-OPEN – F1 "Generador"
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Steven Godoy. Términos adicionales sobre el nombre, el logo y el crédito: MARCA.md
  * Firmware abierto para el generador de cigüeñal/leva YC600 (STM32F030C8T6, 48 MHz).
  *
  * Mapa de la placa (medido en un equipo real, ver docs/FIRMWARE.md):
@@ -36,7 +38,8 @@
 #ifndef SIM_IDLE
 #define SIM_IDLE()                              /* solo para el simulador: ceder el procesador de la PC */
 #endif
-#define VERSION "YC600-OPEN TRIGGER LAB 1.7.1 STM32F030C8"
+#define AUTOR "Steven Godoy"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.7.2 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -1143,10 +1146,11 @@ static void text_center(uint32_t y, const char *t, uint16_t fg) {
 static void splash(void) {
   lcd_fill(0, 0, LCD_W, LCD_H, C_BG);
   logo_draw(14);
-  text_center(84, TX("Generador CKP / CMP", "CKP / CMP generator"), C_GRY);
-  lcd_fill(20, 110, 120, 4, C_LINE);
+  text_center(80, TX("Generador CKP / CMP", "CKP / CMP generator"), C_GRY);
+  text_center(98, TX("por " AUTOR, "by " AUTOR), C_WHITE);
+  lcd_fill(20, 119, 120, 4, C_LINE);
 }
-static void splash_progress(uint32_t k, uint32_t n) { if (scr != S_SPLASH) return; uint32_t w = udivmod(120u * k, n ? n : 1).q; if (w) lcd_fill(20, 110, w, 4, C_ACC); }
+static void splash_progress(uint32_t k, uint32_t n) { if (scr != S_SPLASH) return; uint32_t w = udivmod(120u * k, n ? n : 1).q; if (w) lcd_fill(20, 119, w, 4, C_ACC); }
 
 /* ---- franjas de ondas ---- */
 #define SX 28u
@@ -1438,7 +1442,7 @@ static void about_draw(void) {
   char t[21], *d = put_s(t, "Firmware "); put_ver(d)[0] = 0; text_center(86, t, C_WHITE);
   d = put_s(t, TX("Patrones: ", "Patterns: ")); d = put_u(d, nused); *d = 0;
   text_center(100, t, C_GRY);
-  text_center(114, "Trigger Lab Studio", C_GRY);
+  text_center(114, TX("por " AUTOR, "by " AUTOR), C_WHITE);
 }
 static void ui_enter(int s) {
   scr = s; scr_invalidate();

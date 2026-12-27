@@ -1,0 +1,14 @@
+name: Una idea o función nueva
+description: Algo que le falta a Trigger Lab
+labels: [idea]
+body:
+  - type: textarea
+    id: problema
+    attributes: { label: Qué necesita hacer, description: 'El problema, no solo la solución: qué está probando y qué le falta.' }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: Cómo se lo imagina }
+  - type: checkboxes
+    id: ayuda
+    attributes: { label: ¿Lo programa usted?, options: [{ label: Puedo hacerlo o ayudar }] }

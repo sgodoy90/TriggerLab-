@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later · Copyright (C) 2026 Steven Godoy
 // Señales medidas → pulsos, ciclo y columnas. Lo usan igual el Studio y la web, para que un mismo archivo dé lo mismo en los dos.
 const Captura = (() => {
 const F = typeof Formatos !== 'undefined' ? Formatos : require('./formatos.js').Formatos;
@@ -98,7 +98,7 @@ function findSignals(img) {
   const hc = [new Uint32Array(256), new Uint32Array(256)];   // contraste de los puntos sin color: [más claros, más oscuros]
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4, r = P[o], g = P[o + 1], b = P[o + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (mx >= 80 && (mx - mn) / mx >= 0.45) clase[y * W + x] = 1 + Math.round(tono(r, g, b) / 360 * B) % B;
+    if (mx >= 80 && ((mx - mn) / mx >= 0.45 || (mx - mn >= 45 && (mx - mn) / mx >= 0.25 && luz(P, o) - f(x, y) > 22))) clase[y * W + x] = 1 + Math.round(tono(r, g, b) / 360 * B) % B;
     else if (mx - mn < 60) { const d = luz(P, o) - f(x, y); if (Math.abs(d) > 40) hc[d > 0 ? 0 : 1][Math.min(255, Math.abs(d) | 0)]++; }
   }
   const clases = Array.from({ length: B }, (_, i) => ({ id: i + 1 }));
@@ -110,10 +110,13 @@ function findSignals(img) {
   });
   // un mismo trazo puede quedar repartido entre dos tonos vecinos
   const cuenta = new Uint32Array(B + 3); for (const v of clase) cuenta[v]++;
+  // un color justo entre dos tonos se reparte por igual: si los dos ocupan las mismas filas, es una sola señal
+  const filas = {}, fila = v => filas[v] ||= (() => { const n = new Uint32Array(H); for (let i = 0; i < W * H; i++) if (clase[i] === v) n[(i / W) | 0]++; const q = []; n.forEach((c, y) => { if (c > 3) q.push(y); }); return new Set(q); })();
+  const misma = (a, b) => { const A = fila(a), Z = fila(b); let n = 0; for (const y of A) if (Z.has(y)) n++; return n > 0.75 * Math.min(A.size, Z.size) && n > 0.5 * Math.max(A.size, Z.size); };
   const usada = new Set();
   for (const { id, c } of clases.sort((a, b) => cuenta[b.id] - cuenta[a.id])) {
     if (usada.has(id) || cuenta[id] < W * 0.5) continue;
-    const ids = new Set([id]); if (id <= B) for (const v of [(id % B) + 1, ((id - 2 + B) % B) + 1]) if (cuenta[v] < cuenta[id] * 0.6) ids.add(v);
+    const ids = new Set([id]); if (id <= B) for (const v of [(id % B) + 1, ((id - 2 + B) % B) + 1]) if (cuenta[v] < cuenta[id] * 0.6 || misma(id, v)) ids.add(v);
     ids.forEach(v => usada.add(v));
     const row = new Uint32Array(H); let tot = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ids.has(clase[y * W + x])) { row[y]++; tot++; }
     if (tot > W * H * 0.45) continue;
@@ -129,17 +132,24 @@ function findSignals(img) {
       let cub = 0; for (let x = best[0]; x < best[1]; x++) cub += col[x];
       if (best[1] - best[0] < W * 0.55 || cub < (best[1] - best[0]) * 0.7) continue;
       // una grilla tiene varias líneas que cruzan todo; una señal, a lo sumo la de arriba y la de abajo
-      let ll = 0; for (let y = a, en = false; y < z; y++) { const f = row[y] > (best[1] - best[0]) * 0.88; if (f && !en) ll++; en = f; } if (ll > 2) continue;
+      let ll = 0; for (let y = a, en = false; y < z; y++) { const f = row[y] > (best[1] - best[0]) * 0.88; if (f && !en) ll++; en = f; } const llena = n / ((best[1] - best[0]) * (z - a)); if (ll > 2 && llena < 0.5) continue;
       const pad = Math.round((z - a) * 0.08) + 3, color = [R, G, U].map(v => Math.round(v / n)); if (c) color.c = c;
       const box = { x0: best[0], x1: best[1], y0: Math.max(0, a - pad), y1: Math.min(H, z + pad) };
       // un borde o una línea de base no es una señal; tampoco un marco macizo
-      const e = extract(img, box, color), q = binarize(e.sig); if (e.seen < 0.3 || q.flat || rises(q.bits).length < 1 || (n > (best[1] - best[0]) * (z - a) * 0.75 && parejo(e.sig) < 0.7)) continue;
+      const e = extract(img, box, color), q = binarize(e.sig); if (ll > 2 && parejo(e.sig) < 0.85) continue;   // dientes muy juntos y borrosos también llenan las filas, pero parejos
+      if (e.seen < 0.3 || q.flat || rises(q.bits).length < 1 || (n > (best[1] - best[0]) * (z - a) * 0.75 && parejo(e.sig) < 0.7)) continue;
       // la sombra borrosa de otra señal: misma altura y casi el mismo tono
       if (c && Math.max(...color) - Math.min(...color) > 0.4 * Math.max(...color)) continue;
       const tn = tono(...color); if (!c && out.some(o => { const d = Math.abs(tono(...o.color) - tn); return !o.color.c && Math.min(d, 360 - d) < 45 && Math.min(o.box.y1, box.y1) - Math.max(o.box.y0, box.y0) > 0.7 * (box.y1 - box.y0); })) continue;
       out.push({ n, box, color, e: rises(q.bits).length });
     }
   }
+  // el ruido y la grilla de una foto forman un trazo gris encima de las señales de color: si se cruza con una, no es señal
+  const alto = o => o.box.y1 - o.box.y0, deColor = out.filter(o => !o.color.c && o.e >= 2);
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].color.c && deColor.some(o => Math.min(o.box.y1, out[i].box.y1) - Math.max(o.box.y0, out[i].box.y0) > 0.5 * Math.min(alto(o), alto(out[i])))) out.splice(i, 1);
+  // y lo oscuro entre dientes blancos muy juntos no es otra señal: vale la de más contraste
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].color.c && out.some(o => o !== out[i] && o.color.c > out[i].color.c && Math.min(o.box.y1, out[i].box.y1) - Math.max(o.box.y0, out[i].box.y0) > 0.5 * Math.min(alto(o), alto(out[i])))) out.splice(i, 1);
+  const mayor = Math.max(0, ...out.map(alto)); for (let i = out.length - 1; i >= 0; i--) if (alto(out[i]) < mayor * 0.12) out.splice(i, 1);   // el borde de la pantalla o un renglón de texto
   return out.sort((a, b) => (b.box.y1 - b.box.y0) * Math.min(b.e, 12) - (a.box.y1 - a.box.y0) * Math.min(a.e, 12)).slice(0, 3).sort((a, b) => a.box.y0 - b.box.y0);
 }
 // Foto torcida: la inclinación se mide en la señal con más dientes y se le quita a todas.
@@ -160,6 +170,32 @@ function sinMotas(b) {
   let i0 = 0, i1 = iv.length - 1; while (i0 < 3 && iv[i0] < 0.7 * m[i0]) i0++; while (i1 > iv.length - 3 && iv[i1] < 0.7 * m[i1]) i1--;
   if (i0) b.fill(b[r[i0]], 0, r[i0] + 1); if (i1 < iv.length - 1) b.fill(0, r[i1 + 2]); r = r.slice(i0, i1 + 2); ({ iv, m } = dientes(r));
   for (let i = 0; i + 1 < iv.length; i++) if (iv[i] < 0.75 * m[i] && iv[i + 1] < 0.8 * m[i] && Math.abs((iv[i] + iv[i + 1]) / m[i] - 1) < 0.25) { b.fill(1, r[i], r[i + 1] + 1); i++; }
+}
+// En una inductiva con los dientes muy juntos, el primero después del hueco sale corrido. Si el hueco y el diente que sigue suman
+// pasos enteros, el diente vuelve a su lugar.
+function alinea(b) {
+  const r = rises(b); if (r.length < 16) return; const { iv, m, k } = dientes(r);
+  for (let i = 0; i + 1 < iv.length; i++) {
+    const e = iv[i] / m[i] - k[i], g = iv[i + 1] / m[i] - 1; if (k[i] < 2 || k[i + 1] !== 1 || Math.abs(g) < 0.2 || Math.abs(g) > 0.5) continue;
+    const t = (iv[i] + iv[i + 1]) / m[i]; if (Math.abs(t - Math.round(t)) > 0.15 || e * g > 0) continue;
+    const x = Math.round(r[i + 2] - m[i]); if (x < r[i + 1]) b.fill(1, x, r[i + 1]); else b.fill(0, r[i + 1], x);
+  }
+}
+// Un diente que se perdió por el desenfoque se nota porque falta en una vuelta y en las otras no. Se vuelve a poner solo si el
+// resto de los huecos se repite exacto; si la rueda ya se repite tal cual, o no se ven vueltas para comparar, no se toca nada.
+function completa(b) {
+  const r = rises(b); if (r.length < 16) return; const { iv, m, k } = dientes(r), c = [0]; iv.forEach((_, i) => c.push(c[i] + k[i])); const L = c.at(-1), falta = new Map();
+  if (iv.filter((v, i) => Math.abs(v / m[i] - k[i]) > 0.35).length > iv.length * 0.05) return;
+  k.forEach((v, i) => { for (let j = 1; j < v; j++) falta.set(c[i] + j, r[i] + iv[i] * j / v); }); if (falta.size < 3) return;
+  let best = null;
+  for (let P = 8; P <= L - 4; P++) {
+    let ok = 0; const mal = []; for (const x of falta.keys()) { const q = [x - P, x + P].filter(v => v > 0 && v < L); if (!q.length) continue; if (q.every(v => falta.has(v))) ok++; else mal.push(x); }
+    if (!mal.length && ok >= 2) return;
+    if (ok >= (mal.length > 1 ? 4 : 3) && mal.length <= Math.max(1, r.length * 0.03) && (!best || ok > best.ok || (ok === best.ok && mal.length < best.mal.length))) best = { ok, mal, P };
+  }
+  if (!best) return;
+  // de los que no coinciden, se rellenan los que en otra vuelta sí tienen diente en el mismo lugar y no son parte de un hueco que se repite
+  for (const x of best.mal) { const v = [x - best.P, x + best.P, x - 2 * best.P, x + 2 * best.P].filter(q => q > 0 && q < L); if (v.filter(q => falta.has(q)).length * 2 >= v.length && v.length > 1) continue; const a = Math.round(falta.get(x)), w = Math.max(2, Math.round(m[0] / 2)); b.fill(0, Math.max(0, a - 2), a); b.fill(1, a, Math.min(b.length, a + w)); }
 }
 // ¿Dónde está el gráfico? En una captura de pantalla entera hay menús, textos y barras alrededor. El gráfico es un rectángulo
 // grande de un mismo fondo: para cada color de fondo frecuente se recortan las filas y columnas donde casi no aparece.
@@ -189,17 +225,32 @@ function graficos(img) {
 const recorte = (img, r) => { const w = r.x1 - r.x0, h = r.y1 - r.y0, data = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) data.set(img.data.subarray(((y + r.y0) * img.width + r.x0) * 4, ((y + r.y0) * img.width + r.x1) * 4), y * w * 4); return { data, width: w, height: h }; };
 function leerZona(img) {
   const l = findSignals(img).map(s => ({ box: s.box, x0: s.box.x0, x1: s.box.x1, color: s.color, thr: 0.5, inv: false, ...extract(img, s.box, s.color) }));
-  enderezar(l).forEach(s => { Object.assign(s, binarize(s.sig)); sinMotas(s.bits); }); assignRoles(l);
+  enderezar(l).forEach(s => { Object.assign(s, binarize(s.sig)); sinMotas(s.bits); completa(s.bits); alinea(s.bits); }); assignRoles(l);
   const ck = l.find(s => s.role === 'ckp'), c = l.length ? findCycle(ck, l.filter(s => s !== ck)) : null;
   return { l, puntos: l.length ? (c && c.sure !== false ? 2 + (c.C === 720 ? 1 : 0) : 0) + parejo(ck.sig) + 0.3 * Math.min(2, l.length) : 0 };
 }
+// Una foto con poca luz tiene grano: se mide cuánto cambian los puntos vecinos y, si es mucho, se suaviza antes de buscar.
+function sinGrano(img) {
+  const { data: P, width: W, height: H } = img, d = []; for (let y = 1; y < H; y += 7) for (let x = 1 + (y % 5); x < W - 1; x += 11) { const o = (y * W + x) * 4; d.push(Math.abs(P[o + 1] - P[o + 5]) + Math.abs(P[o + 1] - P[o - 3])); }
+  const g = median(d) / 2, n = g > 10 ? 2 : g > 3.5 ? 1 : 0; if (!n) return img;
+  let a = P; for (let v = 0; v < n; v++) {
+    const t = new Float32Array(a.length), z = new Uint8ClampedArray(a.length);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, i = (y * W + Math.max(0, x - 1)) * 4, j = (y * W + Math.min(W - 1, x + 1)) * 4; for (let c = 0; c < 3; c++) t[o + c] = (a[i + c] + 2 * a[o + c] + a[j + c]) / 4; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, i = (Math.max(0, y - 1) * W + x) * 4, j = (Math.min(H - 1, y + 1) * W + x) * 4; for (let c = 0; c < 3; c++) z[o + c] = (t[i + c] + 2 * t[o + c] + t[j + c]) / 4; z[o + 3] = 255; }
+    a = z;
+  }
+  return { data: a, width: W, height: H };
+}
 // Todo junto: señales encontradas, enderezadas, con su papel asignado. Se prueba la imagen entera y cada gráfico que haya adentro.
 function leerImagen(img) {
+  img = sinGrano(img);
   let best = leerZona(img); const ancho = l => { const c = l.find(s => s.role === 'ckp'); return c ? c.x1 - c.x0 : 0; }, w0 = best.puntos > 3 ? ancho(best.l) * 0.85 : 0;
   for (const r of graficos(img)) {
     const q = leerZona(recorte(img, r)); if (q.puntos <= best.puntos - (best.zona ? 0 : 0.1) || ancho(q.l) < w0) continue;   // un recorte que corta la señal no vale
     q.l.forEach(s => { s.box = { x0: s.box.x0 + r.x0, x1: s.box.x1 + r.x0, y0: s.box.y0 + r.y0, y1: s.box.y1 + r.y0 }; s.x0 += r.x0; s.x1 += r.x0; }); best = { ...q, zona: true };
   }
+  // una sola «señal» con dientes disparejos es otra cosa: el contorno de una rueda, un cable, un teclado
+  if (best.l.length === 1 && rises(best.l[0].bits).length >= 8 && parejo(best.l[0].sig) < 0.7) return [];
   return best.l;
 }
 
@@ -273,6 +324,7 @@ function pulsesDeg(bits, x0, a, b, C, grados) {
   }
   if (rise !== null) res.push({ rise, fall: firstFall !== null ? firstFall + C : C });
   else if (L0 && firstFall !== null) res.unshift({ rise: 0, fall: firstFall });
+  if (res.length > 1 && res[0].rise === 0 && res[0].fall < C * 0.002 && res.at(-1).fall > C * 0.99) res.shift();   // la cola del último pulso, cortada por el borde del ciclo
   return res;
 }
 

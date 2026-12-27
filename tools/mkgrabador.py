@@ -35,7 +35,7 @@ BLOCK "StringFileInfo" BEGIN BLOCK "0c0a04b0" BEGIN
 VALUE "FileDescription", "Trigger Lab Grabador"
 VALUE "ProductName", "Trigger Lab"
 VALUE "FileVersion", "{ver}"
-VALUE "LegalCopyright", "GPL-3.0-or-later"
+VALUE "LegalCopyright", "(C) 2026 Steven Godoy. GPL-3.0-or-later"
 END END
 BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0xc0a, 1200 END
 END

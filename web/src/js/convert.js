@@ -23,7 +23,7 @@ export async function openImage(c, name) {
   C.src = { kind: 'img', c, px, w: c.width, h: c.height }; $('#cAI').hidden = false; draw(); render();
   // ¿tiene pinta de osciloscopio? Señales de color que cruzan la imagen
   const found = T.leerImagen(px); if (found.length) { C.sig = found; auto(); }
-  const junto = found.length && T.finura(found) < 8;
+  const junto = found.length && T.finura(found) < (C.res ? 8 : 10);
   // ¿y si no? Puede ser la foto de una rueda: se busca la corona de dientes
   if (!found.length || !C.res) { hint('Buscando los dientes de una rueda…'); await new Promise(r => setTimeout(r, 60)); if (C.src?.px !== px) return; const q = T.buscarRueda(px); if (q && q.puntos > .72) { C.ring = q.e; count(q); await ready; $('#cAI').hidden = !Srv.ia; return; } }
   await ready;

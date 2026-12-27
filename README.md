@@ -239,16 +239,19 @@ Lo que viene (VVT dinámico, prueba de tolerancia, entrada IGT) está en [ROADMA
 
 ## Cómo contribuir
 
-- **Patrones de vehículos:** capture la señal real, guárdela como `.yc` en `patrones/` y abra un *pull request*
-  indicando marca, modelo, año, motor, tipo de sensor y quién lo verificó.
-- **Errores y propuestas:** abra un *issue* con el modelo de ECU, el patrón y, si puede, una captura del
-  osciloscopio.
+El programa también es de la comunidad: funciones nuevas, correcciones, traducciones y formatos de osciloscopio entran por
+*pull request*. Cómo hacerlo, paso a paso, en [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- **Triggers:** se suben en [triggerlab.studio](https://triggerlab.studio/#convertir), sin saber de programación.
+- **Errores e ideas:** abra un [*issue*](https://github.com/sgodoy90/TriggerLab-/issues/new/choose).
 
 ## Licencia
 
+Hecho por **Steven Godoy**. Copyright (C) 2026 Steven Godoy y quienes aportan.
+
 **GPL-3.0 o posterior**, ver [LICENSE](LICENSE). Puede usarlo, modificarlo y distribuirlo; si distribuye una versión
-modificada, tiene que compartir su código bajo la misma licencia. El nombre y el logo tienen reglas aparte
-([MARCA.md](MARCA.md)). El software se entrega «tal cual», sin garantías. Este repositorio no incluye
+modificada, tiene que compartir su código bajo la misma licencia. El nombre, el logo y el crédito del autor
+tienen reglas aparte ([MARCA.md](MARCA.md)). El software se entrega «tal cual», sin garantías. Este repositorio no incluye
 software, firmware, controladores, manuales ni patrones del fabricante del YC600.
 
 ---

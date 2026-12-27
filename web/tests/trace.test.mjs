@@ -109,6 +109,11 @@ function pantalla(bg, c1, c2, giro = 0) {
 }
 for (const [n, ...a] of [['dos señales del mismo color', [0, 0, 0], [255, 230, 0], [255, 230, 0]], ['blanco y negro', [255, 255, 255], [20, 20, 20], [20, 20, 20]], ['foto torcida', [8, 10, 14], [230, 210, 30], [30, 200, 220], .02]])
   test(`imagen sin IA: ${n}`, () => { const s = T.leerImagen(pantalla(...a)); assert.equal(s.length, 2); const c = T.findCycle(s.find(x => x.role === 'ckp'), s.filter(x => x.role !== 'ckp')); assert.equal(T.toPattern(s, c.a, c.b, c.C).label, '36-2 + leva 1'); });
+test('imagen sin IA: foto con grano, y un color justo entre dos tonos', () => {
+  const I = pantalla([30, 31, 35], [110, 230, 130], [230, 100, 190]); let z = 7; const az = () => (z = z * 16807 % 2147483647) / 2147483647 - .5;
+  for (let i = 0; i < I.data.length; i++) if (i % 4 !== 3) I.data[i] += (az() + az() + az()) * 16 + ((i % 4) === 2 ? (i / 4 % 1300) / 60 : 0);
+  const s = T.leerImagen(I); assert.equal(s.length, 2); const c = T.findCycle(s.find(x => x.role === 'ckp'), s.filter(x => x.role !== 'ckp')); assert.equal(T.toPattern(s, c.a, c.b, c.C).label, '36-2 + leva 1');
+});
 test('foto de una rueda sin IA: 36-2-2-2 inclinada y descentrada', () => {
   const I = lienzo(1000, 760, [50, 52, 56]), hu = new Set([0, 1, 12, 13, 30, 31]);
   for (let y = 0; y < 760; y++) for (let x = 0; x < 1000; x++) { const dx = x - 530, dy = (y - 360) / .9, r = Math.hypot(dx, dy), t = ((Math.atan2(dy, dx) / 2 / Math.PI + 1) % 1) * 36, k = Math.floor(t); if (r > 60 && (r < 250 || (r < 290 && !hu.has(k) && t % 1 < .5))) { const g = 150 + x * .06; I.p(x, y, [g, g, g + 5]); } }

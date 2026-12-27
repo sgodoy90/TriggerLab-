@@ -1,0 +1,18 @@
+name: Algo no funciona
+description: Un error del equipo, del Studio o de la web
+labels: [error]
+body:
+  - type: dropdown
+    id: parte
+    attributes: { label: Dónde pasa, options: [Firmware del YC600, Studio, Web, Grabador para Windows] }
+    validations: { required: true }
+  - type: textarea
+    id: que
+    attributes: { label: Qué pasa, description: Qué hizo, qué esperaba y qué pasó. Puede pegar una captura. }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Versión del firmware, description: Sale en el equipo en Menú → Acerca de. }
+  - type: input
+    id: con
+    attributes: { label: ECU y trigger, placeholder: 'Toyota 89661-02170, 4A-FE 4+1' }
