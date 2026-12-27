@@ -34,8 +34,13 @@ export function human() {
   if (!Srv.sitekey || Srv.yo) return Promise.resolve('');
   tsLoad ||= new Promise((ok, no) => { const s = h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', onload: ok, onerror: () => no(new Error('No se pudo cargar la comprobación anti-robots.')) }); document.head.append(s); });
   return (tsQueue = tsQueue.catch(() => {}).then(() => tsLoad).then(() => new Promise((ok, no) => {
-    const box = $('#human'); box.replaceChildren(); const el = h('div'); box.append(el);
-    window.turnstile.render(el, { sitekey: Srv.sitekey, callback: t => { ok(t); setTimeout(() => box.replaceChildren(), 400); }, 'error-callback': () => no(new Error('No pasó la comprobación anti-robots.')) });
+    // con una ventana abierta va adentro, sobre los botones: lo que queda detrás no se puede tocar
+    const d = $('#dlg'), en = d.open && (d.querySelector('.acts') || d.lastElementChild), el = h('div', { class: 'ts' }); let id;
+    const fin = f => v => { d.removeEventListener('close', cerro); f(v); setTimeout(() => { try { window.turnstile.remove(id); } catch {} el.remove(); }, 300); };
+    const listo = fin(ok), mal = fin(no), cerro = () => mal(new Error('Se cerró la ventana antes de terminar.'));
+    if (en) { en.before(el); d.addEventListener('close', cerro); } else $('#human').replaceChildren(el);
+    id = window.turnstile.render(el, { sitekey: Srv.sitekey, size: 'flexible', language: 'es', callback: listo, 'error-callback': () => { mal(new Error('No pasó la comprobación anti-robots. Recargue la página e intente de nuevo.')); return true; } });
+    el.scrollIntoView({ block: 'nearest' });
   })));
 }
 
