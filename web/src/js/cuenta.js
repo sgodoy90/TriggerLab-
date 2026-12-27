@@ -42,4 +42,11 @@ export function cuenta() {
     h('h2', {}, y.nombre), h('p', {}, `Miembro número ${y.num}. Entra con ${y.correo}.`), y.jefe ? h('p', {}, h('a', { href: '#panel', onclick: () => d.close() }, 'Ver el panel de visitas y miembros')) : null, field('aNom', 'Nombre que ven los demás', { value: y.nombre, required: true, minLength: 3, maxLength: 30 }), err,
     h('div', { class: 'acts' }, h('button', { class: 'btn big ink', type: 'submit' }, 'Guardar'), h('button', { class: 'btn big line', type: 'button', onclick: hace(async () => { await api('cuenta/salir', { method: 'POST', body: '{}' }); Srv.yo = null; d.close(); cambio(); toast('Sesión cerrada'); }) }, 'Salir')), borrar));
 }
-export const abre = () => (Srv.yo ? cuenta() : entrar());
+// al terminar de entrar desde el menú: qué sigue. Si venía a publicar o al Studio, sigue solo con lo que estaba haciendo
+function bienvenida() {
+  const d = $('#dlg'), ir = h('a', { class: 'btn big ink', href: 'studio/index.html' }, 'Entrar al Studio');
+  dialog(h('div', { class: 'dform' }, h('h2', {}, `Listo, ${Srv.yo.nombre}`), h('p', {}, `Su cuenta ya está activa. Usted es el miembro número ${Srv.yo.num}.`), h('p', { class: 'small' }, 'Este navegador lo recuerda durante 180 días. Solo hace falta otro código si sale de la cuenta o entra desde otro aparato.'),
+    h('div', { class: 'acts' }, ir, h('button', { class: 'btn big line', type: 'button', onclick: () => d.close() }, 'Seguir en la web'))));
+  ir.focus();
+}
+export const abre = () => (Srv.yo ? cuenta() : entrar().then(ok => ok && bienvenida()));

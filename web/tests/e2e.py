@@ -19,7 +19,7 @@ srv = subprocess.Popen(['npx', 'wrangler', 'dev', '--port', '8793', '--ip', '127
 async def entra(p, correo, nombre, espera=True):
     await p.wait_for_selector('#aCor'); await p.fill('#aCor', correo); await p.click('.dform button[type=submit]'); await p.wait_for_selector('#aCod'); await p.fill('#aCod', BUZON[-1]['subject'][:6]); await p.click('.dform button[type=submit]')
     await p.wait_for_selector('#aNom'); await p.fill('#aNom', nombre); await p.check('.dform input[type=checkbox]'); await p.click('.dform button[type=submit]')
-    if espera: await p.wait_for_selector(f'#yo:has-text("{nombre}")')
+    if espera: await p.wait_for_selector('#dlg h2:has-text("Listo, ' + nombre + '")'); ck(await p.get_attribute('#dlg a.ink', 'href') == 'studio/index.html', 'al entrar, ofrece ir al Studio'); await p.wait_for_timeout(300); await p.screenshot(path=SH / 'e-listo.png'); await p.click('#dlg button:has-text("Seguir en la web")'); await p.wait_for_selector(f'#yo:has-text("{nombre}")')
 async def main():
     for _ in range(80):
         try: urllib.request.urlopen(U + '/api/estado'); break
