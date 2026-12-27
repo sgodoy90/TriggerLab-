@@ -12,8 +12,8 @@ $$('[data-cfg]').forEach(a => { const u = cfg[a.dataset.cfg]; if (u) a.href = u;
 ready.then(pinta); $('#yo').onclick = abre; $('#pedir').onclick = () => pide();
 initCommunity(); initConvert(); initCompare();
 // el Studio se usa con la cuenta: si falta entrar, se pide aquí y al terminar se abre, con el trigger que traía
-const alStudio = async hash => { if (await asegura('El Studio se usa con su cuenta. Es gratis: su correo, un código y un nombre.')) location.href = 'studio/index.html' + hash; };
-document.addEventListener('click', e => { const a = e.target.closest?.('a[href*="studio/index.html"]'); if (!a || !Srv.registro || Srv.yo || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); alStudio(new URL(a.href).hash); });
+const alStudio = async hash => { await ready; if (Srv.lleno || await asegura('El Studio se usa con su cuenta. Es gratis: su correo, un código y un nombre.')) location.href = 'studio/index.html' + hash; };
+document.addEventListener('click', e => { const a = e.target.closest?.('a[href*="studio/index.html"]'); if (!a || !Srv.registro || Srv.yo || Srv.lleno || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); alStudio(new URL(a.href).hash); });
 let hero = false;
 function route() {
   const id = location.hash.slice(1), t = id.match(/^t-([a-z0-9-]+)$/), sub = id.match(/^subir-([\w-]+)$/), v = t || sub || ['comunidad', 'entrar', 'pedidos', 'aportes'].includes(id) ? 'comunidad' : ['convertir', 'privacidad', 'panel'].includes(id) ? id : 'inicio';

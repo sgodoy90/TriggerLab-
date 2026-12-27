@@ -92,3 +92,10 @@ test('visitas: una por persona y por día; el panel solo lo ve quien administra'
   assert.deepEqual(n, { inicio: 2, studio: 1, grabar: 1, grabador: 1 }); assert.equal(p.dias.length, 30); assert.equal(p.dias.at(-1).n, 2); assert.equal(p.dias.at(-1).studio, 1); assert.deepEqual(p.origenes, [{ que: 'google.com', n: 1 }]); assert.equal(p.aparatos.length, 2);
   const yo = p.gente.find(x => x.nombre === 'Jefa'); assert.ok(yo.ultima > 0); assert.equal(yo.correo, 'jefa@taller.test');
 });
+
+test('con los correos del día agotados se avisa, y quien ya entró sigue igual', async () => {
+  const c = (await alta('fin@taller.test', 'Fin')).c, sql = q => execFileSync('npx', ['wrangler', 'd1', 'execute', 'triggerlab', '--local', '--persist-to', st, '--command', q], { cwd, env: { ...process.env, CI: '1' }, stdio: 'pipe' });
+  assert.equal((await J('/api/estado')).j.lleno, undefined); sql("UPDATE usos SET n = 95 WHERE que = 'codigos'");
+  assert.equal((await J('/api/estado')).j.lleno, true); assert.equal((await J('/api/estado', { headers: { cookie: c } })).j.lleno, undefined);
+  const r = await pide('POST', '/api/cuenta/codigo', { correo: 'tarde@taller.test' }); assert.equal(r.s, 429); assert.match(r.j.error, /mañana/);
+});

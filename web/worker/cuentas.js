@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Cuentas sin contraseña: se pide un código al correo y se entra con él. Hacen falta SAL, CORREO_KEY (clave de Resend) y
 // CORREO_DE («Trigger Lab <hola@su-dominio>»). Mientras falten, la web funciona sin registro, como antes.
-import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund } from './comun.js';
+import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund, today } from './comun.js';
 const DURA = 180 * 864e5, MIN = 6e4;
 const activo = env => !!(env.SAL && env.CORREO_KEY && env.CORREO_DE);
+const tope = env => +env.CODIGOS_POR_DIA || 95;
 const azar = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 // en https la cookie lleva __Host-: el navegador no deja que otro subdominio la ponga ni la pise
 const segura = rq => new URL(rq.url).protocol === 'https:', suNombre = rq => segura(rq) ? '__Host-tl_s' : 'tl_s';
@@ -25,7 +26,9 @@ export async function estadoCuenta(rq, env) {
   const yo = await quienEs(rq, env);
   // la última vez que entró, anotada como mucho una vez por hora
   if (yo) await env.DB.prepare('UPDATE personas SET ultima = ?1 WHERE num = ?2 AND (ultima IS NULL OR ultima < ?1 - 3600000)').bind(Date.now(), yo.num).run();
-  return { registro: activo(env), yo: ver(env, yo) };
+  // con los correos del día agotados nadie nuevo puede entrar: se avisa para que el Studio abra igual
+  const n = yo || !activo(env) ? 0 : (await env.DB.prepare("SELECT n FROM usos WHERE dia = ? AND que = 'codigos'").bind(today()).first())?.n || 0;
+  return { registro: activo(env), yo: ver(env, yo), ...(n >= tope(env) ? { lleno: true } : {}) };
 }
 
 const correoDe = v => { const c = txt(v, 120).toLowerCase(); if (!/^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[a-z0-9-]{2,}$/.test(c)) throw new Bad('Ese correo no parece válido.'); return c; };
@@ -36,7 +39,7 @@ async function pedir(rq, env) {
   const v = await env.DB.prepare('SELECT vence FROM codigos WHERE correo = ?').bind(correo).first();
   if (v && v.vence - 10 * MIN > Date.now() - MIN) throw new Bad('Le acabamos de mandar un código. Espere un minuto antes de pedir otro.', 429);
   // el plan gratis de Resend manda 100 al día: se avisa antes de pasarse
-  if (await spend(env, 'codigos') > (+env.CODIGOS_POR_DIA || 95)) { await refund(env, 'codigos'); throw new Bad('Hoy se registró mucha gente y se acabaron los envíos. Vuelva mañana.', 429); }
+  if (await spend(env, 'codigos') > tope(env)) { await refund(env, 'codigos'); throw new Bad('Hoy se registró mucha gente y se acabaron los envíos. Vuelva mañana.', 429); }
   const n = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
   await env.DB.batch([env.DB.prepare('DELETE FROM codigos WHERE vence < ?').bind(Date.now()), env.DB.prepare('INSERT INTO codigos (correo, huella, vence, intentos) VALUES (?1, ?2, ?3, 0) ON CONFLICT (correo) DO UPDATE SET huella = ?2, vence = ?3, intentos = 0').bind(correo, await sha([env.SAL, correo, n].join('|')), Date.now() + 10 * MIN)]);
   const r = await fetch((env.CORREO_URL || 'https://api.resend.com') + '/emails', { method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.CORREO_KEY },

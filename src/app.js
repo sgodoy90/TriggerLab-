@@ -2919,7 +2919,7 @@ const WEB = '__WEB__';
 
 /* ===================== biblioteca de la comunidad, registro y aviso de versión nueva ===================== */
 const Com = {
-  on: false, registro: false, yo: null, total: 0, traia: location.hash, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
+  on: false, registro: false, lleno: false, yo: null, total: 0, traia: location.hash, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
   async pide(ruta) { const r = await fetch(new URL(ruta, this.base), { credentials: this.propia ? 'same-origin' : 'omit', signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
   async init() {
     if (!WEB) return;
@@ -2929,11 +2929,11 @@ const Com = {
     Lib.render();
   },
   /* el registro solo existe en la web: la copia guardada en la computadora no manda datos de nadie */
-  async sesion() { if (this.propia) try { const e = await this.pide('api/estado'); this.registro = !!e.registro; this.yo = e.yo; } catch {} },
+  async sesion() { if (this.propia) try { const e = await this.pide('api/estado'); this.registro = !!e.registro; this.yo = e.yo; this.lleno = !!e.lleno; } catch {} },
   avisa(que) { if (this.propia) fetch(new URL('api/visita', this.base), { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ que }) }).catch(() => {}); },
   /* el Studio de la web se usa con la cuenta. Si el servidor no contesta, abre igual: nadie se queda sin trabajar por eso */
   puerta() {
-    if (!this.registro || this.yo) { this.avisa('studio'); return; }
+    if (!this.registro || this.yo || this.lleno) { this.avisa('studio'); if (this.lleno && !this.yo) toast('Hoy se registró mucha gente y se acabaron los códigos. Use el Studio sin cuenta y regístrese mañana.', 'warn', 9000); return; }
     try { sessionStorage.setItem('tl.vuelve', this.traia); } catch {}
     $('#app').inert = true;
     document.body.append(h('div', { class: 'puerta', id: 'puerta', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'puertaT' }, h('div', {},
@@ -2978,8 +2978,8 @@ const Com = {
   },
   /* actualizar desde la web pide registrarse. Un equipo sin firmware siempre se puede recuperar */
   async puede() {
-    if (!this.registro || this.yo || Link.kind === 'boot') return true;
-    await this.sesion(); if (!this.registro || this.yo) return true;
+    if (!this.registro || this.yo || this.lleno || Link.kind === 'boot') return true;
+    await this.sesion(); if (!this.registro || this.yo || this.lleno) return true;
     const p = dialog('Regístrese para actualizar', h('div', {}, h('p', { style: 'margin:0 0 10px' }, 'Es gratis y toma un minuto: su correo, un código y un nombre. Se abre en otra pestaña; el YC600 sigue conectado aquí.'), h('a', { class: 'btn', style: 'color:var(--tx);text-decoration:none', href: new URL('index.html#entrar', this.base).href, target: '_blank' }, 'Registrarme o entrar')), [{ label: 'Cancelar', value: false }, { label: 'Ya me registré, actualizar', value: true, pri: true }]);
     if (!await p) return false;
     await this.sesion(); if (this.yo) return true;
