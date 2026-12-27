@@ -3,7 +3,7 @@
 Portada, **convertidor** (imagen, archivo de osciloscopio o WAV → trigger), **comunidad**, guía de la primera grabación y el Studio, en un solo sitio.
 
 - `src/` — la página. `js/hero.js` es la rueda 3D, `js/trace.js` mide las señales, `js/convert.js` y `js/community.js` son las dos herramientas.
-- `src/config.js` — enlaces (repositorio, guía, donaciones, servicio de instalación). **Lo que está vacío no se muestra.**
+- `src/config.js` — enlaces (repositorio, donaciones, servicio de instalación). **Lo que está vacío no se muestra.**
 - `worker/` — el servidor (Cloudflare Workers) y la base de datos (D1). `cuentas.js` es el registro.
 - `src/js/catalogo.js` — cómo se ordena la biblioteca: marcas con sus otros nombres («vw», «chevy»), motores y años. Para
   agregar una marca, se agrega ahí. Lo usan la página y el servidor.

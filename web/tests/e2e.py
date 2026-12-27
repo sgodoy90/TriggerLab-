@@ -28,7 +28,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         pg = await b.new_page(viewport={'width': 1366, 'height': 768}); err = []
         pg.on('pageerror', lambda e: err.append(str(e))); pg.on('console', lambda m: m.type == 'error' and err.append(m.text))
-        await pg.goto(U + '/#convertir'); await pg.click('#cSample'); await pg.wait_for_timeout(900)
+        await pg.goto(U + '/'); await pg.click('a:has-text("Leer la guía de instalación")'); await pg.wait_for_selector('h1:has-text("Grabar el YC600")'); ck('/grabar' in pg.url, 'la guía se abre en la web'); await pg.goto(U + '/#convertir'); await pg.click('#cSample'); await pg.wait_for_timeout(900)
         ck(await pg.inner_text('#rName') == '36-2 + leva 1', 'la captura de ejemplo se mide sola')
         REPLY.update(tipo='osciloscopio', resumen='Se ven dos señales: cigüeñal arriba y leva abajo.', nombre='', rueda=None, senales=[dict(rol='ckp', x0=0, x1=1000, y0=140, y1=440, dientes=36, faltantes=2), dict(rol='cmp', x0=0, x1=1000, y0=580, y1=860, dientes=0, faltantes=0)])
         await pg.click('#cAI'); await pg.wait_for_selector('.agree'); ck('coincide' in await pg.inner_text('.agree') and await pg.inner_text('#rName') == '36-2 + leva 1', 'IA y medición coinciden'); await pg.screenshot(path=SH / 'e-ia.png')
