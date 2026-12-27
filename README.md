@@ -2,15 +2,27 @@
 
 # Trigger Lab
 
-**Firmware abierto para el generador de señales YC600 y su programa de PC, Trigger Lab Studio.**
-Convierte el YC600 en un simulador de cigüeñal y leva para banco de ECU con RPM reales controladas en vivo,
-más de 200 patrones, fallas simuladas, salidas magnéticas bipolares ±12 V, IGF para ECU Toyota y actualización
-por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
+**Firmware libre para el generador de señales YC600, su programa Trigger Lab Studio y una biblioteca de triggers hecha
+entre todos.** Convierte el YC600 en un simulador de cigüeñal y leva para banco de ECU con RPM reales controladas en vivo,
+más de 200 patrones, fallas simuladas, salidas magnéticas bipolares ±12 V, IGF para ECU Toyota y actualización por USB.
+
+### 👉 [triggerlab.studio](https://triggerlab.studio)
+
+| | |
+|---|---|
+| [**Abrir el Studio**](https://triggerlab.studio/studio/) | Funciona en el navegador, no hay que instalar nada. Cuenta gratis, sin contraseña |
+| [**Comunidad**](https://triggerlab.studio/#comunidad) | Triggers por marca y motor, y en qué ECU los probaron |
+| [**Convertir una captura**](https://triggerlab.studio/#convertir) | De la foto o el archivo del osciloscopio a un trigger |
+| [**Grabar el YC600**](https://triggerlab.studio/grabar) | Guía con fotos y programa para Windows |
+
+Hecho por **Steven Godoy**.
 
 > Proyecto comunitario e independiente. No está afiliado al fabricante del YC600 y no incluye su software,
 > firmware, manuales ni patrones.
 
 ![Pantalla del YC600 con Trigger Lab](docs/img/pantalla-trigger-lab.png)
+
+[![La web de Trigger Lab](docs/img/web.jpg)](https://triggerlab.studio)
 
 | Trigger Lab Studio · Probar en vivo | Editor de patrones |
 |---|---|
@@ -35,7 +47,7 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
 
 ## Qué hace
 
-**En el equipo (firmware 1.6)**
+**En el equipo (firmware 1.7)**
 - **RPM reales** de 1 a 30 000, controladas con los botones o en vivo desde el Studio.
 - **Más de 200 patrones:** los 100 de fábrica, 111 lugares para patrones propios y la biblioteca Trigger Lab
   (60-2, 36-2, 36-1, 24-1, 12-1, 4-1, con y sin leva, Toyota 4A 4+1, Toyota NE24 + G1/G2/G4, Honda 24+4+1 y
@@ -62,7 +74,14 @@ por USB. El Studio es un solo archivo HTML: no hay que instalar nada.
   (`.psdata`), Rigol, Siglent, Keysight, Tektronix, LeCroy, USB Autoscope (`.mwf`), MT Pro (`.mt4`), CSV o WAV.
 - **Pestaña Equipo:** actualizar el firmware, ver, abrir, guardar y borrar los patrones del equipo, probar las
   salidas y respaldar la EEPROM.
+- **En el teléfono** también se puede ver la biblioteca y editar; para conectar el equipo hace falta una computadora.
 - Compatible con los archivos `.yc` del programa original.
+
+**Entre todos ([triggerlab.studio](https://triggerlab.studio))**
+- **Biblioteca de la comunidad:** ordenada por marca, motor y año, sin repetidos, y con las ECU reales donde se probó cada trigger.
+- **Convertidor sin IA:** mide los flancos de la captura en el navegador. La imagen no se manda a ningún lado.
+- **Pedidos:** si falta el trigger de un motor, se pide y quien lo tenga lo sube.
+- También se abre desde el Studio, en la pestaña **Comunidad** de la biblioteca.
 
 ---
 
@@ -83,8 +102,8 @@ aparece como puerto COM, instale el controlador CH340 del fabricante del chip (W
 
 ![Dónde se conecta](web/src/img/grabar-placa.jpg)
 
-1. Instale el programa de SEGGER (ver la tabla de arriba) y baje
-   [`dist/Trigger Lab Grabador.exe`](dist/Trigger%20Lab%20Grabador.exe). Trae el firmware adentro.
+1. Instale el programa de SEGGER (ver la tabla de arriba) y baje el grabador desde
+   [triggerlab.studio/grabar](https://triggerlab.studio/grabar). Trae el firmware adentro.
 2. Abra el equipo y conecte los cuatro hilos del J-Link al conector marcado `+` y `−`:
 
    | En la placa | J-Link (20 pines) |
@@ -102,8 +121,8 @@ aparece como puerto COM, instale el controlador CH340 del fabricante del chip (W
    casilla y presione **Grabar**.
 5. Al terminar, quite el J-Link y encienda el equipo con su fuente: tiene que salir el logo de Trigger Lab.
 
-La guía completa, con fotos y para usar sin internet, está en
-[`dist/Guia primera grabacion.html`](dist/Guia%20primera%20grabacion.html). Desde aquí, las actualizaciones se hacen por
+La guía completa, con fotos, está en [triggerlab.studio/grabar](https://triggerlab.studio/grabar). Para usarla sin internet,
+baje [`dist/Guia primera grabacion.html`](dist/Guia%20primera%20grabacion.html). Desde aquí, las actualizaciones se hacen por
 USB desde el Studio.
 
 > **No use J-Link Commander ni J-Flash "a mano"** con el perfil `STM32F030C8`: borran un chip de fábrica sin preguntar.
@@ -112,8 +131,9 @@ USB desde el Studio.
 
 ## 2. Conectar el Studio
 
-1. Abra [`dist/trigger-lab-studio.html`](dist/trigger-lab-studio.html) con **Chrome** o **Edge**. Puede
-   guardarlo en el escritorio; funciona sin internet.
+1. Abra [triggerlab.studio/studio](https://triggerlab.studio/studio/) con **Chrome** o **Edge** y entre con su correo. Para
+   trabajar sin internet, baje [`dist/trigger-lab-studio.html`](dist/trigger-lab-studio.html) y ábralo desde su computadora:
+   esa copia no pide cuenta.
 2. Encienda el YC600 con su fuente y conecte el USB.
 3. Pulse **Conectar** (arriba a la derecha), elija el **USB-SERIAL CH340** y acepte.
 4. Si el Studio trae un firmware más nuevo, aparece el botón verde **Actualizar a x.y**: un clic y espere sin
@@ -188,8 +208,8 @@ para proteger la ECU. Más detalles en el [LEAME del firmware](firmware/yc600-op
 
 ## 5. Actualizar
 
-Descargue la versión nueva de este repositorio, abra el `dist/trigger-lab-studio.html` nuevo, conecte y pulse
-**Actualizar a x.y**. Sus patrones y ajustes se conservan. Si la actualización se corta, conecte otra vez y
+Abra el Studio de [la web](https://triggerlab.studio/studio/), que siempre trae la última versión, conecte y pulse
+**Actualizar a x.y**. La copia guardada en la computadora avisa cuando hay una más nueva. Sus patrones y ajustes se conservan. Si la actualización se corta, conecte otra vez y
 repítala: el equipo se queda esperando en el cargador.
 
 ---
@@ -259,13 +279,14 @@ software, firmware, controladores, manuales ni patrones del fabricante del YC600
 ## English (short)
 
 **Trigger Lab** is open-source replacement firmware for the YC600 crank/cam signal generator (STM32F030C8T6),
-plus **Trigger Lab Studio**, a single-file web app (Chrome/Edge, Web Serial). Features: real RPM controlled
+plus **Trigger Lab Studio**, a web app (Chrome/Edge, Web Serial), and a community trigger library at
+[triggerlab.studio](https://triggerlab.studio). Made by Steven Godoy. Features: real RPM controlled
 live, 200+ patterns (factory, user and built-in library), bipolar ±12 V VR outputs, measured Hall amplitude,
 simulated Toyota IGF on CH3, live fault injection, test modes (ramp, sweep, unstable idle, cranking), a
 bilingual on-device menu (Spanish/English) and USB firmware updates.
 
 **Warning:** flashing Trigger Lab permanently erases the factory firmware (the chip is read-protected and
 cannot be backed up). The pattern EEPROM is preserved. Flash once with a J-Link using
-`dist/Trigger Lab Grabador.exe` (Windows; the J-Link powers the board, keep the 12 V supply unplugged), then open
-`dist/trigger-lab-studio.html` in Chrome or Edge and click **Conectar**. Not affiliated with the YC600
+the Windows flasher from [triggerlab.studio/grabar](https://triggerlab.studio/grabar) (the J-Link powers the board, keep the
+12 V supply unplugged), then open [the Studio](https://triggerlab.studio/studio/) and click **Conectar**. Not affiliated with the YC600
 manufacturer. GPL-3.0-or-later.

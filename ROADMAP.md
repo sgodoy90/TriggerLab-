@@ -21,6 +21,14 @@
 - «Probar en vivo» nuevo: el dibujo del YC600 muestra la pantalla de verdad y sus botones manejan el equipo.
 - Las seis salidas como pistas, con la onda quieta: se arrastra una leva para desfasarla y se hace clic en un diente para quitarlo.
 
+## 1.7.2 · La comunidad (hecho)
+- **triggerlab.studio**: biblioteca por marca y motor, convertidor de capturas, pedidos y cuentas gratis.
+- Grabador para Windows, que quita la protección de fábrica solo con permiso. Probado en simulación; falta confirmarlo en equipos de fábrica.
+- Capturas con ruido, colores parecidos y fotos de teléfono; el Studio entra en el teléfono.
+
+## Después del lanzamiento
+- Todo en inglés: la web, la guía y el Studio.
+
 ## 1.8 · VVT y tolerancia
 - VVT dinámico: barrido, saltos y curva por RPM.
 - Prueba de tolerancia de sincronía: corre la leva de a 1° y anota el rango que acepta la ECU.
@@ -32,4 +40,4 @@
 ## Pendientes
 - El Studio no siempre vuelve a encontrar el YC600 después de apagarlo: revisar si Windows pierde el CH340.
 - Ángulos de Honda 24+4+1 y Toyota NE24: confirmar con capturas de distribuidores reales.
-- Importar formatos propios de osciloscopios (hacen falta archivos de ejemplo).
+- Más formatos de osciloscopio: Hantek, Owon, Micsig (hacen falta archivos de ejemplo).
