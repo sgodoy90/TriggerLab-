@@ -26,7 +26,7 @@ JS = '''() => { const a = document.createElement('div'); a.id = 'af'; const q = 
   a.append(q('#hStage'), q('#hEq')); const l = document.createElement('div'); l.className = 'logo'; l.append(q('.nav .logo svg').cloneNode(true)); a.append(l);
   a.insertAdjacentHTML('beforeend', `<h1 class="t">Saque todo<br>el potencial<br>de su YC600.</h1><div class="gr">¡Gratis!</div>
   <div class="b"><div><b>Firmware nuevo</b><span>RPM en vivo, fallas simuladas, IGF y VSS</span></div><div><b>Cree su rueda</b><span>Desde una foto o un archivo de osciloscopio</span></div><div><b>Triggers de todos</b><span>Biblioteca por marca y motor, hecha entre todos</span></div></div>
-  <div class="u"><b>triggerlab.studio</b><span>Software libre. Proyecto independiente, sin relación con el fabricante del YC600.</span></div>`);
+  <div class="u"><b>triggerlab.studio</b><span>Hecho por Steven Godoy. Software libre e independiente, sin relación con el fabricante del YC600.</span></div>`);
   document.body.append(a); dispatchEvent(new Event('resize')); }'''
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
