@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lo que comparten las rutas del servidor.
+import { EN } from './en.js';
+// los mensajes se escriben en español; a quien usa la web en inglés se le contesta con los de en.js
+const CON = Object.entries(EN).filter(([k]) => k.includes('{0}')).map(([k, v]) => [new RegExp('^' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('\\{0\\}', '([^]*)') + '$'), v]);
+export const enIngles = rq => rq.headers.get('x-idioma') === 'en';
+export function dice(rq, m) { if (!enIngles(rq)) return m; if (Object.hasOwn(EN, m)) return EN[m]; for (const [r, v] of CON) { const x = m.match(r); if (x) return v.replace('{0}', () => x[1]); } return m; }
 export const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', ...h } });
 export class Bad extends Error { constructor(m, s = 400, mas = {}) { super(m); this.status = s; this.mas = mas; } }
 export const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]+/g, ' ').trim().slice(0, max);

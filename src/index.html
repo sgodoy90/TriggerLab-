@@ -278,6 +278,7 @@ dialog{border-radius:8px}
 .top{min-width:0}.brand,.conn,#btnHelp{flex:none}.tab{white-space:nowrap}
 .tabs{min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .conn .pill span{max-width:230px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1450px){#btnHelp{font-size:0;padding-inline:11px}#btnHelp::after{content:'?';font-size:14px}}
 @media (max-width:1320px){.top{gap:10px;padding:0 10px}.tab{padding:0 9px;font-size:13.5px}.tab.sub{padding:0 7px}.brand .studio{display:none}.tabsep{margin:14px 2px}}
 @media (max-width:1120px){#btnHelp{display:none}.conn .pill span{max-width:150px}}
 /* teléfono: la biblioteca arriba y todo en una columna. Para conectar el equipo hace falta una computadora */
@@ -311,6 +312,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
       <button class="tab sub adv-only" data-v="lab" title="Pruebas de bajo nivel del USB y del chip">Laboratorio</button>
     </nav>
     <div class="spacer"></div>
+    <button class="btn ghost sm hidden" id="lengua" lang="en" title="This page in English">EN</button>
     <button class="btn ghost sm" id="btnHelp">¿Cómo se usa?</button>
     <a class="btn sm upd hidden" id="hayNueva" style="text-decoration:none" href="#"></a>
     <div class="conn">
@@ -550,12 +552,12 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
                 <button data-md="crank"><svg viewBox="0 0 64 24"><path d="M2 7L11 18L15 7L26 18L30 7L41 18L45 7L56 18L60 7"/></svg>Arranque</button>
               </div>
               <div class="mdp" data-p="ramp" hidden>Sube hasta <input type="number" id="mdRampT" value="3000" aria-label="Rampa, hasta"> rpm, a <input type="number" id="mdRampR" value="500" aria-label="Rampa, ritmo"> rpm por segundo</div>
-              <div class="mdp" data-p="sweep" hidden>Va y viene de <input type="number" id="mdSwA" value="800" aria-label="Barrido, desde"> a <input type="number" id="mdSwB" value="6000" aria-label="Barrido, hasta"> rpm, a <input type="number" id="mdSwR" value="1000" aria-label="Barrido, ritmo"> rpm por segundo</div>
+              <div class="mdp" data-p="sweep" hidden>Va y viene de <input type="number" id="mdSwA" value="800" aria-label="Barrido, desde"> hasta <input type="number" id="mdSwB" value="6000" aria-label="Barrido, hasta"> rpm, a <input type="number" id="mdSwR" value="1000" aria-label="Barrido, ritmo"> rpm por segundo</div>
               <div class="mdp" data-p="idle" hidden>Oscila en <input type="number" id="mdIdC" value="800" aria-label="Ralentí, centro"> ± <input type="number" id="mdIdA" value="80" aria-label="Ralentí, variación"> rpm cada <input type="number" id="mdIdT" value="2" step="0.5" aria-label="Ralentí, período"> s</div>
               <div class="mdp" data-p="crank" hidden>Gira a <input type="number" id="mdCrR" value="250" aria-label="Arranque, rpm"> rpm con las compresiones de <input type="number" id="mdCrC" value="4" aria-label="Arranque, cilindros"> cilindros</div>
               <span class="mdn" id="mdNow"></span>
             </div>
-            <div class="mdp" id="lvSwRow">Barrido de <input type="number" id="lvSwA" value="800" aria-label="Barrido, desde"> a <input type="number" id="lvSwB" value="4000" aria-label="Barrido, hasta"> rpm en <input type="number" id="lvSwT" value="10" aria-label="Barrido, segundos"> s <button class="btn sm" id="lvSweep">Iniciar barrido</button></div>
+            <div class="mdp" id="lvSwRow">Barrido de <input type="number" id="lvSwA" value="800" aria-label="Barrido, desde"> hasta <input type="number" id="lvSwB" value="4000" aria-label="Barrido, hasta"> rpm en <input type="number" id="lvSwT" value="10" aria-label="Barrido, segundos"> s <button class="btn sm" id="lvSweep">Iniciar barrido</button></div>
             <div class="gen1">
               <button class="btn" id="lvRun" disabled>▶ Generar</button><button class="btn" id="lvStop" disabled>■ Detener</button>
               <button class="btn" id="lvSendPat" disabled title="El equipo genera el patrón abierto en el editor">Generar el patrón del editor</button>

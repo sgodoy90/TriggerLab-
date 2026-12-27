@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Visitas: la página avisa qué parte se abrió, sin cookies. Y el panel, que solo ve quien administra la web.
 import { $, h, api, ready, Srv, toast } from './common.js';
+import { es } from './idioma.js';
 const ya = new Set();
 export function visita(que) {
   if (ya.has(que)) return; ya.add(que); let de = ''; try { de = new URL(document.referrer).hostname; } catch {}
@@ -47,7 +48,7 @@ export async function cargaPanel() {
   buscar.oninput = filas; filas();
   const accion = (slug, a, seguro) => async e => { const b = e.currentTarget; if (seguro && !b.dataset.si) { b.dataset.si = 1; b.textContent = 'Sí, borrarlo'; return; } b.disabled = true; try { await api('admin', { method: 'POST', body: JSON.stringify({ slug, accion: a }) }); toast('Listo'); cargaPanel(); } catch (x) { b.disabled = false; toast(x.message); } };
   c.replaceChildren(...[
-    h('div', { class: 'pds' }, dato(hoy.n, 'visitantes hoy'), dato(suma(d.slice(-7)), 'en 7 días'), dato(suma(d), `en ${n} días`), dato(r.total.miembros, 'miembros', suma(d.slice(-7), 'miembros') ? `${num(suma(d.slice(-7), 'miembros'))} nuevos en 7 días` : ''), dato(r.total.triggers, 'triggers de la gente'), dato(r.total.ensayos, 'pruebas en ECU'), dato(r.total.pedidos, 'pedidos abiertos')),
+    h('div', { class: 'pds' }, dato(hoy.n, 'visitantes hoy'), dato(suma(d.slice(-7)), 'en 7 días'), dato(suma(d), `en ${n} días`), dato(r.total.miembros, 'miembros', suma(d.slice(-7), es('miembros')) ? `${num(suma(d.slice(-7), es('miembros')))} nuevos en 7 días` : ''), dato(r.total.triggers, 'triggers de la gente'), dato(r.total.ensayos, 'pruebas en ECU'), dato(r.total.pedidos, 'pedidos abiertos')),
     h('p', { class: r.espacio > .7 ? 'err' : 'small' }, `Base de datos: ${(r.espacio * 100).toLocaleString('es-CR', { maximumFractionDigits: 1 })} % ocupada.` + (r.espacio > .8 ? ' Ya no se guardan las capturas nuevas; los triggers sí.' : '')),
     h('h2', {}, 'Visitantes por día'), h('p', { class: 'small' }, 'Cada quien cuenta una vez por día, con la hora de Costa Rica.'), barras(d),
     h('details', {}, h('summary', {}, 'Ver los números'), h('div', { class: 'ptw' }, h('table', {}, h('thead', {}, h('tr', {}, ['Día', 'Visitantes', 'Studio', 'Registros', 'Triggers'].map(x => h('th', {}, x)))), h('tbody', {}, [...d].reverse().map(x => h('tr', {}, h('td', {}, corto(x.dia)), h('td', {}, num(x.n)), h('td', {}, num(x.studio)), h('td', {}, num(x.miembros)), h('td', {}, num(x.triggers)))))))),

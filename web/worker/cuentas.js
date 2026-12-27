@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Cuentas sin contraseña: se pide un código al correo y se entra con él. Hacen falta SAL, CORREO_KEY (clave de Resend) y
 // CORREO_DE («Trigger Lab <hola@su-dominio>»). Mientras falten, la web funciona sin registro, como antes.
-import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund, today } from './comun.js';
+import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund, today, dice } from './comun.js';
 const DURA = 180 * 864e5, MIN = 6e4;
 const activo = env => !!(env.SAL && env.CORREO_KEY && env.CORREO_DE);
 const tope = env => +env.CODIGOS_POR_DIA || 95;
@@ -43,7 +43,7 @@ async function pedir(rq, env) {
   const n = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
   await env.DB.batch([env.DB.prepare('DELETE FROM codigos WHERE vence < ?').bind(Date.now()), env.DB.prepare('INSERT INTO codigos (correo, huella, vence, intentos) VALUES (?1, ?2, ?3, 0) ON CONFLICT (correo) DO UPDATE SET huella = ?2, vence = ?3, intentos = 0').bind(correo, await sha([env.SAL, correo, n].join('|')), Date.now() + 10 * MIN)]);
   const r = await fetch((env.CORREO_URL || 'https://api.resend.com') + '/emails', { method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.CORREO_KEY },
-    body: JSON.stringify({ from: env.CORREO_DE, to: [correo], subject: `${n} es su código de Trigger Lab`, text: `Su código para entrar a Trigger Lab es ${n}\n\nVence en 10 minutos. Si usted no lo pidió, no haga nada: nadie puede entrar sin él.` }) }).catch(() => null);
+    body: JSON.stringify({ from: env.CORREO_DE, to: [correo], subject: dice(rq, `${n} es su código de Trigger Lab`), text: dice(rq, `Su código para entrar a Trigger Lab es ${n}\n\nVence en 10 minutos. Si usted no lo pidió, no haga nada: nadie puede entrar sin él.`) }) }).catch(() => null);
   if (!r?.ok) { console.error('Correo', r?.status, r && (await r.text()).slice(0, 300)); await env.DB.prepare('DELETE FROM codigos WHERE correo = ?').bind(correo).run(); await refund(env, 'codigos'); throw new Bad('No se pudo mandar el correo. Intente de nuevo en un rato.', 502); }
   return json({ ok: true });
 }
@@ -53,7 +53,7 @@ function nombreDe(v) {
   if (/https?:|www\.|@/i.test(n)) throw new Bad('El nombre no puede llevar enlaces ni correos.');
   // sin mezclar alfabetos: «Сarlos» con С rusa se ve igual que «Carlos» y serviría para hacerse pasar por otro
   if ([/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u].filter(r => r.test(n)).length > 1) throw new Bad('Use letras de un solo alfabeto en el nombre.');
-  if (/^(triggerlab|speedtech|admin|administrador|soporte|anonimo)/.test(llave(n))) throw new Bad('Ese nombre está reservado.');
+  if (/^(triggerlab|speedtech|admin|administrador|soporte|support|anonimo|anonymous)/.test(llave(n))) throw new Bad('Ese nombre está reservado.');
   return n;
 }
 const unico = e => { if (/UNIQUE/i.test(String(e))) throw new Bad('Ese nombre ya lo usa otra persona.', 409); throw e; };

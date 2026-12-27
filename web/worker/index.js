@@ -2,7 +2,7 @@
 // Servidor de la web de Trigger Lab (Cloudflare Workers + D1). Secretos: SAL, CORREO_KEY, ADMIN, TURNSTILE_SECRET y, si se usa la IA, ANTHROPIC_API_KEY.
 import coreMod from '../../src/core.js';
 import { marca, motorClave, ficha, anios, firma, VARIOS, GEN, DE } from '../src/js/catalogo.js';
-import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund, espacio } from './comun.js';
+import { json, Bad, txt, norm, hex, sha, who, body, human, spend, refund, espacio, dice, enIngles } from './comun.js';
 import { quienEs, estadoCuenta, rutasCuenta, esJefe } from './cuentas.js';
 import { anota as anotaVisita, visita, panel } from './panel.js';
 import { red } from './comun.js';
@@ -179,7 +179,7 @@ async function analyze(rq, env) {
   let r;
   try {
     r = await fetch((env.ANTHROPIC_URL || 'https://api.anthropic.com') + '/v1/messages', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' },
-      body: JSON.stringify({ model: env.IA_MODELO || 'claude-sonnet-5-6', max_tokens: 4000, output_config: { format: { type: 'json_schema', schema: SCHEMA } }, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: o.imagen } }, { type: 'text', text: PROMPT }] }] }) });
+      body: JSON.stringify({ model: env.IA_MODELO || 'claude-sonnet-5-6', max_tokens: 4000, output_config: { format: { type: 'json_schema', schema: SCHEMA } }, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: o.imagen } }, { type: 'text', text: enIngles(rq) ? PROMPT.replace('frases en español', 'frases en inglés') : PROMPT }] }] }) });
   } catch { await back(); throw new Bad('La IA tardó demasiado en responder.', 504); }
   if (!r.ok) { console.error('IA', r.status, (await r.text()).slice(0, 500)); await back(); throw new Bad('La IA no está disponible en este momento.', 502); }
   const m = await r.json(), L = reading(m.content?.find(c => c.type === 'text')?.text);
@@ -228,19 +228,19 @@ async function route(rq, env, ctx) {
   // enlace para compartir: trae el nombre para la vista previa en WhatsApp o Facebook y lleva a la web
   const t = p.match(/^\/t\/([a-z0-9-]{3,80})$/);
   if (t) {
-    const r = await one(env, t[1]).catch(() => null); if (!r) return Response.redirect(u.origin + '/#comunidad', 302);
-    const ti = esc(r.nombre), de = esc([r.marca, r.modelo, r.anio, r.motor].filter(Boolean).join(' ') || 'Trigger de cigüeñal y leva'), to = '/#t-' + r.slug;
-    return new Response(`<!doctype html><html lang="es"><meta charset="utf-8"><title>${ti} | Trigger Lab</title><meta property="og:title" content="${ti}"><meta property="og:description" content="${de}. Ábralo en Trigger Lab."><meta property="og:image" content="${u.origin}/img/og.jpg"><meta http-equiv="refresh" content="0;url=${to}"><a href="${to}">Abrir ${ti}</a>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
+    const en = u.searchParams.has('en'), web = en ? '/en/' : '/', r = await one(env, t[1]).catch(() => null); if (!r) return Response.redirect(u.origin + web + '#comunidad', 302);
+    const ti = esc(r.nombre), de = esc([r.marca, r.modelo, r.anio, r.motor].filter(Boolean).join(' ') || (en ? 'Crank and cam trigger' : 'Trigger de cigüeñal y leva')), to = web + '#t-' + r.slug;
+    return new Response(`<!doctype html><html lang="${en ? 'en' : 'es'}"><meta charset="utf-8"><title>${ti} | Trigger Lab</title><meta property="og:title" content="${ti}"><meta property="og:description" content="${de}. ${en ? 'Open it in Trigger Lab.' : 'Ábralo en Trigger Lab.'}"><meta property="og:image" content="${u.origin}/img/${en ? 'og-en' : 'og'}.jpg"><meta http-equiv="refresh" content="0;url=${to}"><a href="${to}">${en ? 'Open' : 'Abrir'} ${ti}</a>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
   }
   if (p === '/favicon.ico') return Response.redirect(u.origin + '/img/icono.svg', 302);
   if (p.startsWith('/api/')) throw new Bad('No existe.', 404);
   // la guía y el programa se cuentan aquí, sin demorar ni frenar la descarga si el contador falla
-  if (m === 'GET' && (p === '/grabar' || p.startsWith('/descargas/')) && !/^bytes=[1-9]/.test(rq.headers.get('range') || '')) ctx.waitUntil(anotaVisita(rq, env, p === '/grabar' ? 'grabar' : 'grabador').catch(e => console.error('visita', e)));
+  if (m === 'GET' && (p === '/grabar' || p === '/en/flash' || p.startsWith('/descargas/')) && !/^bytes=[1-9]/.test(rq.headers.get('range') || '')) ctx.waitUntil(anotaVisita(rq, env, p.startsWith('/descargas/') ? 'grabador' : 'grabar').catch(e => console.error('visita', e)));
   return env.ASSETS.fetch(rq);
 }
 // leer la biblioteca se puede desde cualquier lado (el Studio abierto como archivo, por ejemplo); no lleva datos de la sesión
 const ABIERTO = /^\/api\/(triggers|indice)(\/|$)/;
 export default { async fetch(rq, env, ctx) {
   const abre = r => { if (rq.method === 'GET' && ABIERTO.test(new URL(rq.url).pathname)) r.headers.set('access-control-allow-origin', '*'); return r; };
-  try { return abre(await route(rq, env, ctx)); } catch (e) { if (e instanceof Bad) return abre(json({ error: e.message, ...e.mas }, e.status)); console.error(e); return json({ error: 'Algo falló en el servidor. Intente de nuevo.' }, 500); }
+  try { return abre(await route(rq, env, ctx)); } catch (e) { if (e instanceof Bad) return abre(json({ error: dice(rq, e.message), ...e.mas }, e.status)); console.error(e); return json({ error: dice(rq, 'Algo falló en el servidor. Intente de nuevo.') }, 500); }
 } };

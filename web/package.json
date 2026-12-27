@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
+    "acorn": "^8.19.2",
     "esbuild": "^0.28.2",
+    "parse5": "^8.1.1",
     "three": "^0.180.0",
     "wrangler": "^4.177.0"
   }

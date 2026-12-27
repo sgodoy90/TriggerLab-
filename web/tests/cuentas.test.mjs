@@ -6,7 +6,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 const cwd = new URL('..', import.meta.url).pathname, st = '/tmp/tl-d1c', U = 'http://127.0.0.1:8795'; let ms, w, buzon = [], roto = false, k = 0;
 const J = (p, o = {}) => fetch(U + p, { ...o, headers: { 'content-type': 'application/json', ...o.headers } }).then(async r => ({ s: r.status, j: await r.json(), g: r.headers.get('set-cookie') }));
-const pide = (m, p, b, c) => J(p, { method: m, body: b === undefined ? undefined : JSON.stringify(b), headers: c ? { cookie: c } : {} });
+const pide = (m, p, b, c, h) => J(p, { method: m, body: b === undefined ? undefined : JSON.stringify(b), headers: { ...(c ? { cookie: c } : {}), ...h } });
 const T = (x = {}) => { k++; return { nombre: 'Patrón ' + k, marca: 'Toyota', motor: '4A-FE', n: 8 + k, d: [9, 0, 9, 18, ...Array(4 + k).fill(0)], cycle: 720, ...x }; };
 const codigo = () => buzon.at(-1).text.match(/\d{6}/)[0];
 async function alta(correo, nombre) { assert.equal((await pide('POST', '/api/cuenta/codigo', { correo })).s, 200); const r = await pide('POST', '/api/cuenta/entrar', { correo, codigo: codigo(), nombre }); assert.equal(r.s, 200, r.j.error); return { ...r, c: r.g.split(';')[0] }; }
@@ -37,6 +37,9 @@ test('registro: código por correo, nombre y sesión', async () => {
   const c = b.g.split(';')[0]; assert.equal((await J('/api/estado', { headers: { cookie: c } })).j.yo.nombre, 'Ana Ruiz');
   assert.equal((await pide('POST', '/api/cuenta/entrar', { correo, codigo: n })).s, 410, 'el código sirve una sola vez');
   await pide('POST', '/api/cuenta/salir', {}, c); assert.equal((await J('/api/estado', { headers: { cookie: c } })).j.yo, null);
+});
+test('el correo con el código sale en el idioma de la página', async () => {
+  assert.equal((await pide('POST', '/api/cuenta/codigo', { correo: 'sam@shop.test' }, '', { 'x-idioma': 'en' })).s, 200); assert.match(buzon.at(-1).subject, /^\d{6} is your Trigger Lab code$/); assert.match(buzon.at(-1).text, /expires in 10 minutes/);
 });
 test('el código se agota a los 5 intentos aunque lleguen juntos', async () => {
   const correo = 'eva@taller.test'; await pide('POST', '/api/cuenta/codigo', { correo }); const n = codigo(), malo = n === '000000' ? '111111' : '000000';

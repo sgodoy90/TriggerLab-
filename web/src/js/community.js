@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { $, $$, h, api, ready, Srv, store, toast, human, dialog, field, BASE, wheelSVG, stripSVG, wheelName, studioURL, downloadYC, parecido } from './common.js';
+import { $, $$, h, api, ready, Srv, store, toast, human, dialog, field, BASE, wheelSVG, stripSVG, wheelName, studioURL, downloadYC, parecido, guardado, busca } from './common.js';
 import { MARCAS, marca, motorClave, ficha, anios, GEN, VARIOS } from './catalogo.js';
 import { asegura } from './cuenta.js';
+import { EN, es } from './idioma.js';
 export const mine = { all: () => store.get('tl.mios', []), save(l) { return store.set('tl.mios', l); }, add(p) { return this.save([p, ...this.all().filter(x => x.id !== p.id)]); }, del(id) { this.save(this.all().filter(x => x.id !== id)); } };
-const TIPOS = [['', 'Todos'], ['Cigüeñal', 'Cigüeñal'], ['Cigüeñal + leva', 'Con leva'], ['Distribuidor', 'Distribuidor'], ['probados', 'Probados'], ['genericas', 'Genéricas'], ['mios', 'Los míos']];
+const TIPOS = [['', 'Todos'], ['Cigüeñal', 'Cigüeñal'], ['Cigüeñal + leva', 'Con leva'], ['Distribuidor', 'Distribuidor'], [es('probados'), 'Probados'], ['genericas', 'Genéricas'], ['mios', 'Los míos']];
 export const veh = t => [t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' ');
 const S = { tipo: '', q: '', miembro: 0, quien: '', marca: '', ficha: '', anio: '', list: [], next: 0, seq: 0, indice: [] };
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -26,7 +27,7 @@ function card(t) {
 const puntos = t => (t.pruebas || 0) - (t.fallas || 0), clave = t => t.ficha || ficha({ ...t, generica: !t.marca, rueda: wheelName(t) });
 const orden = (a, b) => { const x = clave(a), y = clave(b); return x < y ? -1 : x > y ? 1 : puntos(b) - puntos(a) || (b.creado || 0) - (a.creado || 0); };
 const pasaAnio = t => { const y = +S.anio, r = anios(t.anio); return !y || !r || r[0] == null || (r[0] <= y && r[1] >= y); };
-const pasaTipo = t => !S.tipo || S.tipo === 'mios' || (S.tipo === 'probados' ? puntos(t) > 0 : S.tipo === 'genericas' ? clave(t).startsWith(GEN) : t.tipo === S.tipo);
+const pasaTipo = t => !S.tipo || S.tipo === 'mios' || (S.tipo === es('probados') ? puntos(t) > 0 : S.tipo === 'genericas' ? clave(t).startsWith(GEN) : t.tipo === S.tipo);
 const pasaFicha = t => S.ficha ? clave(t) === S.ficha : !S.marca || clave(t).startsWith(motorClave(S.marca) + '|');
 const tituloMotor = t => clave(t).startsWith(GEN) ? 'Rueda ' + wheelName(t) : t.motor;
 const cabeza = t => clave(t).startsWith(GEN) ? 'Ruedas genéricas' : t.marca;
@@ -72,7 +73,7 @@ export async function load(more = false) {
     if (!S.list.length) note = 'Aquí quedan los triggers que publique. Convierta una captura para empezar.';
   } else if (Srv.on) {
     try {
-      const r = await api('triggers?' + new URLSearchParams({ q: S.q, tipo: S.tipo, marca: S.marca, ficha: S.ficha, anio: S.anio, miembro: S.miembro || '', desde: more ? S.next : 0 })); if (me !== S.seq) return;
+      const r = await api('triggers?' + new URLSearchParams({ q: busca(S.q), tipo: guardado(S.tipo), marca: S.marca, ficha: S.ficha, anio: S.anio, miembro: S.miembro || '', desde: more ? S.next : 0 })); if (me !== S.seq) return;
       srv = more ? [...S.list.filter(t => !t.base), ...r.triggers] : r.triggers; S.next = r.sigue || 0;
       // si faltan páginas, los de Trigger Lab que van después esperan su turno para no romper el orden
       const tope = S.next ? clave(srv.at(-1)) : null; S.list = [...srv, ...base.filter(t => tope == null || clave(t) <= tope)].sort(orden);
@@ -86,7 +87,7 @@ export function detail(t) {
   const acts = h('div', { class: 'acts' }, h('a', { class: 'btn big ink', href: studioURL(t), onclick: () => usado(t) }, 'Abrir en el Studio'), h('button', { class: 'btn big', onclick: () => { usado(t); downloadYC(t); } }, 'Descargar .yc'));
   const more = h('div', { class: 'acts' });
   if (t.slug && !t.base) {
-    const url = location.origin + '/t/' + t.slug;
+    const url = location.origin + '/t/' + t.slug + (EN ? '?en' : '');
     more.append(h('button', { class: 'lk', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch { toast(url); } } }, 'Copiar enlace'), h('span', {}, ' '),
       h('button', { class: 'lk', onclick: () => ensayo(t) }, 'Lo probé en una ECU'), h('span', {}, ' '),
       h('button', { class: 'lk', onclick: e => act(e.target, `triggers/${t.slug}/reporte`, 'Reportado. Lo vamos a revisar.') }, 'Reportar un problema'));

@@ -24,7 +24,7 @@ const Eq = {
     $('#eqLup').onclick = () => { this.bigUser = !this.big; this.zoom(); }; $('#eqDetX').onclick = () => { this.bigUser = false; this.zoom(); };
     $('#lvVC').onclick = () => this.vista('ciclo'); $('#lvVT').onclick = () => this.vista('tiempo'); this.vista(store.get('tl.vista', 'ciclo'));
     $$('.mdp[data-p] input').forEach(i => i.addEventListener('change', () => { const p = i.closest('.mdp').dataset.p; if (this.md === p) Live.devMode(p); }));
-    this.pista(); new ResizeObserver(() => this.medir()).observe($('#pistas')); this.modo('FIJO');
+    this.pista(); new ResizeObserver(() => this.medir()).observe($('#pistas')); this.modo(es('FIJO'));
   },
   vista(v) { Live.vista = v; store.set('tl.vista', v); $('#lvVC').setAttribute('aria-pressed', v === 'ciclo'); $('#lvVT').setAttribute('aria-pressed', v !== 'ciclo'); $('#lvTdiv').classList.toggle('hidden', v === 'ciclo'); },
   modo(m) {

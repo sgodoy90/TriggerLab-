@@ -11,8 +11,7 @@ with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t)
     logo = Image.open(raiz / 'docs/img/marca/trigger-lab-oscuro.png').convert('RGBA'); logo = logo.crop(logo.getchannel('A').getbbox() if logo.getchannel('A').getextrema()[0] < 255 else None)
     logo.resize((856, round(856 * logo.height / logo.width)), Image.LANCZOS).save(t / 'logo.png')
-    Image.open(raiz / 'web/src/img/grabar-placa.jpg').save(t / 'placa.jpg', quality=88)
-    Image.open(raiz / 'web/src/img/grabar-conector.jpg').save(t / 'conector.jpg', quality=88)
+    for f in ('placa', 'conector', 'placa-en', 'conector-en'): Image.open(raiz / f'web/src/img/grabar-{f}.jpg').save(t / f'{f}.jpg', quality=88)
     marca = Image.open(raiz / 'src/logo.png').convert('RGBA'); caja = marca.getchannel('A').getbbox(); marca = marca.crop(caja)
     lado = max(marca.size); ico = Image.new('RGBA', (lado, lado)); ico.paste(marca, ((lado - marca.width) // 2, (lado - marca.height) // 2))
     ico.save(t / 'tl.ico', sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
@@ -27,6 +26,8 @@ with tempfile.TemporaryDirectory() as t:
 20 RCDATA "{q(t/'logo.png')}"
 21 RCDATA "{q(t/'placa.jpg')}"
 22 RCDATA "{q(t/'conector.jpg')}"
+23 RCDATA "{q(t/'placa-en.jpg')}"
+24 RCDATA "{q(t/'conector-en.jpg')}"
 1 VERSIONINFO
 FILEVERSION {n}
 PRODUCTVERSION {n}

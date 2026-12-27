@@ -32,6 +32,11 @@ test('subir, buscar, ver y borrar', async () => {
   assert.equal((await J('/api/triggers/' + c.j.slug, { method: 'DELETE', headers: { 'x-clave': c.j.clave } })).s, 200);
   assert.equal((await J('/api/triggers/' + c.j.slug)).s, 404);
 });
+test('a quien usa la web en inglés se le contesta en inglés', async () => {
+  const I = { 'x-idioma': 'en' }; assert.equal((await post('/api/triggers', { ...T1, d: [0, 0, 0, 0] }, I)).j.error, 'The pattern is empty: it has no edges.'); assert.equal((await J('/api/triggers/no-existe', { headers: I })).j.error, 'That trigger does not exist or was removed.');
+  const c = await post('/api/triggers', { ...otro(), nombre: 'Shared' }), s = await (await fetch(U + `/t/${c.j.slug}?en`)).text(); assert.match(s, /lang="en"/); assert.match(s, /url=\/en\/#t-/); assert.match(s, /og-en\.jpg/); assert.equal((await fetch(U + '/t/no-existe?en', { redirect: 'manual' })).headers.get('location'), U + '/en/#comunidad');
+  for (const p of ['/en/', '/en/flash', '/en/studio/']) { const r = await fetch(U + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-security-policy') || '', /default-src/, p); assert.match(await r.text(), /<html lang="en">/, p); }
+});
 test('todo lo que se sube es público, aunque se pida otra cosa', async () => {
   const c = await post('/api/triggers', { ...otro(), nombre: 'Secreto', visibilidad: 'enlace' });
   assert.equal((await J('/api/triggers?q=secreto')).j.triggers.length, 1); assert.equal((await J('/api/triggers/' + c.j.slug)).j.nombre, 'Secreto');

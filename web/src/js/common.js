@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Core, LIBRARY } from './trace.js';
 import { DE, ficha } from './catalogo.js';
+import { EN, es } from './idioma.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 // crea elementos; el texto siempre entra como texto, nunca como HTML
@@ -21,9 +22,13 @@ export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.class
 
 /* ---- servidor ---- */
 export const Srv = { on: false, ia: false, sitekey: null, registro: false, yo: null };
+// lo que el servidor guarda en español, con el texto que se muestra; en la versión en español son iguales
+const DATOS = [[es('Anónimo'), 'Anónimo'], [es('Varios motores'), 'Varios motores'], [es('Cigüeñal'), 'Cigüeñal'], [es('Cigüeñal + leva'), 'Cigüeñal + leva'], [es('Distribuidor'), 'Distribuidor']], VER = new Map(DATOS), GUARDADO = new Map(DATOS.map(([a, b]) => [b, a]));
+export const guardado = v => GUARDADO.get(v) ?? v, busca = q => EN ? q.replace(/\bcam\b/gi, es('leva')).replace(/\bcrank\b/gi, es('cigüeñal')) : q;
+const lee = (k, v) => (k === 'autor' || k === 'motor' || k === 'tipo') && VER.has(v) ? VER.get(v) : v;
 export async function api(path, opt = {}) {
-  const r = await fetch('/api/' + path, { ...opt, headers: { ...(opt.body ? { 'content-type': 'application/json' } : {}), ...opt.headers } });
-  const j = await r.json().catch(() => null);
+  const r = await fetch('/api/' + path, { ...opt, headers: { ...(opt.body ? { 'content-type': 'application/json' } : {}), ...(EN ? { 'x-idioma': 'en' } : {}), ...opt.headers } });
+  const j = await r.text().then(t => JSON.parse(t, lee)).catch(() => null);
   if (!r.ok || !j) { if (j?.registro) Srv.yo = null; throw Object.assign(new Error(j?.error || 'El servidor no respondió. Intente de nuevo.'), { ya: j?.ya, ficha: j?.ficha, registro: j?.registro }); }
   return j;
 }
@@ -39,7 +44,7 @@ export function human() {
     const fin = f => v => { d.removeEventListener('close', cerro); f(v); setTimeout(() => { try { window.turnstile.remove(id); } catch {} el.remove(); }, 300); };
     const listo = fin(ok), mal = fin(no), cerro = () => mal(new Error('Se cerró la ventana antes de terminar.'));
     if (en) { en.before(el); d.addEventListener('close', cerro); } else $('#human').replaceChildren(el);
-    id = window.turnstile.render(el, { sitekey: Srv.sitekey, size: 'flexible', language: 'es', callback: listo, 'error-callback': () => { mal(new Error('No pasó la comprobación anti-robots. Recargue la página e intente de nuevo.')); return true; } });
+    id = window.turnstile.render(el, { sitekey: Srv.sitekey, size: 'flexible', language: EN ? 'en' : 'es', callback: listo, 'error-callback': () => { mal(new Error('No pasó la comprobación anti-robots. Recargue la página e intente de nuevo.')); return true; } });
     el.scrollIntoView({ block: 'nearest' });
   })));
 }

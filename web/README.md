@@ -10,6 +10,18 @@ Portada, **convertidor** (imagen, archivo de osciloscopio o WAV → trigger), **
 - Todo se mide en el navegador, sin IA. Si se activa (es opcional y cuesta por uso), la IA **reconoce** qué señal es cada una y dónde está. Los ángulos los **mide** `trace.js` con el mismo motor del Studio
   (`../src/core.js`). Si la IA y la medición no coinciden, la página lo dice.
 
+## Dos idiomas
+
+Todo se escribe en español. Al compilar, `build.mjs` arma la versión en inglés en `dist/en/` (la web, la guía y el Studio) cambiando
+cada texto por el de `i18n/en.json`; la clave es el texto en español. **Si falta la traducción de un texto, la compilación se
+detiene y dice cuál es.** Para agregarlo: `{0}`, `{1}` son los valores que van en el medio y `<1>…</1>` las etiquetas.
+
+- Un dato que viaja al servidor o al equipo no se traduce: se escribe `es('…')`.
+- Los mensajes del servidor y el correo con el código están en `worker/en.js`; la página pide inglés con la cabecera `x-idioma`.
+- Una imagen con texto lleva su versión al lado, con `-en` en el nombre.
+- La primera vez se muestra en inglés solo a quien no tiene el español en su navegador ni la hora de un país donde se habla
+  (`src/lengua.js`); después se recuerda lo que elija.
+
 ## Probar en la PC
 
 ```bash

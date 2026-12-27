@@ -5,6 +5,8 @@
 
 # Trigger Lab
 
+**Español** · [English](README.en.md)
+
 **Firmware libre para el generador de señales YC600, su programa Trigger Lab Studio y una biblioteca de triggers hecha
 entre todos.** Convierte el YC600 en un simulador de cigüeñal y leva para banco de ECU con RPM reales controladas en vivo,
 más de 200 patrones, fallas simuladas, salidas magnéticas bipolares ±12 V, IGF para ECU Toyota y actualización por USB.
@@ -13,7 +15,7 @@ más de 200 patrones, fallas simuladas, salidas magnéticas bipolares ±12 V, IG
 
 | Dónde | Qué encuentra |
 |---|---|
-| [**Abrir el Studio**](https://triggerlab.studio/studio/) | Funciona en el navegador, no hay que instalar nada. Cuenta gratis, sin contraseña |
+| [**Abrir el Studio**](https://triggerlab.studio/studio/) | Funciona en el navegador, no hay que instalar nada. Cuenta gratis, sin contraseña. En español y en inglés |
 | [**Comunidad**](https://triggerlab.studio/#comunidad) | Triggers por marca y motor, y en qué ECU los probaron |
 | [**Convertir una captura**](https://triggerlab.studio/#convertir) | De la foto o el archivo del osciloscopio a un trigger |
 | [**Grabar el YC600**](https://triggerlab.studio/grabar) | Guía con fotos y programa para Windows |
@@ -238,6 +240,7 @@ src/core.js       formato .yc, trama USB, generador, detección de ruedas
 src/app.js        interfaz: biblioteca, editor, captura, rueda, en vivo, equipo
 firmware/yc600-open/trigger-lab/   firmware del YC600 (C, STM32F030) y su cargador USB
 web/              sitio web: portada, convertidor (mide sin IA) y comunidad (ver web/README.md)
+web/i18n/en.json  textos en inglés de la web, la guía y el Studio; la versión en inglés se arma sola al compilar
 patrones/         patrones .yc de la biblioteca (se compilan dentro del firmware)
 docs/             PROTOCOLO.md (USB y .yc), FIRMWARE.md, HARDWARE.md, INVESTIGACION.md
 tests/            pruebas del núcleo (Node) y de la interfaz (Chrome headless)
@@ -276,20 +279,3 @@ Hecho por **Steven Godoy**. Copyright (C) 2026 Steven Godoy y quienes aportan.
 modificada, tiene que compartir su código bajo la misma licencia. El nombre, el logo y el crédito del autor
 tienen reglas aparte ([MARCA.md](MARCA.md)). El software se entrega «tal cual», sin garantías. Este repositorio no incluye
 software, firmware, controladores, manuales ni patrones del fabricante del YC600.
-
----
-
-## English (short)
-
-**Trigger Lab** is open-source replacement firmware for the YC600 crank/cam signal generator (STM32F030C8T6),
-plus **Trigger Lab Studio**, a web app (Chrome/Edge, Web Serial), and a community trigger library at
-[triggerlab.studio](https://triggerlab.studio). Made by Steven Godoy. Features: real RPM controlled
-live, 200+ patterns (factory, user and built-in library), bipolar ±12 V VR outputs, measured Hall amplitude,
-simulated Toyota IGF on CH3, live fault injection, test modes (ramp, sweep, unstable idle, cranking), a
-bilingual on-device menu (Spanish/English) and USB firmware updates.
-
-**Warning:** flashing Trigger Lab permanently erases the factory firmware (the chip is read-protected and
-cannot be backed up). The pattern EEPROM is preserved. Flash once with a J-Link using
-the Windows flasher from [triggerlab.studio/grabar](https://triggerlab.studio/grabar) (the J-Link powers the board, keep the
-12 V supply unplugged), then open [the Studio](https://triggerlab.studio/studio/) and click **Conectar**. Not affiliated with the YC600
-manufacturer. GPL-3.0-or-later.

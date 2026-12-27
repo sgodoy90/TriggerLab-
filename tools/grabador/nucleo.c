@@ -49,6 +49,9 @@ static void anotar(const char *t, DWORD n) {   /* n = 0: texto terminado en cero
   DWORD w; WriteFile(h, t, n, &w, 0); CloseHandle(h);
 }
 
+int ingles;
+/* en español si Windows está en español; en inglés en los demás. TL_IDIOMA=en o es lo fuerza (para las pruebas) */
+void idioma(void) { wchar_t v[8]; ingles = PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_SPANISH; if (GetEnvironmentVariableW(L"TL_IDIOMA", v, 8)) ingles = v[0] == L'e' && v[1] == L'n'; }
 int nucleo_inicio(const char *hex, int nhex, const char *script, int nscript) {
   memset(&E, 0, sizeof E); memset(img, 0xFF, sizeof img); memset(pone, 0, sizeof pone);
   /* ProgramData: siempre sin espacios ni tildes; la carpeta del usuario puede tenerlos y J-Link Commander se confunde */
@@ -122,7 +125,7 @@ static int mal(int paso, int f, Aviso a) { E.paso[paso] = P_MAL; E.falla = f; a(
 /* pasos 2 a 4. Devuelve el nivel de protección (0, 1, 2) o −1 */
 static int mirar(Aviso a) {
   unsigned id = 0, obr = 0;
-  E.paso[PASO_SONDA] = P_VA; a(L"Buscando el J-Link…");
+  E.paso[PASO_SONDA] = P_VA; a(D(L"Buscando el J-Link…", L"Looking for the J-Link…"));
   correr(MIRAR, 1, 40000);
   char *p = strstr(sal, "S/N:"), *v = strstr(sal, "VTref=");
   if (!p && !v) { mal(PASO_SONDA, F_SIN_SONDA, a); return -1; }
@@ -143,7 +146,7 @@ int comprobar(Aviso a) {
   E.paso[PASO_SEGGER] = P_BIEN;
   int n = mirar(a); if (n < 0) return 0;
   if (n == 2) return mal(PASO_CHIP, F_NIVEL2, a);
-  E.paso[PASO_CHIP] = P_VA; a(L"Leyendo el chip…");
+  E.paso[PASO_CHIP] = P_VA; a(D(L"Leyendo el chip…", L"Reading the chip…"));
   if (n == 1) E.chip = CH_FABRICA;
   else {
     char o[256]; snprintf(o, sizeof o, "h\r\nsavebin \"%ls\\leido.bin\" 0x08000000 0x10000\r\ng\r\nqc\r\n", E.dir);
@@ -184,13 +187,13 @@ int grabar(Aviso a, int acepta_borrar) {
   if ((n == 1 || E.chip == CH_FABRICA || E.chip == CH_OTRO) && !acepta_borrar) return 0;
   E.paso[PASO_CHIP] = P_VA;
   if (n == 1) {
-    a(L"Quitando la protección de fábrica…");
+    a(D(L"Quitando la protección de fábrica…", L"Removing the factory protection…"));
     correr(LIBERAR, 0, 60000);
     for (int i = 0; i < 3; i++) { Sleep(700); n = mirar(a); if (n == 0) break; }
     if (n != 0) return mal(PASO_CHIP, F_SIGUE_PROTEGIDO, a);
     E.falla = F_NADA; E.chip = CH_VACIO; E.paso[PASO_CHIP] = P_VA;
   }
-  a(L"Grabando y comprobando. No desconecte nada…");
+  a(D(L"Grabando y comprobando. No desconecte nada…", L"Flashing and checking. Do not unplug anything…"));
   char o[512]; snprintf(o, sizeof o, "h\r\nloadfile \"%ls\\trigger-lab-completo.hex\"\r\nsavebin \"%ls\\grabado.bin\" 0x08000000 0x10000\r\nr\r\ng\r\nqc\r\n", E.dir, E.dir);
   borrar(L"grabado.bin");
   int rc = correr(o, 1, 180000), hay = traer(L"grabado.bin");

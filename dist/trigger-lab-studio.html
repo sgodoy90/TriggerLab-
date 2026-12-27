@@ -323,6 +323,7 @@ dialog{border-radius:8px}
 .top{min-width:0}.brand,.conn,#btnHelp{flex:none}.tab{white-space:nowrap}
 .tabs{min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .conn .pill span{max-width:230px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1450px){#btnHelp{font-size:0;padding-inline:11px}#btnHelp::after{content:'?';font-size:14px}}
 @media (max-width:1320px){.top{gap:10px;padding:0 10px}.tab{padding:0 9px;font-size:13.5px}.tab.sub{padding:0 7px}.brand .studio{display:none}.tabsep{margin:14px 2px}}
 @media (max-width:1120px){#btnHelp{display:none}.conn .pill span{max-width:150px}}
 /* teléfono: la biblioteca arriba y todo en una columna. Para conectar el equipo hace falta una computadora */
@@ -356,6 +357,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
       <button class="tab sub adv-only" data-v="lab" title="Pruebas de bajo nivel del USB y del chip">Laboratorio</button>
     </nav>
     <div class="spacer"></div>
+    <button class="btn ghost sm hidden" id="lengua" lang="en" title="This page in English">EN</button>
     <button class="btn ghost sm" id="btnHelp">¿Cómo se usa?</button>
     <a class="btn sm upd hidden" id="hayNueva" style="text-decoration:none" href="#"></a>
     <div class="conn">
@@ -595,12 +597,12 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
                 <button data-md="crank"><svg viewBox="0 0 64 24"><path d="M2 7L11 18L15 7L26 18L30 7L41 18L45 7L56 18L60 7"/></svg>Arranque</button>
               </div>
               <div class="mdp" data-p="ramp" hidden>Sube hasta <input type="number" id="mdRampT" value="3000" aria-label="Rampa, hasta"> rpm, a <input type="number" id="mdRampR" value="500" aria-label="Rampa, ritmo"> rpm por segundo</div>
-              <div class="mdp" data-p="sweep" hidden>Va y viene de <input type="number" id="mdSwA" value="800" aria-label="Barrido, desde"> a <input type="number" id="mdSwB" value="6000" aria-label="Barrido, hasta"> rpm, a <input type="number" id="mdSwR" value="1000" aria-label="Barrido, ritmo"> rpm por segundo</div>
+              <div class="mdp" data-p="sweep" hidden>Va y viene de <input type="number" id="mdSwA" value="800" aria-label="Barrido, desde"> hasta <input type="number" id="mdSwB" value="6000" aria-label="Barrido, hasta"> rpm, a <input type="number" id="mdSwR" value="1000" aria-label="Barrido, ritmo"> rpm por segundo</div>
               <div class="mdp" data-p="idle" hidden>Oscila en <input type="number" id="mdIdC" value="800" aria-label="Ralentí, centro"> ± <input type="number" id="mdIdA" value="80" aria-label="Ralentí, variación"> rpm cada <input type="number" id="mdIdT" value="2" step="0.5" aria-label="Ralentí, período"> s</div>
               <div class="mdp" data-p="crank" hidden>Gira a <input type="number" id="mdCrR" value="250" aria-label="Arranque, rpm"> rpm con las compresiones de <input type="number" id="mdCrC" value="4" aria-label="Arranque, cilindros"> cilindros</div>
               <span class="mdn" id="mdNow"></span>
             </div>
-            <div class="mdp" id="lvSwRow">Barrido de <input type="number" id="lvSwA" value="800" aria-label="Barrido, desde"> a <input type="number" id="lvSwB" value="4000" aria-label="Barrido, hasta"> rpm en <input type="number" id="lvSwT" value="10" aria-label="Barrido, segundos"> s <button class="btn sm" id="lvSweep">Iniciar barrido</button></div>
+            <div class="mdp" id="lvSwRow">Barrido de <input type="number" id="lvSwA" value="800" aria-label="Barrido, desde"> hasta <input type="number" id="lvSwB" value="4000" aria-label="Barrido, hasta"> rpm en <input type="number" id="lvSwT" value="10" aria-label="Barrido, segundos"> s <button class="btn sm" id="lvSweep">Iniciar barrido</button></div>
             <div class="gen1">
               <button class="btn" id="lvRun" disabled>▶ Generar</button><button class="btn" id="lvStop" disabled>■ Detener</button>
               <button class="btn" id="lvSendPat" disabled title="El equipo genera el patrón abierto en el editor">Generar el patrón del editor</button>
@@ -1129,7 +1131,7 @@ const Core = (() => {
   // ---- Rueda escrita como en el taller: 60-2 · 36-2-2-2 · 36-1 + 1 · distribuidor 4+1, 24+4+1 ----
   // Devuelve { cfg, nombre } o lanza un error que dice qué falta. leva: pulsos de leva si se quieren aparte.
   function parseRueda(txt, { rot, leva } = {}) {
-    const t = String(txt || '').toLowerCase().replace(/[–—−]/g, '-').replace(/leva(s)?|cam|dientes?|distribuidor/g, ' ').replace(/[,;&]| y /g, '+').replace(/\s*([-+])\s*/g, '$1').trim();
+    const t = String(txt || '').toLowerCase().replace(/[–—−]/g, '-').replace(/leva(s)?|cams?|dientes?|distribuidor|teeth|tooth|distributor/g, ' ').replace(/[,;&]| y | and /g, '+').replace(/\s*([-+])\s*/g, '$1').trim();
     const parts = t.split(/\+|\s+/).filter(Boolean); if (!parts.length) throw new Error('Escriba la rueda, por ejemplo 60-2.');
     if (!/^\d+(-\d+)*$/.test(parts[0])) throw new Error('No se entiende. Escriba dientes y faltantes: 60-2, 36-1, 24.');
     const [n, ...falt] = parts[0].split('-').map(Number), tot = falt.reduce((a, b) => a + b, 0);
@@ -2204,6 +2206,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const EN = false, es = s => s;   /* la versión en inglés la arma web/build.mjs; es() marca un dato que queda igual en los dos idiomas */
 const fmt = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('es-CR');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CH_COL = ['#ffb020', '#38d4e8', '#9be15d', '#ff7a3d', '#e86cf0', '#6aa8ff'];
@@ -3853,7 +3856,7 @@ const Live = {
     }
     if (span > 30000 && Math.abs(k - store.get('tl.reloj', 1)) > 2e-4) store.set('tl.reloj', k);        /* la próxima vez arranca ya sabiendo cómo anda este reloj */
     const f = best(span > 10000 ? a : a.slice(-7), k), dt = o ? t - o.t : 0;
-    this.sy = { at, t, k, off: f.h - k * f.t, rpm, acc: this.polling && this.devMode_ !== 'ARRANQUE' && dt > 0 && dt < 700 ? clamp((rpm - o.rpm) / dt, -60, 60) : 0, h: performance.now() };
+    this.sy = { at, t, k, off: f.h - k * f.t, rpm, acc: this.polling && this.devMode_ !== es('ARRANQUE') && dt > 0 && dt < 700 ? clamp((rpm - o.rpm) / dt, -60, 60) : 0, h: performance.now() };
   },
   // corrección del oscilador medida contra el reloj de la PC, en ppm (hace falta medio minuto de mensajes)
   calSecs() { return this.ck && this.ck.length ? (this.ck.at(-1).t - this.ck[0].t) / 1000 : 0; },
@@ -3998,7 +4001,7 @@ const Live = {
   attach(kind) {             // lo llama Link al reconocer el equipo
     this.yc = kind === 'tl'; this.connected = true; this.hello = true; this.follow = !this.yc; this.ui();
     $('#lvDevName').textContent = this.yc ? '· YC600 Trigger Lab' : '· Arduino Studio Live';
-    $('#lvModes').style.display = this.yc ? '' : 'none'; $('#lvHelp').classList.add('hidden'); $('#lvSwRow').classList.toggle('hidden', this.yc); $('#v-live').classList.toggle('yc', this.yc); $('#v-live').classList.add('con'); Eq.olvidar(); Eq.modo('FIJO');
+    $('#lvModes').style.display = this.yc ? '' : 'none'; $('#lvHelp').classList.add('hidden'); $('#lvSwRow').classList.toggle('hidden', this.yc); $('#v-live').classList.toggle('yc', this.yc); $('#v-live').classList.add('con'); Eq.olvidar(); Eq.modo(es('FIJO'));
     $('#lvHz').closest('.card').style.display = this.yc ? 'none' : '';   /* el cálculo de Hz es solo para el firmware de fábrica */
     if (this.yc) {
       this.getN = 0; this.cmd('CFG');                         /* lee escala, vista e idioma del equipo; no los pisa */
@@ -4043,11 +4046,11 @@ const Live = {
       const devR = m ? +m[1] : null, devMoved = m && (this.devRpm == null || devR !== this.devRpm);   /* la primera vez: al conectar toma la del equipo */
       if (m) this.devRpm = devR;
       const follow = devMoved && this.yc && !this.polling && !this.sweep && performance.now() - (this.rpmUserT || 0) > 1500 && devR !== this.rpm;
-      if (m && (this.polling || follow)) { this.rpm = +m[1]; if (+$('#lvRpm').value !== this.rpm) $('#lvRpm').value = this.rpm; if (document.activeElement !== $('#lvRpmN') && +$('#lvRpmN').value !== this.rpm) $('#lvRpmN').value = this.rpm; this.updateHz(); setT($('#mdNow'), `${m[2]} · ${m[1]} rpm`); }
+      if (m && (this.polling || follow)) { this.rpm = +m[1]; if (+$('#lvRpm').value !== this.rpm) $('#lvRpm').value = this.rpm; if (document.activeElement !== $('#lvRpmN') && +$('#lvRpmN').value !== this.rpm) $('#lvRpmN').value = this.rpm; this.updateHz(); setT($('#mdNow'), `${MODO[m[2]] || m[2]} · ${m[1]} rpm`); }
       this.devMode_ = m ? m[2] : this.devMode_; if (m) Eq.modo(m[2]);
       const run = l.match(/run=(\d)/); if (run) { this.running = run[1] === '1'; this.ui(); }
       const ix = l.match(/idx=(\d+)/), pd = l.match(/pid=(\d+)/), sl = l.match(/slot=(\d+)/);
-      if (this.yc && m && performance.now() - (this.mdUserT || 0) > 900) this.poll(m[2] !== 'FIJO');     /* modo elegido con los botones del equipo */
+      if (this.yc && m && performance.now() - (this.mdUserT || 0) > 900) this.poll(m[2] !== es('FIJO'));     /* modo elegido con los botones del equipo */
       const at = l.match(/ at=(\d+) t=(\d+) r16=(\d+)/);
       this.calUi();
       if (at) this.sync(+at[1] / 100, +at[2], +at[3] / 16, l.length);
@@ -5054,6 +5057,8 @@ function showHelp() {
   <p class="small muted">Los archivos .yc que descargue aquí también funcionan en el programa original del YC600.</p>`);
 }
 
+/* los modos, como los nombra el equipo */
+const MODO = { FIJO: 'FIJO', RAMPA: 'RAMPA', BARRIDO: 'BARRIDO', RALENTI: 'RALENTI', ARRANQUE: 'ARRANQUE' };
 /* ===================== barra de estado (siempre visible) ===================== */
 function statusBar() {
   const live = Live.connected, p = live ? Live.cur() : Ed.p;
@@ -5062,7 +5067,7 @@ function statusBar() {
   setT($('#sbSrc'), live ? (Live.devPat ? `Equipo${Live.devSlot ? ' · posición ' + Live.devSlot : ''}` : 'Editor → equipo') : 'Editor');
   setT($('#sbRpm'), live ? String(Live.rpm) : '—');
   const st = $('#sbState');
-  setT(st, (!live ? 'Sin generar' : Live.running ? (Live.devMode_ && Live.devMode_ !== 'FIJO' ? 'Generando · ' + Live.devMode_.toLowerCase() : 'Generando') : 'Detenido') + (live && Live.devFlt ? ' · con fallas' : live && Live.ph.some(Boolean) ? ' · leva desfasada' : ''));
+  setT(st, (!live ? 'Sin generar' : Live.running ? (Live.devMode_ && Live.devMode_ !== es('FIJO') ? 'Generando · ' + (MODO[Live.devMode_] || Live.devMode_).toLowerCase() : 'Generando') : 'Detenido') + (live && Live.devFlt ? ' · con fallas' : live && Live.ph.some(Boolean) ? ' · leva desfasada' : ''));
   setC(st, 'sb-state' + (live && Live.running ? ' on' : live ? ' stop' : ''));
   Link.ui();
 }
@@ -5107,18 +5112,18 @@ const WEB = 'https://triggerlab.studio/';
 
 /* ===================== biblioteca de la comunidad, registro y aviso de versión nueva ===================== */
 const Com = {
-  on: false, registro: false, lleno: false, yo: null, total: 0, traia: location.hash, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, propia: false,
-  async pide(ruta) { const r = await fetch(new URL(ruta, this.base), { credentials: this.propia ? 'same-origin' : 'omit', signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
+  on: false, registro: false, lleno: false, yo: null, total: 0, traia: location.hash, items: [], sigue: 0, nota: 'Buscando…', seq: 0, base: null, raiz: null, propia: false,
+  async pide(ruta) { const r = await fetch(new URL(ruta, this.raiz), { credentials: this.propia ? 'same-origin' : 'omit', signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
   async init() {
     if (!WEB) return;
-    this.base = new URL('.', new URL(WEB, location.href)); this.propia = this.base.origin === location.origin && location.protocol !== 'file:';
+    this.base = new URL('.', new URL(WEB, location.href)); this.raiz = new URL(EN ? '..' : '.', this.base); this.propia = this.base.origin === location.origin && location.protocol !== 'file:';
     this.version(); this.sesion().then(() => this.puerta());
     try { const l = await this.pide('api/indice'); if (!Array.isArray(l)) return; this.total = l.reduce((a, x) => a + x.n, 0); this.on = true; } catch { return; }   /* sin internet o sin servidor: el Studio sigue igual */
     Lib.render();
   },
   /* el registro solo existe en la web: la copia guardada en la computadora no manda datos de nadie */
   async sesion() { if (this.propia) try { const e = await this.pide('api/estado'); this.registro = !!e.registro; this.yo = e.yo; this.lleno = !!e.lleno; } catch {} },
-  avisa(que) { if (this.propia) fetch(new URL('api/visita', this.base), { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ que }) }).catch(() => {}); },
+  avisa(que) { if (this.propia) fetch(new URL('api/visita', this.raiz), { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ que }) }).catch(() => {}); },
   /* el Studio de la web se usa con la cuenta. Si el servidor no contesta, abre igual: nadie se queda sin trabajar por eso */
   puerta() {
     if (!this.registro || this.yo || this.lleno) { this.avisa('studio'); if (this.lleno && !this.yo) toast('Hoy se registró mucha gente y se acabaron los códigos. Use el Studio sin cuenta y regístrese mañana.', 'warn', 9000); return; }
@@ -5142,11 +5147,11 @@ const Com = {
   async busca(mas) {
     const me = ++this.seq; if (!mas) { this.sigue = 0; this.nota = 'Buscando…'; if (!this.items.length) Lib.render(); }
     try {
-      const r = await this.pide('api/triggers?' + new URLSearchParams({ q: Lib.q, desde: mas ? this.sigue : 0 })); if (me !== this.seq) return;
+      const r = await this.pide('api/triggers?' + new URLSearchParams({ q: EN ? Lib.q.replace(/\bcam\b/gi, es('leva')) : Lib.q, desde: mas ? this.sigue : 0 })); if (me !== this.seq) return;
       const l = r.triggers.filter(t => Number.isInteger(t.n) && t.n >= Core.MIN_STEPS && t.n <= Core.MAX_STEPS && Array.isArray(t.d) && t.d.length === t.n && t.d.every(v => Number.isInteger(v) && v >= 0 && v < 64)).map(t => ({
         id: 'c_' + t.slug, src: 'web', cat: 'Comunidad', zh: '', en: Core.toAscii(t.nombre).slice(0, 17) || 'TRIGGER WEB', nombre: t.nombre, n: t.n, d: t.d, freq: 10, volt: 1.25, cycle: t.cycle === 360 ? 360 : 720,
-        grupo: t.marca ? t.marca + ' ' + t.motor : 'Ruedas genéricas', estado: t.fallas && t.fallas >= t.pruebas ? 'no funcionó en ECU' : t.pruebas ? (t.pruebas > 1 ? `probado en ${t.pruebas} ECU` : 'probado en una ECU') : 'sin probar',
-        note: [[t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' '), t.ecu && 'ECU ' + t.ecu, t.nota, 'Subido por ' + t.autor].filter(Boolean).join('. ') }));
+        grupo: t.marca ? t.marca + ' ' + (t.motor === es('Varios motores') ? 'Varios motores' : t.motor) : 'Ruedas genéricas', estado: t.fallas && t.fallas >= t.pruebas ? 'no funcionó en ECU' : t.pruebas ? (t.pruebas > 1 ? `probado en ${t.pruebas} ECU` : 'probado en una ECU') : 'sin probar',
+        note: [[t.marca, t.modelo, t.anio, t.motor].filter(Boolean).join(' '), t.ecu && 'ECU ' + t.ecu, t.nota, 'Subido por ' + (t.autor === es('Anónimo') ? 'Anónimo' : t.autor)].filter(Boolean).join('. ') }));
       this.items = mas ? [...this.items, ...l] : l; this.sigue = r.sigue || 0; this.nota = Lib.q ? 'Nadie subió uno así todavía.' : 'Todavía no hay triggers de la comunidad.';
     } catch { if (me !== this.seq) return; if (!mas) this.items = []; this.nota = 'No se pudo consultar la biblioteca. Revise la conexión a internet.'; }
     if (Lib.cat === 'Comunidad') Lib.render();
@@ -5179,6 +5184,13 @@ function initWeb() {
   if (!WEB) return;
   const a = $('#goWeb'), b = $('.brand'); a.href = WEB; a.classList.remove('hidden');
   b.style.cursor = 'pointer'; b.title = 'Volver a la portada'; b.onclick = () => a.click();
+  /* el otro idioma, en la misma web; se recuerda igual que en la portada */
+  const l = $('#lengua'), otro = EN ? 'es' : 'en', va = () => location.replace((EN ? '../../studio/' : '../en/studio/') + location.hash);
+  if (/\/studio\/(index\.html)?$/.test(location.pathname) && location.protocol !== 'file:' && !/^https/.test(WEB)) {
+    let q = null; try { q = localStorage.getItem('tl.idioma'); } catch {}
+    if (q === otro) return va();
+    l.classList.remove('hidden'); l.onclick = async () => { if (!await Ed.confirmLeave()) return; try { localStorage.setItem('tl.idioma', otro); } catch {} va(); };
+  }
   const p = $('#btnPub'); p.classList.remove('hidden');
   p.onclick = () => { if (Ed.p && Ed.validate()) location.href = enlacePublicar(Ed.p); };
 }
@@ -5241,7 +5253,7 @@ const Eq = {
     $('#eqLup').onclick = () => { this.bigUser = !this.big; this.zoom(); }; $('#eqDetX').onclick = () => { this.bigUser = false; this.zoom(); };
     $('#lvVC').onclick = () => this.vista('ciclo'); $('#lvVT').onclick = () => this.vista('tiempo'); this.vista(store.get('tl.vista', 'ciclo'));
     $$('.mdp[data-p] input').forEach(i => i.addEventListener('change', () => { const p = i.closest('.mdp').dataset.p; if (this.md === p) Live.devMode(p); }));
-    this.pista(); new ResizeObserver(() => this.medir()).observe($('#pistas')); this.modo('FIJO');
+    this.pista(); new ResizeObserver(() => this.medir()).observe($('#pistas')); this.modo(es('FIJO'));
   },
   vista(v) { Live.vista = v; store.set('tl.vista', v); $('#lvVC').setAttribute('aria-pressed', v === 'ciclo'); $('#lvVT').setAttribute('aria-pressed', v !== 'ciclo'); $('#lvTdiv').classList.toggle('hidden', v === 'ciclo'); },
   modo(m) {

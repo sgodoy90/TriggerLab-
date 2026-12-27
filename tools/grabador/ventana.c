@@ -51,44 +51,44 @@ static int pide_permiso(void) { return listo && !haciendo && !grabado && (E.chip
 
 /* qué dice cada paso */
 static void renglon(int i, const wchar_t **t, wchar_t *s) {
-  static const wchar_t *tit[] = { L"Programa J-Link de SEGGER", L"J-Link conectado a la PC", L"Corriente en la placa", L"Chip del YC600" };
-  static const wchar_t *esp[] = { L"Tiene que estar instalado en esta PC", L"Con su cable USB", L"3,3 V en el hilo +", L"STM32F030C8" };
+  const wchar_t *tit[] = { D(L"Programa J-Link de SEGGER", L"SEGGER J-Link software"), D(L"J-Link conectado a la PC", L"J-Link connected to the PC"), D(L"Corriente en la placa", L"Power on the board"), D(L"Chip del YC600", L"YC600 chip") };
+  const wchar_t *esp[] = { D(L"Tiene que estar instalado en esta PC", L"It must be installed on this PC"), D(L"Con su cable USB", L"With its USB cable"), D(L"3,3 V en el hilo +", L"3.3 V on the + wire"), L"STM32F030C8" };
   *t = tit[i]; wcscpy(s, esp[i]);
   int p = E.paso[i];
-  if (i == PASO_SEGGER) { if (p == P_BIEN) { const wchar_t *a = wcsstr(E.jlink, L"SEGGER\\"); wcscpy(s, a ? a + 7 : L"Instalado"); wchar_t *b = wcschr(s, L'\\'); if (b) *b = 0; } if (p == P_MAL) wcscpy(s, L"No está instalado"); }
-  if (i == PASO_SONDA) { if (p == P_BIEN) { if (E.serie[0]) _snwprintf(s, 200, L"Conectado, n.º %hs", E.serie); else wcscpy(s, L"Conectado"); } if (p == P_MAL) wcscpy(s, L"No aparece"); }
-  if (i == PASO_PLACA && p) { _snwprintf(s, 200, L"%.2f V en el hilo +", E.volt); wchar_t *c = wcschr(s, L'.'); if (c) *c = L','; }
+  if (i == PASO_SEGGER) { if (p == P_BIEN) { const wchar_t *a = wcsstr(E.jlink, L"SEGGER\\"); wcscpy(s, a ? a + 7 : D(L"Instalado", L"Installed")); wchar_t *b = wcschr(s, L'\\'); if (b) *b = 0; } if (p == P_MAL) wcscpy(s, D(L"No está instalado", L"Not installed")); }
+  if (i == PASO_SONDA) { if (p == P_BIEN) { if (E.serie[0]) _snwprintf(s, 200, D(L"Conectado, n.º %hs", L"Connected, no. %hs"), E.serie); else wcscpy(s, D(L"Conectado", L"Connected")); } if (p == P_MAL) wcscpy(s, D(L"No aparece", L"Not found")); }
+  if (i == PASO_PLACA && p) { _snwprintf(s, 200, D(L"%.2f V en el hilo +", L"%.2f V on the + wire"), E.volt); wchar_t *c = wcschr(s, L'.'); if (c && !ingles) *c = L','; }
   if (i == PASO_CHIP) {
-    if (p == P_BIEN) { if (E.chip == CH_FABRICA) wcscpy(s, L"Con el firmware de fábrica, protegido"); if (E.chip == CH_VACIO) wcscpy(s, L"Vacío, listo para grabar"); if (E.chip == CH_OTRO) wcscpy(s, L"Con otro firmware"); if (E.chip == CH_PROPIO) { if (E.version[0]) _snwprintf(s, 200, L"Con Trigger Lab %hs", E.version); else _snwprintf(s, 200, L"Con Trigger Lab %ls", VER); } }
-    if (p == P_VA) wcscpy(s, L"Trabajando…");
-    if (p == P_MAL) wcscpy(s, E.falla == F_SIN_CHIP ? L"No responde" : E.falla == F_OTRO_CHIP ? L"No es un STM32F030C8" : L"No se pudo grabar");
+    if (p == P_BIEN) { if (E.chip == CH_FABRICA) wcscpy(s, D(L"Con el firmware de fábrica, protegido", L"With the factory firmware, protected")); if (E.chip == CH_VACIO) wcscpy(s, D(L"Vacío, listo para grabar", L"Empty, ready to flash")); if (E.chip == CH_OTRO) wcscpy(s, D(L"Con otro firmware", L"With other firmware")); if (E.chip == CH_PROPIO) { if (E.version[0]) _snwprintf(s, 200, D(L"Con Trigger Lab %hs", L"With Trigger Lab %hs"), E.version); else _snwprintf(s, 200, D(L"Con Trigger Lab %ls", L"With Trigger Lab %ls"), VER); } }
+    if (p == P_VA) wcscpy(s, D(L"Trabajando…", L"Working…"));
+    if (p == P_MAL) wcscpy(s, E.falla == F_SIN_CHIP ? D(L"No responde", L"No answer") : E.falla == F_OTRO_CHIP ? D(L"No es un STM32F030C8", L"Not an STM32F030C8") : D(L"No se pudo grabar", L"Could not flash"));
   }
 }
 
 /* el mensaje grande: qué hacer ahora */
 static void mensaje(const wchar_t **t, wchar_t *m) {
-  if (!archivo_ok) { *t = L"Este programa está dañado"; wcscpy(m, L"Descárguelo otra vez. No se grabó nada."); return; }
-  if (haciendo) { *t = fase[0] ? fase : L"Comprobando…"; wcscpy(m, haciendo == H_GRABAR ? L"Tarda menos de un minuto. No quite el J-Link: también le da la corriente a la placa." : L""); return; }
-  if (grabado) { *t = L"Listo: el YC600 ya tiene Trigger Lab"; wcscpy(m, L"1.  Quite el J-Link.\n2.  Encienda el YC600 con su fuente. Tiene que salir el logo de Trigger Lab.\n3.  De aquí en adelante no necesita el J-Link: con la fuente puesta conecte el USB, abra Trigger Lab Studio y presione Conectar. Si hay una versión nueva aparece el botón Actualizar."); return; }
+  if (!archivo_ok) { *t = D(L"Este programa está dañado", L"This program is damaged"); wcscpy(m, D(L"Descárguelo otra vez. No se grabó nada.", L"Download it again. Nothing was flashed.")); return; }
+  if (haciendo) { *t = fase[0] ? fase : D(L"Comprobando…", L"Checking…"); wcscpy(m, haciendo == H_GRABAR ? D(L"Tarda menos de un minuto. No quite el J-Link: también le da la corriente a la placa.", L"It takes less than a minute. Do not remove the J-Link: it also powers the board.") : L""); return; }
+  if (grabado) { *t = D(L"Listo: el YC600 ya tiene Trigger Lab", L"Done: the YC600 now runs Trigger Lab"); wcscpy(m, D(L"1.  Quite el J-Link.\n2.  Encienda el YC600 con su fuente. Tiene que salir el logo de Trigger Lab.\n3.  De aquí en adelante no necesita el J-Link: con la fuente puesta conecte el USB, abra Trigger Lab Studio y presione Conectar. Si hay una versión nueva aparece el botón Actualizar.", L"1.  Remove the J-Link.\n2.  Turn the YC600 on with its power supply. The Trigger Lab logo should appear.\n3.  You do not need the J-Link anymore: with the supply on, plug in the USB, open Trigger Lab Studio and click Connect. If there is a new version, the Update button appears.")); return; }
   switch (E.falla) {
-    case F_SIN_SEGGER: *t = L"Falta el programa de SEGGER"; wcscpy(m, L"Es gratis. En la página de SEGGER baje «J-Link Software and Documentation Pack» para Windows, instálelo y vuelva a presionar Comprobar."); return;
-    case F_SIN_SONDA: *t = L"No aparece el J-Link"; wcscpy(m, L"Conéctelo a la PC por USB. La primera vez espere a que Windows lo reconozca. Si J-Flash u otro programa lo está usando, ciérrelo."); return;
-    case F_SIN_CORRIENTE: *t = L"No llega corriente a la placa"; wcscpy(m, L"Tiene que venir del J-Link por el hilo rojo, a la pata cuadrada del +. Revise ese hilo y el negro. Algunos J-Link no entregan 3,3 V, solo los miden: con esos la placa no enciende. No conecte la fuente de 12 V."); return;
-    case F_SIN_CHIP: *t = L"El chip no responde"; wcscpy(m, L"Revise que SWDIO esté en la pata 2 y SWCLK en la 3: es fácil ponerlos al revés, y no se daña nada. Después revise el hilo negro y que los cuatro hagan buen contacto."); return;
-    case F_OTRO_CHIP: *t = L"Este equipo tiene otro chip"; wcscpy(m, L"Trigger Lab está hecho para el YC600 con STM32F030C8. No se grabó nada y el equipo queda como estaba."); return;
-    case F_NIVEL2: *t = L"Este chip no se puede volver a grabar"; wcscpy(m, L"Tiene la protección permanente (nivel 2). No se grabó nada y el equipo queda como estaba."); return;
-    case F_SIGUE_PROTEGIDO: *t = L"Falta un paso: apagar y encender"; wcscpy(m, L"El chip no confirmó que se quitó la protección. Desconecte el J-Link de la PC, espere 5 segundos, conéctelo y presione Comprobar otra vez."); return;
-    case F_GRABAR: *t = L"No se pudo grabar"; wcscpy(m, L"Se perdió la conexión a mitad de camino. Revise los hilos y repita: el chip se puede grabar otra vez las veces que haga falta."); return;
-    case F_VERIFICAR: *t = L"Lo grabado no coincide"; wcscpy(m, L"Casi siempre es un hilo flojo o muy largo. Revise la conexión y grabe otra vez."); return;
-    case F_ARCHIVO: *t = L"No se pudo guardar la copia"; wcscpy(m, L"El chip tiene otro firmware y no se pudo respaldar en el disco. No se grabó nada."); return;
+    case F_SIN_SEGGER: *t = D(L"Falta el programa de SEGGER", L"The SEGGER software is missing"); wcscpy(m, D(L"Es gratis. En la página de SEGGER baje «J-Link Software and Documentation Pack» para Windows, instálelo y vuelva a presionar Comprobar.", L"It is free. On the SEGGER page, download the “J-Link Software and Documentation Pack” for Windows, install it and click Check again.")); return;
+    case F_SIN_SONDA: *t = D(L"No aparece el J-Link", L"J-Link not found"); wcscpy(m, D(L"Conéctelo a la PC por USB. La primera vez espere a que Windows lo reconozca. Si J-Flash u otro programa lo está usando, ciérrelo.", L"Connect it to the PC over USB. The first time, wait for Windows to recognize it. If J-Flash or another program is using it, close that program.")); return;
+    case F_SIN_CORRIENTE: *t = D(L"No llega corriente a la placa", L"No power reaching the board"); wcscpy(m, D(L"Tiene que venir del J-Link por el hilo rojo, a la pata cuadrada del +. Revise ese hilo y el negro. Algunos J-Link no entregan 3,3 V, solo los miden: con esos la placa no enciende. No conecte la fuente de 12 V.", L"It must come from the J-Link through the red wire, to the square + pad. Check that wire and the black one. Some J-Links do not supply 3.3 V, they only measure it: the board will not turn on with those. Do not connect the 12 V supply.")); return;
+    case F_SIN_CHIP: *t = D(L"El chip no responde", L"The chip does not answer"); wcscpy(m, D(L"Revise que SWDIO esté en la pata 2 y SWCLK en la 3: es fácil ponerlos al revés, y no se daña nada. Después revise el hilo negro y que los cuatro hagan buen contacto.", L"Check that SWDIO is on pad 2 and SWCLK on pad 3: they are easy to swap, and nothing gets damaged. Then check the black wire and that all four make good contact.")); return;
+    case F_OTRO_CHIP: *t = D(L"Este equipo tiene otro chip", L"This device has a different chip"); wcscpy(m, D(L"Trigger Lab está hecho para el YC600 con STM32F030C8. No se grabó nada y el equipo queda como estaba.", L"Trigger Lab is made for the YC600 with an STM32F030C8. Nothing was flashed and the device stays as it was.")); return;
+    case F_NIVEL2: *t = D(L"Este chip no se puede volver a grabar", L"This chip cannot be flashed again"); wcscpy(m, D(L"Tiene la protección permanente (nivel 2). No se grabó nada y el equipo queda como estaba.", L"It has permanent protection (level 2). Nothing was flashed and the device stays as it was.")); return;
+    case F_SIGUE_PROTEGIDO: *t = D(L"Falta un paso: apagar y encender", L"One step left: power cycle"); wcscpy(m, D(L"El chip no confirmó que se quitó la protección. Desconecte el J-Link de la PC, espere 5 segundos, conéctelo y presione Comprobar otra vez.", L"The chip did not confirm that the protection was removed. Unplug the J-Link from the PC, wait 5 seconds, plug it in and click Check again.")); return;
+    case F_GRABAR: *t = D(L"No se pudo grabar", L"Could not flash"); wcscpy(m, D(L"Se perdió la conexión a mitad de camino. Revise los hilos y repita: el chip se puede grabar otra vez las veces que haga falta.", L"The connection was lost halfway. Check the wires and repeat: the chip can be flashed again as many times as needed.")); return;
+    case F_VERIFICAR: *t = D(L"Lo grabado no coincide", L"What was flashed does not match"); wcscpy(m, D(L"Casi siempre es un hilo flojo o muy largo. Revise la conexión y grabe otra vez.", L"It is almost always a loose or very long wire. Check the connection and flash again.")); return;
+    case F_ARCHIVO: *t = D(L"No se pudo guardar la copia", L"The backup could not be saved"); wcscpy(m, D(L"El chip tiene otro firmware y no se pudo respaldar en el disco. No se grabó nada.", L"The chip has other firmware and it could not be backed up to disk. Nothing was flashed.")); return;
   }
   if (listo) switch (E.chip) {
-    case CH_FABRICA: *t = L"Todo conectado. Lea esto antes de grabar"; wcscpy(m, L"Este YC600 tiene el firmware de fábrica. Al grabar Trigger Lab se borra para siempre: viene protegido y no se puede copiar antes. Los 100 patrones guardados en el equipo no se tocan."); return;
-    case CH_OTRO: *t = L"Todo conectado. Hay otro firmware"; _snwprintf(m, 600, L"Al grabar se reemplaza. Se guardó una copia en\n%ls", E.respaldo); return;
-    case CH_PROPIO: *t = L"Este YC600 ya tiene Trigger Lab"; wcscpy(m, L"No hace falta el J-Link: actualícelo por USB desde Trigger Lab Studio, con el botón Actualizar. Si no arranca, puede grabarlo de nuevo desde aquí."); return;
-    default: *t = L"Todo conectado"; wcscpy(m, L"El chip está vacío. Presione Grabar."); return;
+    case CH_FABRICA: *t = D(L"Todo conectado. Lea esto antes de grabar", L"All connected. Read this before flashing"); wcscpy(m, D(L"Este YC600 tiene el firmware de fábrica. Al grabar Trigger Lab se borra para siempre: viene protegido y no se puede copiar antes. Los 100 patrones guardados en el equipo no se tocan.", L"This YC600 has the factory firmware. Flashing Trigger Lab erases it for good: it is protected and cannot be copied first. The 100 patterns stored on the device are not touched.")); return;
+    case CH_OTRO: *t = D(L"Todo conectado. Hay otro firmware", L"All connected. There is other firmware"); _snwprintf(m, 600, D(L"Al grabar se reemplaza. Se guardó una copia en\n%ls", L"Flashing replaces it. A copy was saved in\n%ls"), E.respaldo); return;
+    case CH_PROPIO: *t = D(L"Este YC600 ya tiene Trigger Lab", L"This YC600 already runs Trigger Lab"); wcscpy(m, D(L"No hace falta el J-Link: actualícelo por USB desde Trigger Lab Studio, con el botón Actualizar. Si no arranca, puede grabarlo de nuevo desde aquí.", L"You do not need the J-Link: update it over USB from Trigger Lab Studio, with the Update button. If it does not start, you can flash it again from here.")); return;
+    default: *t = D(L"Todo conectado", L"All connected"); wcscpy(m, D(L"El chip está vacío. Presione Grabar.", L"The chip is empty. Click Flash.")); return;
   }
-  *t = L"Conecte como en la foto"; wcscpy(m, L"1.  Abra el YC600 y busque el conector de 4 patas marcado + y −.\n2.  Ponga los cuatro hilos del J-Link, guiándose por el nombre.\n3.  Conecte el J-Link a la PC. El hilo + alimenta la placa: deje la fuente de 12 V desconectada.\n4.  Presione Comprobar conexión. Todavía no se graba nada.");
+  *t = D(L"Conecte como en la foto", L"Connect it as in the photo"); wcscpy(m, D(L"1.  Abra el YC600 y busque el conector de 4 patas marcado + y −.\n2.  Ponga los cuatro hilos del J-Link, guiándose por el nombre.\n3.  Conecte el J-Link a la PC. El hilo + alimenta la placa: deje la fuente de 12 V desconectada.\n4.  Presione Comprobar conexión. Todavía no se graba nada.", L"1.  Open the YC600 and find the 4-hole header marked + and −.\n2.  Attach the four J-Link wires, going by their names.\n3.  Connect the J-Link to the PC. The + wire powers the board: keep the 12 V supply disconnected.\n4.  Click Check connection. Nothing is flashed yet."));
 }
 
 static void pintar(HDC d) {
@@ -99,7 +99,7 @@ static void pintar(HDC d) {
   if (iLogo) GdipDrawImageRectI(g, iLogo, P(24), P(22), P(214), P(20));
   if (iPlaca) GdipDrawImageRectI(g, iPlaca, P(24), P(84), P(400), P(225));
   if (iCon) GdipDrawImageRectI(g, iCon, P(24), P(321), P(400), P(324));
-  wchar_t v[64]; _snwprintf(v, 64, L"Primera grabación, versión %ls", VER); texto(d, fN, RGB(201,205,208), 560, 0, 408, 64, v, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+  wchar_t v[64]; _snwprintf(v, 64, D(L"Primera grabación, versión %ls", L"First flash, version %ls"), VER); texto(d, fN, RGB(201,205,208), 560, 0, 408, 64, v, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
   for (int i = 0; i < PASOS; i++) {
     int y = 84 + i * 54, p = E.paso[i]; const wchar_t *tt; wchar_t s[256]; renglon(i, &tt, s);
     UINT32 c = p == P_BIEN ? 0xFF0C7A43 : p == P_MAL ? 0xFFD9140F : p == P_VA ? 0xFF1B1D20 : 0xFFC9CDD0; Gp *br; GdipCreateSolidFill(c, &br); GdipFillEllipseI(g, br, P(456), P(y + 4), P(32), P(32)); GdipDeleteBrush(br);
@@ -115,17 +115,17 @@ static void pintar(HDC d) {
 }
 
 static void acomodar(void) {
-  const wchar_t *t = L"Comprobar conexión"; wchar_t b[64];
-  if (listo && !grabado) { _snwprintf(b, 64, L"Grabar Trigger Lab %ls", VER); t = b; }
-  if (E.falla == F_SIN_SEGGER && !haciendo) t = L"Ir a la página de SEGGER";
-  if (grabado) t = L"Grabar otro YC600";
-  if (haciendo) t = haciendo == H_GRABAR ? L"Grabando…" : L"Comprobando…";
+  const wchar_t *t = D(L"Comprobar conexión", L"Check connection"); wchar_t b[64];
+  if (listo && !grabado) { _snwprintf(b, 64, D(L"Grabar Trigger Lab %ls", L"Flash Trigger Lab %ls"), VER); t = b; }
+  if (E.falla == F_SIN_SEGGER && !haciendo) t = D(L"Ir a la página de SEGGER", L"Go to the SEGGER page");
+  if (grabado) t = D(L"Grabar otro YC600", L"Flash another YC600");
+  if (haciendo) t = haciendo == H_GRABAR ? D(L"Grabando…", L"Flashing…") : D(L"Comprobando…", L"Checking…");
   SetWindowTextW(bIr, t);
   int pp = pide_permiso(); ShowWindow(cAcepto, pp ? SW_SHOW : SW_HIDE);
-  SetWindowTextW(cAcepto, E.chip == CH_OTRO ? L"Entiendo que se reemplaza el firmware actual" : L"Entiendo que el firmware actual se borra y no se recupera");
+  SetWindowTextW(cAcepto, E.chip == CH_OTRO ? D(L"Entiendo que se reemplaza el firmware actual", L"I understand the current firmware is replaced") : D(L"Entiendo que el firmware actual se borra y no se recupera", L"I understand the current firmware is erased for good"));
   EnableWindow(bIr, archivo_ok && !haciendo && (!pp || Button_GetCheck(cAcepto) == BST_CHECKED)); ShowWindow(bReg, haciendo ? SW_HIDE : SW_SHOW);
   /* con J-Link recién instalado hace falta volver a comprobar: el botón chico cambia de función */
-  SetWindowTextW(bReg, E.falla == F_SIN_SEGGER || (listo && !grabado) ? L"Comprobar otra vez" : L"Ver registro");
+  SetWindowTextW(bReg, E.falla == F_SIN_SEGGER || (listo && !grabado) ? D(L"Comprobar otra vez", L"Check again") : D(L"Ver registro", L"View log"));
   InvalidateRect(W, 0, FALSE); InvalidateRect(bIr, 0, FALSE);
 }
 
@@ -154,10 +154,10 @@ static LRESULT CALLBACK proc(HWND h, UINT u, WPARAM w, LPARAM l) {
       acomodar(); SetFocus(IsWindowVisible(cAcepto) ? cAcepto : bIr); return 0; }
     case WM_COMMAND:
       if (LOWORD(w) == B_IR && !haciendo) { if (E.falla == F_SIN_SEGGER) ShellExecuteW(h, L"open", L"https://www.segger.com/downloads/jlink/", 0, 0, SW_SHOW); else if (grabado) { grabado = listo = 0; for (int i = 1; i < PASOS; i++) E.paso[i] = P_NADA; acomodar(); } else empezar(listo ? H_GRABAR : H_COMPROBAR); }
-      if (LOWORD(w) == B_REG && !haciendo) { if (E.falla == F_SIN_SEGGER || (listo && !grabado)) empezar(H_COMPROBAR); else { wchar_t r[MAX_PATH]; _snwprintf(r, MAX_PATH, L"%ls\\registro.txt", E.dir); if (GetFileAttributesW(r) == INVALID_FILE_ATTRIBUTES) MessageBoxW(h, L"Todavía no hay registro: se crea al comprobar la conexión.", L"Trigger Lab", MB_ICONINFORMATION); else ShellExecuteW(h, L"open", L"notepad.exe", r, 0, SW_SHOW); } }
+      if (LOWORD(w) == B_REG && !haciendo) { if (E.falla == F_SIN_SEGGER || (listo && !grabado)) empezar(H_COMPROBAR); else { wchar_t r[MAX_PATH]; _snwprintf(r, MAX_PATH, L"%ls\\registro.txt", E.dir); if (GetFileAttributesW(r) == INVALID_FILE_ATTRIBUTES) MessageBoxW(h, D(L"Todavía no hay registro: se crea al comprobar la conexión.", L"There is no log yet: it is created when you check the connection."), L"Trigger Lab", MB_ICONINFORMATION); else ShellExecuteW(h, L"open", L"notepad.exe", r, 0, SW_SHOW); } }
       if (LOWORD(w) == C_ACEPTO) acomodar();
       return 0;
-    case WM_CLOSE: if (haciendo == H_GRABAR) { MessageBoxW(h, L"Se está grabando el YC600. Espere a que termine.", L"Trigger Lab", MB_ICONWARNING); return 0; } DestroyWindow(h); return 0;
+    case WM_CLOSE: if (haciendo == H_GRABAR) { MessageBoxW(h, D(L"Se está grabando el YC600. Espere a que termine.", L"The YC600 is being flashed. Wait until it finishes."), L"Trigger Lab", MB_ICONWARNING); return 0; } DestroyWindow(h); return 0;
     case WM_DESTROY: PostQuitMessage(0); return 0;
   }
   return DefWindowProcW(h, u, w, l);
@@ -165,6 +165,7 @@ static LRESULT CALLBACK proc(HWND h, UINT u, WPARAM w, LPARAM l) {
 
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cl, int sh) {
   (void)hp; (void)cl;
+  idioma();
   HANDLE uno = CreateMutexW(0, TRUE, L"TriggerLabGrabador"); if (uno && GetLastError() == ERROR_ALREADY_EXISTS) { HWND o = FindWindowW(L"TLGrabador", 0); if (o) { ShowWindow(o, SW_RESTORE); SetForegroundWindow(o); } return 0; }
   ULONG_PTR tk; GpIn gi = { 1, 0, 0, 0 }; GdiplusStartup(&tk, &gi, 0); CoInitialize(0); INITCOMMONCONTROLSEX ic = { sizeof ic, ICC_STANDARD_CLASSES }; InitCommonControlsEx(&ic);
   HDC d = GetDC(0); S = GetDeviceCaps(d, LOGPIXELSX); ReleaseDC(0, d);
@@ -172,11 +173,11 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cl, int sh) {
   while (S > 72 && (P(ALTO) + 40 > ar.bottom - ar.top || P(ANCHO) + 16 > ar.right - ar.left)) S--;      /* pantallas chicas: entra entera */
   fT = letra(21, 700); fB = letra(16, 600); fN = letra(14, 400); fC = letra(15, 400); fNum = letra(16, 700);
   DWORD n, k, vn; const char *hx = recurso(10, &n), *sc = recurso(11, &k), *ve = recurso(12, &vn); for (DWORD i = 0; i < vn && i < 23; i++) VER[i] = (wchar_t)ve[i];
-  archivo_ok = nucleo_inicio(hx, (int)n, sc, (int)k); iLogo = imagen(20); iPlaca = imagen(21); iCon = imagen(22);
+  archivo_ok = nucleo_inicio(hx, (int)n, sc, (int)k); iLogo = imagen(20); iPlaca = imagen(ingles ? 23 : 21); iCon = imagen(ingles ? 24 : 22);
   WNDCLASSW c = { 0 }; c.lpfnWndProc = proc; c.hInstance = hi; c.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); c.hIcon = LoadIconW(hi, MAKEINTRESOURCEW(1)); c.lpszClassName = L"TLGrabador"; RegisterClassW(&c);
   DWORD es = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN; RECT r = { 0, 0, P(ANCHO), P(ALTO) }; AdjustWindowRect(&r, es, FALSE); int aw = r.right - r.left, ah = r.bottom - r.top;
-  W = CreateWindowW(L"TLGrabador", L"Trigger Lab: grabar el YC600 por primera vez", es, ar.left + (ar.right - ar.left - aw) / 2, ar.top + max(0, (ar.bottom - ar.top - ah) / 2), aw, ah, 0, 0, hi, 0);
-  cAcepto = CreateWindowW(L"BUTTON", L"Entiendo que el firmware actual se borra y no se recupera", WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX, P(456), P(540), P(512), P(28), W, (HMENU)C_ACEPTO, hi, 0); SendMessageW(cAcepto, WM_SETFONT, (WPARAM)fB, 0);
+  W = CreateWindowW(L"TLGrabador", D(L"Trigger Lab: grabar el YC600 por primera vez", L"Trigger Lab: flash the YC600 for the first time"), es, ar.left + (ar.right - ar.left - aw) / 2, ar.top + max(0, (ar.bottom - ar.top - ah) / 2), aw, ah, 0, 0, hi, 0);
+  cAcepto = CreateWindowW(L"BUTTON", D(L"Entiendo que el firmware actual se borra y no se recupera", L"I understand the current firmware is erased for good"), WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX, P(456), P(540), P(512), P(28), W, (HMENU)C_ACEPTO, hi, 0); SendMessageW(cAcepto, WM_SETFONT, (WPARAM)fB, 0);
   bIr = CreateWindowW(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, P(456), P(584), P(340), P(56), W, (HMENU)B_IR, hi, 0);
   bReg = CreateWindowW(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, P(812), P(592), P(156), P(40), W, (HMENU)B_REG, hi, 0);
   acomodar(); ShowWindow(W, sh); SetFocus(bIr);

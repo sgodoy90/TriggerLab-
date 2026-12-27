@@ -11,12 +11,12 @@ export const conocida = s => POR.has(plano(s));
 // 4AFE, 4a-fe y 4A FE son el mismo motor
 export const motorClave = s => plano(s);
 export const GEN = '~';                 // «~» va después de las letras: las genéricas y los de varios motores quedan al final
-export const ficha = t => t.generica ? `${GEN}|${String(t.rueda || '').toLowerCase()}` : `${plano(marca(t.marca))}|${t.motor === VARIOS ? GEN : motorClave(t.motor)}`;
+export const ficha = t => t.generica ? `${GEN}|${String(t.rueda || '').toLowerCase().replace('+ cam ', '+ leva ')}` : `${plano(marca(t.marca))}|${t.motor === VARIOS ? GEN : motorClave(t.motor)}`;
 export const VARIOS = 'Varios motores';
 // «1995», «1995-1998» o vacío → [desde, hasta]; null si no se entiende
 export function anios(s) {
   const t = String(s || '').trim(); if (!t) return [null, null];
-  const m = t.match(/^((?:19|20)\d\d)(?:\s*(?:-|–|a|al)\s*((?:19|20)\d\d))?$/); if (!m) return null;
+  const m = t.match(/^((?:19|20)\d\d)(?:\s*(?:-|–|a|al|to)\s*((?:19|20)\d\d))?$/); if (!m) return null;
   const a = +m[1], b = +(m[2] || a); return a <= b ? [a, b] : [b, a];
 }
 // el mismo patrón girado es el mismo trigger: se guarda la lectura que queda primera de todas las vueltas posibles

@@ -2,6 +2,7 @@
 """Marca la conexión sobre la foto real de la placa (placa-original.jpg, sin retocar):
   web/src/img/grabar-placa.jpg      la placa entera con el conector señalado
   web/src/img/grabar-conector.jpg   el conector ampliado con cada hilo
+  y las dos en inglés, con -en
 Uso: python3 tools/grabador/fotos.py   (necesita playwright con Chromium)"""
 import base64, io, pathlib
 from PIL import Image
@@ -49,4 +50,9 @@ with sync_playwright() as p:
         pg.set_content(css + svg); pg.evaluate('document.fonts.load("700 20px A")'); pg.wait_for_timeout(300)
         Image.open(io.BytesIO(pg.locator('#s').screenshot())).convert('RGB').save(sal / nombre, quality=88)
         print(nombre, (sal / nombre).stat().st_size)
+    # las mismas en inglés, para /en/flash y para el grabador en inglés
+    en = lambda s: s.replace('Se conecta aquí', 'Connect here').replace('J2: este no es', 'J2: not here').replace('+ 3,3 V', '+ 3.3 V').replace('>pata ', '>pad ')
+    for nombre, svg in (('grabar-placa-en.jpg', en(placa)), ('grabar-conector-en.jpg', en(''.join(o)))):
+        pg.set_content(css + svg); pg.evaluate('document.fonts.load("700 20px A")'); pg.wait_for_timeout(300)
+        Image.open(io.BytesIO(pg.locator('#s').screenshot())).convert('RGB').save(sal / nombre, quality=88)
     b.close()

@@ -236,7 +236,7 @@ const Core = (() => {
   // ---- Rueda escrita como en el taller: 60-2 · 36-2-2-2 · 36-1 + 1 · distribuidor 4+1, 24+4+1 ----
   // Devuelve { cfg, nombre } o lanza un error que dice qué falta. leva: pulsos de leva si se quieren aparte.
   function parseRueda(txt, { rot, leva } = {}) {
-    const t = String(txt || '').toLowerCase().replace(/[–—−]/g, '-').replace(/leva(s)?|cam|dientes?|distribuidor/g, ' ').replace(/[,;&]| y /g, '+').replace(/\s*([-+])\s*/g, '$1').trim();
+    const t = String(txt || '').toLowerCase().replace(/[–—−]/g, '-').replace(/leva(s)?|cams?|dientes?|distribuidor|teeth|tooth|distributor/g, ' ').replace(/[,;&]| y | and /g, '+').replace(/\s*([-+])\s*/g, '$1').trim();
     const parts = t.split(/\+|\s+/).filter(Boolean); if (!parts.length) throw new Error('Escriba la rueda, por ejemplo 60-2.');
     if (!/^\d+(-\d+)*$/.test(parts[0])) throw new Error('No se entiende. Escriba dientes y faltantes: 60-2, 36-1, 24.');
     const [n, ...falt] = parts[0].split('-').map(Number), tot = falt.reduce((a, b) => a + b, 0);

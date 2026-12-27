@@ -26,8 +26,8 @@
 - Grabador para Windows, que quita la protección de fábrica solo con permiso. Probado en simulación; falta confirmarlo en equipos de fábrica.
 - Capturas con ruido, colores parecidos y fotos de teléfono; el Studio entra en el teléfono.
 
-## Después del lanzamiento
-- Todo en inglés: la web, la guía y el Studio.
+## En español y en inglés (hecho)
+- La web, la guía, el Studio, los correos y el grabador para Windows. Se arma sola al compilar, desde `web/i18n/en.json`.
 
 ## 1.8 · VVT y tolerancia
 - VVT dinámico: barrido, saltos y curva por RPM.

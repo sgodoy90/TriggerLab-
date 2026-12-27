@@ -13,6 +13,9 @@ typedef struct {
 } Estado;
 typedef void (*Aviso)(const wchar_t *fase);                  /* se llama cada vez que cambia algo */
 extern Estado E;
+extern int ingles;                                           /* la ventana sale en el idioma de Windows */
+#define D(es, en) (ingles ? en : es)
+void idioma(void);
 int nucleo_inicio(const char *hex, int nhex, const char *script, int nscript);
 int comprobar(Aviso a);                                      /* 1 = se puede grabar */
 int grabar(Aviso a, int acepta_borrar);                      /* 1 = grabado y verificado */
