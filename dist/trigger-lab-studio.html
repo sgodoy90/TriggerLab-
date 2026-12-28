@@ -1534,7 +1534,7 @@ function lecroy(b) {
 const LC2 = { w: 60, n: 116, g: 156, h: 176, s: 344 }, LC1 = { w: 48, n: 92, g: 120, h: 134, s: 296 };
 
 /* ---------- .mt4 de MT Pro (Motor-Tester) ---------- */
-// Formato deducido de una grabación real: cabecera, nombres en cp1251, y bloques de 256 muestras por canal de 12 bits
+// Formato deducido de grabaciones reales: cabecera, nombres en cp1251, y bloques de 256 muestras por canal de 12 bits
 // (dos muestras en 3 bytes) con 12 bytes auxiliares al final de cada bloque. La escala del archivo es negativa: se invierte.
 const RUSO = [[/распредвал/i, 'Leva'], [/коленвал/i, 'Cigüeñal'], [/форсун/i, 'Inyector'], [/зажиг|мпц/i, 'Encendido'], [/давлен/i, 'Presión']];
 function parseMT4(buf) {
@@ -1558,13 +1558,14 @@ function parseMT4(buf) {
   cols.dt = 1 / fs; return cols;
 }
 /* ---------- .mwf de USB Autoscope ---------- */
-// Formato deducido de una grabación real: «Mw» + cabecera (muestras por segundo, canales, nombres cada 82 bytes) y «Pd» + datos
-// comprimidos con deflate. Adentro van, canal por canal, las diferencias entre una muestra y la siguiente en 16 bits.
+// Formato deducido de grabaciones reales: «Mw» + cabecera (muestras por segundo, canales, nombres cada 82 bytes) y «Pd» + datos
+// comprimidos con deflate. Adentro van, con los canales intercalados, las diferencias entre una muestra y la siguiente en 16 bits.
 function parseMWF(buf) {
   const dv = new DataView(buf), b = new Uint8Array(buf), raro = () => new Error('Este .mwf está organizado distinto a los conocidos. Expórtelo como CSV o WAV desde USB Autoscope.');
   if (b.length < 400) throw raro();
-  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = dv.getUint16(18, true);
-  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !nch || nch > 16 || o !== 0x1E + 82 * nch || fs < 10 || fs > 1e9) throw raro();
+  // algunas versiones dejan en 0 la cantidad de canales (Accent 2005): entonces la dice el largo de la cabecera, 82 bytes por canal
+  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = dv.getUint16(18, true) || (o - 0x1E) / 82;
+  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !Number.isInteger(nch) || nch < 1 || nch > 16 || o !== 0x1E + 82 * nch || fs < 10 || fs > 1e9) throw raro();
   const size = dv.getUint32(o + 2, true), total = dv.getUint32(o + 10, true), fin = o + 6 + size - 4;
   if (fin > b.length || total % (2 * nch) || total > 1.5e9) throw raro();
   let d; try { d = inflar(b, o + 18, total).datos; } catch { throw raro(); }

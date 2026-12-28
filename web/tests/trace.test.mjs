@@ -132,6 +132,9 @@ test('.mwf de USB Autoscope: 60-2 inductivo + leva de cuatro ventanas', async ()
   const f = q => ({ name: 'x.mwf', size: q.length, arrayBuffer: async () => q.buffer.slice(q.byteOffset, q.byteOffset + q.length) }), cols = await T.readFile(f(b)); assert.deepEqual(cols.map(c => c.name), ['in1', 'in2']);
   const { p, c } = run(cols); assert.equal(p.label, '60-2 + leva 4'); assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, cols.dt) - 800) < 5);
   const m = Buffer.from(b); m.fill(255, o + 30, o + 200); await assert.rejects(T.readFile(f(m)), /CSV/);
+  // otra versión del programa deja la cantidad de canales en 0: vale el largo de la cabecera
+  const v = Buffer.from(b); v.writeUInt16LE(7, 8); v.writeUInt16LE(0, 18); const w = await T.readFile(f(v)); assert.deepEqual(w.map(c => c.name), ['in1', 'in2']); assert.equal(run(w).p.label, '60-2 + leva 4');
+  const x = Buffer.from(v); x.writeUInt32LE(o - 5, 2); await assert.rejects(T.readFile(f(x)), /CSV/);
 });
 
 test('captura de la pantalla entera: ubica el gráfico entre menús y textos', () => {
