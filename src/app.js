@@ -265,7 +265,7 @@ const Lib = {
           if (await dialog('Borrar patrón', h('p', {}, `¿Borrar “${patName(it)}” de Mis patrones?`), [{ label: 'Cancelar', value: false }, { label: 'Borrar', value: true, pri: true }])) this.remove(it.id);
         } }, '✕') : null);
       const chs = usedChannels(it).map(CH_NAME).join(' ');
-      const el = h('div', { class: 'lib-item' + (this.selId === it.id ? ' on' : ''), title: it.note || it.file || '', onclick: () => Ed.open(it) },
+      const el = h('div', { class: 'lib-item' + (this.selId === it.id ? ' on' : ''), title: it.note || it.file || '', onclick: () => Ed.elige(it) },
         h('div', { class: 'nm' }, com ? it.nombre : it.en || '(sin nombre)'),
         qa,
         h('div', { class: 'mt' }, h('span', { class: 'wl' }, wheelOf(it)), com ? ` · ${it.estado}` : ` · ${it.n} pasos · ${it.cycle}°`),
@@ -342,14 +342,16 @@ const Ed = {
     return r === 'd';
   },
   async open(item, opts = {}) {
-    if (!opts.force && !(await this.confirmLeave())) return;
-    this.p = clonePat(item);
+    if (!opts.force && !(await this.confirmLeave())) return false;
+    this.p = clonePat(item); this.elegido = !opts.inicio;
     this.srcId = item.id || null; this.srcKind = item.src || null;
     Lib.selId = this.srcId; Lib.render();
     this.hist = []; this.fut = []; this.dirty = !!opts.dirty;
-    View.show('editor');
-    this.fields(); this.fit();
+    if (!opts.quieto) View.show('editor');
+    this.fields(); this.fit(); return true;
   },
+  // elegido en la biblioteca: en «Probar en vivo» se queda ahí y, con el equipo conectado, sale de una vez, como con las flechas del YC600
+  async elige(it) { const v = View.cur === 'live'; if (!await this.open(it, { quieto: v }) || !v) return; if (Live.connected) await Live.prueba(); else Live.show(); },
   async newBlank() {
     if (!(await this.confirmLeave())) return;
     this.open({ zh: '', en: 'NUEVO', n: 144, d: new Array(144).fill(0), freq: 10, volt: 1.25, cycle: 720 }, { force: true, dirty: true });
@@ -781,7 +783,6 @@ const Wheel = {
       if (sp === 'slow') this.cd = (this.cd + dt * rpm * 6 / 40) % C;            // 1/40 de la velocidad real
       else if (sp === 'sync') { const lp = Live.cur(); if (lp) this.cd = ((Live.phase % lp.n) + lp.n) % lp.n * lp.cycle / lp.n % C; }
       this.draw();
-      $('#wLive').disabled = !(Live.connected);
     }
     requestAnimationFrame(t => this.frame(t));
   },
@@ -877,7 +878,7 @@ const Wheel = {
   },
   async push() { await Ed.open({ ...Gen.pattern() }, { force: true, dirty: true }); View.show('gen'); await Live.sendPattern(); },
   async toDevice() {
-    if (!Live.connected || !Gen.res) return;
+    if (!Gen.res) return; if (!Live.connected) return Live.conecta(() => this.toDevice());
     await Ed.open({ ...Gen.pattern() }, { dirty: true }); View.show('gen');
     if (Ed.p.n !== Gen.res.n) return;           // canceló el aviso de cambios sin guardar
     this.live = true; Live.follow = true;
@@ -1456,7 +1457,7 @@ const Live = {
         toast(`Guardado en la posición ${slot} a ${hz} Hz (${this.rpm} rpm${this.cal ? '' : ', sin calibrar'}). Apague y prenda el equipo para aplicarlo.`, 'ok', 6000);
       } else toast('El equipo no confirmó el guardado.', 'bad');
     };
-    $('#lvSendPat').onclick = async () => { this.follow = true; await this.sendPattern(); await this.cmd('R ' + this.rpm); await this.cmd('G'); this.running = true; this.ui(); toast('El equipo genera el patrón del editor'); };
+    $('#lvSendPat').onclick = $('#sbProbar').onclick = () => this.prueba();
     $('#mdLang').onchange = () => { if (this.connected && this.yc) this.cmd('LANG ' + $('#mdLang').value); };
     $('#mdHallCal').onclick = async () => {
       const v = parseFloat(String($('#mdHallReal').value).replace(',', '.'));
@@ -1857,8 +1858,25 @@ const Live = {
   },
   // --- Arduino "Studio Live" ---
   log(s) { const el = $('#lvLog'); el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; },
+  // El patrón abierto en el Studio, por las salidas del equipo. Un solo botón: si no hay equipo conectado, primero lo conecta.
+  async prueba() {
+    if (!this.connected) return this.conecta(() => this.prueba());
+    if (Fw.updating) return;
+    const p = Ed.p, igf = this.yc && this.igf && this.igf.cyl && p.d.some(v => Core.bit(v, 3)); View.show('live');
+    this.follow = true; await this.sendPattern(); await this.cmd('R ' + this.rpm); await this.cmd('G'); this.running = true; this.ui();
+    if (igf) toast('Este patrón usa el CH3, y ahí está saliendo el IGF. Apáguelo en el CH3 para que salga la señal del patrón.', 'warn', 8000); else toast(`El YC600 genera ${patName(p)}`);
+  },
+  conecta(f) { if ($('#connBtn').disabled) return toast('Este navegador no permite USB: abra el Studio con Chrome o Edge', 'warn'); this.pend = [f, performance.now()]; if (!Link.kind) $('#connBtn').click(); else toast('Para probar en vivo el YC600 necesita el firmware Trigger Lab.', 'warn'); },
+  // ¿lo que genera el equipo es lo que está abierto en el Studio?
+  esEse() { const a = this.devPat || this.env, p = Ed.p; return !!(a && p && a.n === p.n && a.cycle === p.cycle && a.d.length >= p.n && p.d.slice(0, p.n).every((v, i) => v === a.d[i])); },
+  probarUi() {
+    const p = Ed.p, igual = this.connected && this.esEse(), t = p ? `▶ Probar ${patName(p)}` : '', a = $('#lvSendPat'), b = $('#sbProbar');
+    setT(a, t); setT(b, t); a.classList.toggle('hidden', !p || igual); a.classList.toggle('pri', !!Ed.elegido || !this.connected);
+    b.classList.toggle('hidden', !p || igual || !Ed.elegido || ['live', 'gen', 'cap'].includes(View.cur) || $('#connBtn').disabled || ['boot', 'fab'].includes(Link.kind));
+    $('#lvRun').classList.toggle('hidden', !this.connected); $('#lvStop').classList.toggle('hidden', !this.connected);
+  },
   ui() {
-    $('#lvSendPat').disabled = !this.connected;
+    this.probarUi();
     $('#lvRun').disabled = !this.connected || this.running;
     $('#lvStop').disabled = !this.connected || !this.running;
   },
@@ -1874,14 +1892,14 @@ const Live = {
         if (this.connected && !Link.hold && !Fw.updating && Link.kind === 'tl' && Link.miss >= 4 && performance.now() - (Link.lastRx || 0) > 2500) return Link.relink();
         if (this.connected && !this.polling && !Link.hold) this.askST();
       }, 700);
-      this.cmd('ST');
+      this.cmd('ST'); const q = this.pend; this.pend = null; if (q && performance.now() - q[1] < 90000) setTimeout(q[0], 900);   /* venía de «Probar» */
     } else { this.sendPattern(); this.cmd('R ' + this.rpm); this.cmd('G'); this.running = true; this.ui(); }
   },
   detach() {
     $('#sbHall').textContent = '—'; $('#mdHall').textContent = '—'; $('#lvHelp').classList.remove('hidden');
     this.poll(false); clearInterval(this.syncT); this.ck = this.sy = this._fo = null; this.devFlt = this.devTooth = this.inv = 0; $('#lvModes').style.display = 'none'; $('#lvSwRow').classList.remove('hidden'); $('#v-live').classList.remove('yc', 'con'); $('#lvDevName').textContent = ''; Eq.olvidar();
     $('#lvHz').closest('.card').style.display = '';
-    this.devPat = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; this.axOK = false; this.aux = { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } };
+    this.devPat = this.env = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; this.axOK = false; this.aux = { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } };
     this.ph = [0, 0]; this.pf = [0, 0]; this.phOK = false; this.phUi();
     this.connected = this.running = false; this.yc = false; this.axUi(); this.show();
     this.ui();
@@ -1998,7 +2016,7 @@ const Live = {
     // El firmware usa orden de canal (bit0 = CH1 … bit5 = CH6) para sacar CH1..CH6 por D2..D7
     const hex = p.d.slice(0, p.n).map(v => { let o = 0; for (let ch = 1; ch <= 6; ch++) if (Core.bit(v, ch)) o |= 1 << (ch - 1); return o.toString(16).padStart(2, '0'); }).join('');
     await this.cmd(`P ${p.cycle} ${p.n} ${hex}`);
-    this.devPat = null; this._m = null;
+    this.devPat = null; this._m = null; this.env = { n: p.n, cycle: p.cycle, d: p.d.slice(0, p.n) };
   },
   onPattern() {
     this._m = null;
@@ -2879,13 +2897,15 @@ async function importYCFiles(files, into = 'user') {
       pats.push(p); ok++;
     } catch (e) { bad.push(f.name); }
   }
-  if (into === 'user') pats.forEach(p => Lib.upsertUser(p));
+  let nuevo = null; if (into === 'user') pats.forEach(p => { nuevo = Lib.upsertUser(p); });
   else {
     Lib.items = Lib.items.filter(i => i.cat !== 'Carpeta');
     pats.forEach((p, i) => Lib.items.push({ id: 'c' + i + uid(), src: 'folder', cat: 'Carpeta', ...clonePat(p), file: p.file }));
     Lib.cat = 'Carpeta'; Lib.render();
   }
-  if (ok) toast(`${ok} patrón(es) importados${into === 'user' ? ' a Mis patrones' : ' de la carpeta'}${stripped ? ` (a ${stripped} se les quitó el prefijo chino)` : ''}.`);
+  if (nuevo && ok === 1) toast(`${patName(nuevo)} quedó en Mis patrones${stripped ? ', sin el prefijo chino' : ''}.`);
+  else if (ok) toast(`${ok} patrón(es) importados${into === 'user' ? ' a Mis patrones' : ' de la carpeta'}${stripped ? ` (a ${stripped} se les quitó el prefijo chino)` : ''}.`);
+  if (nuevo) { if (pats.length === 1) await Ed.elige(nuevo); else { Lib.cat = 'Mis patrones'; Lib.render(); } }   /* uno solo queda abierto, listo para probar */
   if (bad.length) toast(`No se pudieron leer: ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? '…' : ''}`, 'bad', 6000);
   if (!ok && !bad.length) toast('No se encontraron archivos .yc', 'warn');
 }
@@ -2914,7 +2934,7 @@ function showHelp() {
     <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva.</li>
     <li><b>Capturar</b>: abra o pegue (Ctrl+V) una captura del osciloscopio o un CSV/WAV, encierre cada señal con un rectángulo, marque el ciclo de 0° a 720° y presione “Abrir en el editor”.</li>
     <li><b>Rueda</b> (o “+ Nuevo”): escriba la rueda como la dice en el taller, por ejemplo 60-2, diga cuántos pulsos da la leva y guarde. La leva se arrastra en el dibujo o se escribe en grados, y con el YC600 conectado sale al instante.</li>
-    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), el equipo genera el patrón del editor y obedece la RPM al instante. Incluye rampa, barrido, ralentí inestable y arranque. El dibujo del YC600 es su equipo: la pantalla y los botones son los de verdad. <b>Desfase de levas</b>: arrastre la onda de una leva, o use − y + (+ = adelantada); «Fijar en el patrón» lo deja guardado. Un clic en un diente del cigüeñal lo quita. <b>Señales auxiliares</b> saca por CH3 y CH6 una VSS, una frecuencia o PWM, un sensor flex fuel, un nivel fijo o el IGF.</li>
+    <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), «▶ Probar» manda al equipo el patrón abierto y ahí mismo lo genera; si no está conectado, primero lo conecta. En esta pestaña, un clic en la biblioteca cambia el patrón que sale, y la RPM se obedece al instante. Incluye rampa, barrido, ralentí inestable y arranque. El dibujo del YC600 es su equipo: la pantalla y los botones son los de verdad. <b>Desfase de levas</b>: arrastre la onda de una leva, o use − y + (+ = adelantada); «Fijar en el patrón» lo deja guardado. Un clic en un diente del cigüeñal lo quita. <b>Señales auxiliares</b> saca por CH3 y CH6 una VSS, una frecuencia o PWM, un sensor flex fuel, un nivel fijo o el IGF.</li>
     <li><b>Conectar</b> (arriba a la derecha): un solo botón para el YC600. Si el Studio trae firmware más nuevo, aparece «Actualizar». <b>Equipo</b>: patrones guardados, prueba de salidas y respaldo. Los LED de la barra se encienden igual que los del equipo.</li>
     <li>La barra de arriba muestra siempre el patrón activo, su <b>rueda</b> (por ejemplo <span class="kv">60-2 + leva 1</span>, calculada de la señal igual que en la pantalla del equipo) y las RPM.</li>
   </ol>
@@ -2926,6 +2946,7 @@ const MODO = { FIJO: 'FIJO', RAMPA: 'RAMPA', BARRIDO: 'BARRIDO', RALENTI: 'RALEN
 /* ===================== barra de estado (siempre visible) ===================== */
 function statusBar() {
   const live = Live.connected, p = live ? Live.cur() : Ed.p;
+  Live.probarUi(); setT($('#sbK'), live ? 'En el equipo' : 'Patrón');
   setT($('#sbName'), p ? patName(p) : '—');
   setT($('#sbWheel'), p ? wheelOf(p) : '');
   setT($('#sbSrc'), live ? (Live.devPat ? `Equipo${Live.devSlot ? ' · posición ' + Live.devSlot : ''}` : 'Editor → equipo') : 'Editor');
@@ -3053,6 +3074,6 @@ window.addEventListener('DOMContentLoaded', () => {
   Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init(); initWeb(); Com.init();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
   const crear = location.hash === '#rueda'; if (crear) history.replaceState(null, '', location.pathname);   /* «escribir la rueda», desde la web */
-  Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show(crear ? 'gen' : 'editor'));
+  Ed.open(first, { force: true, dirty: first.shared, inicio: !first.shared }).then(() => View.show(crear ? 'gen' : 'editor'));
   window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */
 });

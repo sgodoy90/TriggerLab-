@@ -284,6 +284,7 @@ dialog{border-radius:8px}
 .tabs{min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .conn .pill span{max-width:230px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1450px){#btnHelp{font-size:0;padding-inline:11px}#btnHelp::after{content:'?';font-size:14px}}
+.sbar .btn{flex:none;padding:5px 12px;font-size:13px}#lvSendPat,#sbProbar{max-width:320px;overflow:hidden;text-overflow:ellipsis;display:inline-block}#sbProbar.hidden,#lvSendPat.hidden{display:none}
 @media (max-width:1320px){.top{gap:10px;padding:0 10px}.tab{padding:0 9px;font-size:13.5px}.tab.sub{padding:0 7px}.brand .studio{display:none}.tabsep{margin:14px 2px}}
 @media (max-width:1120px){#btnHelp{display:none}.conn .pill span{max-width:150px}}
 /* teléfono: la biblioteca arriba y todo en una columna. Para conectar el equipo hace falta una computadora */
@@ -327,8 +328,9 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
     </div>
   </header>
   <div class="sbar" id="sbar">
-    <span class="sb-k">Patrón</span><b id="sbName">—</b><span class="sb-wheel" id="sbWheel"></span>
+    <span class="sb-k" id="sbK">Patrón</span><b id="sbName">—</b><span class="sb-wheel" id="sbWheel"></span>
     <span class="sb-sep"></span><span class="sb-k">Origen</span><span id="sbSrc">Editor</span>
+    <button class="btn pri sm hidden" id="sbProbar"></button>
     <span class="spacer"></span>
     <span class="sb-k">Hall</span><b id="sbHall" title="Amplitud de las salidas Hall (perilla), medida por el equipo">—</b>
     <div class="leds" id="sbLeds" title="Salidas del equipo: se encienden igual que los LED del YC600"></div>
@@ -378,7 +380,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
           <div class="ed-actions">
             <button class="btn pri" id="btnSave">Guardar en Mis patrones</button>
             <button class="btn" id="btnDownload">Descargar .yc</button>
-            <button class="btn" id="btnQueue">Enviar al YC600…</button>
+            <button class="btn" id="btnQueue">Guardar en el YC600…</button>
             <button class="btn hidden" id="btnPub" title="Lo abre en la web de Trigger Lab para que lo vea todo el mundo">Publicar para todos…</button>
           </div>
         </div>
@@ -495,7 +497,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
               <label class="f">Nombre en la pantalla del equipo<input type="text" id="gName" maxlength="17"></label>
               <div class="row" style="margin-top:12px">
                 <button class="btn pri" id="gSave">Guardar en Mis patrones</button>
-                <button class="btn" id="wLive" disabled title="Conecte el YC600 y la rueda sale por él al instante">Probar en el YC600</button>
+                <button class="btn" id="wLive">Probar en el YC600</button>
               </div>
             </div>
             <details class="sec" id="rMas">
@@ -561,8 +563,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
             </div>
             <div class="mdp" id="lvSwRow">Barrido de <input type="number" id="lvSwA" value="800" aria-label="Barrido, desde"> hasta <input type="number" id="lvSwB" value="4000" aria-label="Barrido, hasta"> rpm en <input type="number" id="lvSwT" value="10" aria-label="Barrido, segundos"> s <button class="btn sm" id="lvSweep">Iniciar barrido</button></div>
             <div class="gen1">
-              <button class="btn" id="lvRun" disabled>▶ Generar</button><button class="btn" id="lvStop" disabled>■ Detener</button>
-              <button class="btn" id="lvSendPat" disabled title="El equipo genera el patrón abierto en el editor">Generar el patrón del editor</button>
+              <button class="btn pri" id="lvSendPat"></button><button class="btn" id="lvRun" disabled>▶ Generar</button><button class="btn" id="lvStop" disabled>■ Detener</button>
               <label class="chkl solo-con"><input type="checkbox" id="lvAuto" checked><span>y enviar cada cambio al instante</span></label>
             </div>
           </div>
@@ -827,7 +828,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
             <div class="card">
               <h3>Cola de envío</h3>
               <table class="qtable"><thead><tr><th>Posición</th><th>Patrón</th><th>Pasos</th><th>Estado</th><th></th></tr></thead><tbody id="dQueue"></tbody></table>
-              <div class="lib-empty hidden" id="dQEmpty">La cola está vacía. Use “Enviar al YC600…” en el editor o el botón ↥ de la biblioteca.</div>
+              <div class="lib-empty hidden" id="dQEmpty">La cola está vacía. Use “Guardar en el YC600…” en el editor o el botón ↥ de la biblioteca.</div>
               <div class="row" style="margin-top:12px">
                 <button class="btn pri" id="dSend" disabled>Enviar al equipo</button>
                 <button class="btn" id="dAddCur">+ Agregar el patrón del editor</button>

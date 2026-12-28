@@ -184,6 +184,15 @@ async def main():
         # En vivo con el YC600 y firmware Trigger Lab: modos de prueba en el equipo (misma conexión)
         await pg.click('.tab[data-v=live]'); await pg.wait_for_timeout(300)
         check(await pg.evaluate('Live.connected && Live.yc') and await pg.is_visible('#lvModes'), 'En vivo usa la misma conexión del YC600 Trigger Lab')
+        # importar un .yc lo deja abierto y sale por el equipo con un solo botón, desde cualquier pestaña
+        await pg.click('.tab[data-v=editor]')
+        yc = await pg.evaluate("Core.serializeYC({ zh: '', en: 'IMPORTADO UNO', n: 8, d: [36, 36, 0, 36, 0, 36, 0, 0], freq: 10, volt: 1.25, flags: [true, true, true, true, true, true], cycle: 720 })")
+        await pg.set_input_files('#fileYC', files=[{'name': 'uno.yc', 'mimeType': 'text/plain', 'buffer': yc.encode()}]); await pg.wait_for_timeout(500)
+        if await pg.is_visible('#dlg button:has-text("Descartar")'): await pg.click('#dlg button:has-text("Descartar")'); await pg.wait_for_timeout(400)
+        check(await pg.evaluate('Ed.p.en') == 'IMPORTADO UNO' and 'IMPORTADO UNO' in await pg.inner_text('#sbProbar'), 'el .yc importado queda abierto, con el botón para probarlo')
+        await pg.evaluate('window.__f1pid = 9'); await pg.click('#sbProbar'); await pg.wait_for_timeout(500)   # 9: el pid que da el equipo falso al recibir «P»
+        check(await pg.evaluate("View.cur === 'live' && Live.running && Live.esEse()") and not await pg.is_visible('#lvSendPat') and not await pg.is_visible('#sbProbar'), 'un clic manda el patrón importado y lo genera')
+        await pg.evaluate('window.__f1pid = 1'); await pg.wait_for_timeout(1000)
         await pg.click('#lvAj summary')
         await pg.select_option('#mdLang', '1'); await pg.wait_for_timeout(200)
         check(await pg.evaluate('window.__f1lang') == 1, 'idioma de la pantalla del equipo desde el Studio')

@@ -302,7 +302,7 @@ dialog{border-radius:8px}
 .mdp{font-size:14px;color:var(--tx2);line-height:2.3;margin-top:8px}.mdn{display:block;min-height:18px;font-size:13px;color:var(--tx3)}
 #v-live .mdp input,#v-live .tira input[type=number],#v-live .ajg input[type=number],#v-live .cab input[type=number]{width:58px;padding:5px 7px;text-align:right;font-size:14px;background:#0006;border:1px solid #ffffff2b;border-radius:4px;color:var(--tx);appearance:textfield;-moz-appearance:textfield}
 #v-live .mdp input::-webkit-inner-spin-button,#v-live .tira input::-webkit-inner-spin-button,#v-live .ajg input::-webkit-inner-spin-button,#v-live .cab input::-webkit-inner-spin-button{display:none}
-.gen1{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:12px}.gen1 .btn{background:#0005;border-color:#ffffff33}.gen1 .btn:hover:not(:disabled){background:#ffffff1f}.chkl{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.4;color:var(--tx2);cursor:pointer}.chkl input{margin:1px 0 0;flex:none}
+.gen1{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:12px}.gen1 .btn:not(.pri){background:#0005;border-color:#ffffff33}.gen1 .btn:not(.pri):hover:not(:disabled){background:#ffffff1f}.chkl{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.4;color:var(--tx2);cursor:pointer}.chkl input{margin:1px 0 0;flex:none}
 /* pistas */
 .oscb{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 18px;background:#101214;border-top:3px solid var(--brand)}.oscb h3{flex:1;margin:0;font-size:16px;font-weight:600}.oscb h3 small{font-weight:400;font-size:13px;color:var(--tx3);margin-left:8px}
 .seg{display:flex;border:1px solid var(--line2);border-radius:5px;overflow:hidden}.seg button{background:none;border:0;color:var(--tx2);font:500 13.5px var(--font);padding:7px 13px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--tx);color:#15171a}
@@ -329,6 +329,7 @@ dialog{border-radius:8px}
 .tabs{min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .conn .pill span{max-width:230px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1450px){#btnHelp{font-size:0;padding-inline:11px}#btnHelp::after{content:'?';font-size:14px}}
+.sbar .btn{flex:none;padding:5px 12px;font-size:13px}#lvSendPat,#sbProbar{max-width:320px;overflow:hidden;text-overflow:ellipsis;display:inline-block}#sbProbar.hidden,#lvSendPat.hidden{display:none}
 @media (max-width:1320px){.top{gap:10px;padding:0 10px}.tab{padding:0 9px;font-size:13.5px}.tab.sub{padding:0 7px}.brand .studio{display:none}.tabsep{margin:14px 2px}}
 @media (max-width:1120px){#btnHelp{display:none}.conn .pill span{max-width:150px}}
 /* teléfono: la biblioteca arriba y todo en una columna. Para conectar el equipo hace falta una computadora */
@@ -372,8 +373,9 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
     </div>
   </header>
   <div class="sbar" id="sbar">
-    <span class="sb-k">Pattern</span><b id="sbName">—</b><span class="sb-wheel" id="sbWheel"></span>
+    <span class="sb-k" id="sbK">Pattern</span><b id="sbName">—</b><span class="sb-wheel" id="sbWheel"></span>
     <span class="sb-sep"></span><span class="sb-k">Source</span><span id="sbSrc">Editor</span>
+    <button class="btn pri sm hidden" id="sbProbar"></button>
     <span class="spacer"></span>
     <span class="sb-k">Hall</span><b id="sbHall" title="Hall output amplitude (knob), measured by the device">—</b>
     <div class="leds" id="sbLeds" title="Device outputs: they light up just like the LEDs on the YC600"></div>
@@ -423,7 +425,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
           <div class="ed-actions">
             <button class="btn pri" id="btnSave">Save to My patterns</button>
             <button class="btn" id="btnDownload">Download .yc</button>
-            <button class="btn" id="btnQueue">Send to the YC600…</button>
+            <button class="btn" id="btnQueue">Save to the YC600…</button>
             <button class="btn hidden" id="btnPub" title="Opens it on the Trigger Lab website so everyone can see it">Publish for everyone…</button>
           </div>
         </div>
@@ -539,7 +541,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
               <label class="f">Name on the device screen<input type="text" id="gName" maxlength="17"></label>
               <div class="row" style="margin-top:12px">
                 <button class="btn pri" id="gSave">Save to My patterns</button>
-                <button class="btn" id="wLive" disabled title="Connect the YC600 and it outputs the wheel instantly">Try it on the YC600</button>
+                <button class="btn" id="wLive">Try it on the YC600</button>
               </div>
             </div>
             <details class="sec" id="rMas">
@@ -605,8 +607,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
             </div>
             <div class="mdp" id="lvSwRow">Sweep from <input type="number" id="lvSwA" value="800" aria-label="Sweep, from"> to <input type="number" id="lvSwB" value="4000" aria-label="Sweep, to"> rpm in <input type="number" id="lvSwT" value="10" aria-label="Sweep, seconds"> s <button class="btn sm" id="lvSweep">Start sweep</button></div>
             <div class="gen1">
-              <button class="btn" id="lvRun" disabled>▶ Run</button><button class="btn" id="lvStop" disabled>■ Stop</button>
-              <button class="btn" id="lvSendPat" disabled title="The device generates the pattern open in the editor">Run the editor pattern</button>
+              <button class="btn pri" id="lvSendPat"></button><button class="btn" id="lvRun" disabled>▶ Run</button><button class="btn" id="lvStop" disabled>■ Stop</button>
               <label class="chkl solo-con"><input type="checkbox" id="lvAuto" checked><span>and send every change instantly</span></label>
             </div>
           </div>
@@ -871,7 +872,7 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
             <div class="card">
               <h3>Send queue</h3>
               <table class="qtable"><thead><tr><th>Slot</th><th>Pattern</th><th>Steps</th><th>Status</th><th></th></tr></thead><tbody id="dQueue"></tbody></table>
-              <div class="lib-empty hidden" id="dQEmpty">The queue is empty. Use “Send to the YC600…” in the editor or the ↥ button in the library.</div>
+              <div class="lib-empty hidden" id="dQEmpty">The queue is empty. Use “Save to the YC600…” in the editor or the ↥ button in the library.</div>
               <div class="row" style="margin-top:12px">
                 <button class="btn pri" id="dSend" disabled>Send to the device</button>
                 <button class="btn" id="dAddCur">+ Add the editor pattern</button>
@@ -2479,7 +2480,7 @@ const Lib = {
           if (await dialog("Delete pattern", h('p', {}, `Delete “${patName(it)}” from My patterns?`), [{ label: "Cancel", value: false }, { label: "Delete", value: true, pri: true }])) this.remove(it.id);
         } }, '✕') : null);
       const chs = usedChannels(it).map(CH_NAME).join(' ');
-      const el = h('div', { class: 'lib-item' + (this.selId === it.id ? ' on' : ''), title: it.note || it.file || '', onclick: () => Ed.open(it) },
+      const el = h('div', { class: 'lib-item' + (this.selId === it.id ? ' on' : ''), title: it.note || it.file || '', onclick: () => Ed.elige(it) },
         h('div', { class: 'nm' }, com ? it.nombre : it.en || "(no name)"),
         qa,
         h('div', { class: 'mt' }, h('span', { class: 'wl' }, wheelOf(it)), com ? ` · ${it.estado}` : ` · ${it.n} steps · ${it.cycle}°`),
@@ -2556,14 +2557,16 @@ const Ed = {
     return r === 'd';
   },
   async open(item, opts = {}) {
-    if (!opts.force && !(await this.confirmLeave())) return;
-    this.p = clonePat(item);
+    if (!opts.force && !(await this.confirmLeave())) return false;
+    this.p = clonePat(item); this.elegido = !opts.inicio;
     this.srcId = item.id || null; this.srcKind = item.src || null;
     Lib.selId = this.srcId; Lib.render();
     this.hist = []; this.fut = []; this.dirty = !!opts.dirty;
-    View.show('editor');
-    this.fields(); this.fit();
+    if (!opts.quieto) View.show('editor');
+    this.fields(); this.fit(); return true;
   },
+  // elegido en la biblioteca: en «Probar en vivo» se queda ahí y, con el equipo conectado, sale de una vez, como con las flechas del YC600
+  async elige(it) { const v = View.cur === 'live'; if (!await this.open(it, { quieto: v }) || !v) return; if (Live.connected) await Live.prueba(); else Live.show(); },
   async newBlank() {
     if (!(await this.confirmLeave())) return;
     this.open({ zh: '', en: "NEW", n: 144, d: new Array(144).fill(0), freq: 10, volt: 1.25, cycle: 720 }, { force: true, dirty: true });
@@ -2995,7 +2998,6 @@ const Wheel = {
       if (sp === 'slow') this.cd = (this.cd + dt * rpm * 6 / 40) % C;            // 1/40 de la velocidad real
       else if (sp === 'sync') { const lp = Live.cur(); if (lp) this.cd = ((Live.phase % lp.n) + lp.n) % lp.n * lp.cycle / lp.n % C; }
       this.draw();
-      $('#wLive').disabled = !(Live.connected);
     }
     requestAnimationFrame(t => this.frame(t));
   },
@@ -3091,7 +3093,7 @@ const Wheel = {
   },
   async push() { await Ed.open({ ...Gen.pattern() }, { force: true, dirty: true }); View.show('gen'); await Live.sendPattern(); },
   async toDevice() {
-    if (!Live.connected || !Gen.res) return;
+    if (!Gen.res) return; if (!Live.connected) return Live.conecta(() => this.toDevice());
     await Ed.open({ ...Gen.pattern() }, { dirty: true }); View.show('gen');
     if (Ed.p.n !== Gen.res.n) return;           // canceló el aviso de cambios sin guardar
     this.live = true; Live.follow = true;
@@ -3670,7 +3672,7 @@ const Live = {
         toast(`Saved in slot ${slot} at ${hz} Hz (${this.rpm} rpm${this.cal ? '' : ", not calibrated"}). Turn the device off and on to apply it.`, 'ok', 6000);
       } else toast("The device did not confirm the save.", 'bad');
     };
-    $('#lvSendPat').onclick = async () => { this.follow = true; await this.sendPattern(); await this.cmd('R ' + this.rpm); await this.cmd('G'); this.running = true; this.ui(); toast("The device is running the editor pattern"); };
+    $('#lvSendPat').onclick = $('#sbProbar').onclick = () => this.prueba();
     $('#mdLang').onchange = () => { if (this.connected && this.yc) this.cmd('LANG ' + $('#mdLang').value); };
     $('#mdHallCal').onclick = async () => {
       const v = parseFloat(String($('#mdHallReal').value).replace(',', '.'));
@@ -4071,8 +4073,25 @@ const Live = {
   },
   // --- Arduino "Studio Live" ---
   log(s) { const el = $('#lvLog'); el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; },
+  // El patrón abierto en el Studio, por las salidas del equipo. Un solo botón: si no hay equipo conectado, primero lo conecta.
+  async prueba() {
+    if (!this.connected) return this.conecta(() => this.prueba());
+    if (Fw.updating) return;
+    const p = Ed.p, igf = this.yc && this.igf && this.igf.cyl && p.d.some(v => Core.bit(v, 3)); View.show('live');
+    this.follow = true; await this.sendPattern(); await this.cmd('R ' + this.rpm); await this.cmd('G'); this.running = true; this.ui();
+    if (igf) toast("This pattern uses CH3, and the IGF signal is coming out there. Turn it off on CH3 to get the pattern signal.", 'warn', 8000); else toast(`The YC600 is generating ${patName(p)}`);
+  },
+  conecta(f) { if ($('#connBtn').disabled) return toast("This browser does not allow USB: open the Studio in Chrome or Edge", 'warn'); this.pend = [f, performance.now()]; if (!Link.kind) $('#connBtn').click(); else toast("The YC600 needs the Trigger Lab firmware for live testing.", 'warn'); },
+  // ¿lo que genera el equipo es lo que está abierto en el Studio?
+  esEse() { const a = this.devPat || this.env, p = Ed.p; return !!(a && p && a.n === p.n && a.cycle === p.cycle && a.d.length >= p.n && p.d.slice(0, p.n).every((v, i) => v === a.d[i])); },
+  probarUi() {
+    const p = Ed.p, igual = this.connected && this.esEse(), t = p ? `▶ Test ${patName(p)}` : '', a = $('#lvSendPat'), b = $('#sbProbar');
+    setT(a, t); setT(b, t); a.classList.toggle('hidden', !p || igual); a.classList.toggle('pri', !!Ed.elegido || !this.connected);
+    b.classList.toggle('hidden', !p || igual || !Ed.elegido || ['live', 'gen', 'cap'].includes(View.cur) || $('#connBtn').disabled || ['boot', 'fab'].includes(Link.kind));
+    $('#lvRun').classList.toggle('hidden', !this.connected); $('#lvStop').classList.toggle('hidden', !this.connected);
+  },
   ui() {
-    $('#lvSendPat').disabled = !this.connected;
+    this.probarUi();
     $('#lvRun').disabled = !this.connected || this.running;
     $('#lvStop').disabled = !this.connected || !this.running;
   },
@@ -4088,14 +4107,14 @@ const Live = {
         if (this.connected && !Link.hold && !Fw.updating && Link.kind === 'tl' && Link.miss >= 4 && performance.now() - (Link.lastRx || 0) > 2500) return Link.relink();
         if (this.connected && !this.polling && !Link.hold) this.askST();
       }, 700);
-      this.cmd('ST');
+      this.cmd('ST'); const q = this.pend; this.pend = null; if (q && performance.now() - q[1] < 90000) setTimeout(q[0], 900);   /* venía de «Probar» */
     } else { this.sendPattern(); this.cmd('R ' + this.rpm); this.cmd('G'); this.running = true; this.ui(); }
   },
   detach() {
     $('#sbHall').textContent = '—'; $('#mdHall').textContent = '—'; $('#lvHelp').classList.remove('hidden');
     this.poll(false); clearInterval(this.syncT); this.ck = this.sy = this._fo = null; this.devFlt = this.devTooth = this.inv = 0; $('#lvModes').style.display = 'none'; $('#lvSwRow').classList.remove('hidden'); $('#v-live').classList.remove('yc', 'con'); $('#lvDevName').textContent = ''; Eq.olvidar();
     $('#lvHz').closest('.card').style.display = '';
-    this.devPat = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; this.axOK = false; this.aux = { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } };
+    this.devPat = this.env = null; this.pid = null; this._m = null; this.follow = false; this.devRpm = null; this.igf = null; this._igf = null; this.axOK = false; this.aux = { 3: { m: 0, p: 0, q: 0, s: 0 }, 6: { m: 0, p: 0, q: 0, s: 0 } };
     this.ph = [0, 0]; this.pf = [0, 0]; this.phOK = false; this.phUi();
     this.connected = this.running = false; this.yc = false; this.axUi(); this.show();
     this.ui();
@@ -4212,7 +4231,7 @@ const Live = {
     // El firmware usa orden de canal (bit0 = CH1 … bit5 = CH6) para sacar CH1..CH6 por D2..D7
     const hex = p.d.slice(0, p.n).map(v => { let o = 0; for (let ch = 1; ch <= 6; ch++) if (Core.bit(v, ch)) o |= 1 << (ch - 1); return o.toString(16).padStart(2, '0'); }).join('');
     await this.cmd(`P ${p.cycle} ${p.n} ${hex}`);
-    this.devPat = null; this._m = null;
+    this.devPat = null; this._m = null; this.env = { n: p.n, cycle: p.cycle, d: p.d.slice(0, p.n) };
   },
   onPattern() {
     this._m = null;
@@ -5093,13 +5112,15 @@ async function importYCFiles(files, into = 'user') {
       pats.push(p); ok++;
     } catch (e) { bad.push(f.name); }
   }
-  if (into === 'user') pats.forEach(p => Lib.upsertUser(p));
+  let nuevo = null; if (into === 'user') pats.forEach(p => { nuevo = Lib.upsertUser(p); });
   else {
     Lib.items = Lib.items.filter(i => i.cat !== "Folder");
     pats.forEach((p, i) => Lib.items.push({ id: 'c' + i + uid(), src: 'folder', cat: "Folder", ...clonePat(p), file: p.file }));
     Lib.cat = "Folder"; Lib.render();
   }
-  if (ok) toast(`${ok} pattern(s) imported${into === 'user' ? " to My patterns" : " from the folder"}${stripped ? ` (the Chinese prefix was removed from ${stripped})` : ''}.`);
+  if (nuevo && ok === 1) toast(`${patName(nuevo)} is now in My patterns${stripped ? ", without the Chinese prefix" : ''}.`);
+  else if (ok) toast(`${ok} pattern(s) imported${into === 'user' ? " to My patterns" : " from the folder"}${stripped ? ` (the Chinese prefix was removed from ${stripped})` : ''}.`);
+  if (nuevo) { if (pats.length === 1) await Ed.elige(nuevo); else { Lib.cat = "My patterns"; Lib.render(); } }   /* uno solo queda abierto, listo para probar */
   if (bad.length) toast(`Could not read: ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? '…' : ''}`, 'bad', 6000);
   if (!ok && !bad.length) toast("No .yc files found", 'warn');
 }
@@ -5128,7 +5149,7 @@ function showHelp() {
     <li><b>Editor</b>: each row is a device channel. Click or drag to set steps high; Shift+drag to erase. CH1–CH3 are Hall, CH4–CH6 magnetic; CH1/CH4 are usually the crank and the rest the cam.</li>
     <li><b>Capture</b>: open or paste (Ctrl+V) an oscilloscope screenshot or a CSV/WAV, put a rectangle around each signal, mark the cycle from 0° to 720° and click “Open in the editor”.</li>
     <li><b>Wheel</b> (or “+ New”): type the wheel the way you say it in the shop, for example 60-2, say how many pulses the cam gives, and save. Drag the cam in the drawing or type its degrees; with the YC600 connected it comes out instantly.</li>
-    <li><b>Live test</b>: with a YC600 running Trigger Lab firmware (or an Arduino Studio Live), the device generates the editor pattern and follows the RPM instantly. Includes ramp, sweep, unstable idle and cranking. The YC600 drawing is your device: the screen and the buttons are the real ones. <b>Cam phasing</b>: drag a cam waveform, or use − and + (+ = advanced); “Lock into the pattern” saves it. Clicking a crank tooth removes it. <b>Auxiliary signals</b> puts out VSS, a frequency or PWM, a flex fuel sensor, a fixed level or the IGF on CH3 and CH6.</li>
+    <li><b>Live test</b>: with a YC600 running Trigger Lab firmware (or an Arduino Studio Live), “▶ Test” sends the open pattern to the device and runs it right away; if it is not connected, it connects first. In this tab, one click in the library changes the pattern being generated, and the RPM responds instantly. Includes ramp, sweep, unstable idle and cranking. The YC600 drawing is your device: the screen and the buttons are the real ones. <b>Cam phasing</b>: drag a cam waveform, or use − and + (+ = advanced); “Lock into the pattern” saves it. Clicking a crank tooth removes it. <b>Auxiliary signals</b> puts out VSS, a frequency or PWM, a flex fuel sensor, a fixed level or the IGF on CH3 and CH6.</li>
     <li><b>Connect</b> (top right): a single button for the YC600. If the Studio includes newer firmware, “Update” appears. <b>Device</b>: stored patterns, output test and backup. The LEDs on the bar light up just like the ones on the device.</li>
     <li>The top bar always shows the active pattern, its <b>wheel</b> (for example <span class="kv">60-2 + cam 1</span>, worked out from the signal just like on the device screen) and the RPM.</li>
   </ol>
@@ -5140,6 +5161,7 @@ const MODO = { FIJO: "FIXED", RAMPA: "RAMP", BARRIDO: "SWEEP", RALENTI: "IDLE", 
 /* ===================== barra de estado (siempre visible) ===================== */
 function statusBar() {
   const live = Live.connected, p = live ? Live.cur() : Ed.p;
+  Live.probarUi(); setT($('#sbK'), live ? "On the device" : "Pattern");
   setT($('#sbName'), p ? patName(p) : '—');
   setT($('#sbWheel'), p ? wheelOf(p) : '');
   setT($('#sbSrc'), live ? (Live.devPat ? `Device${Live.devSlot ? " · slot " + Live.devSlot : ''}` : "Editor → device") : 'Editor');
@@ -5267,7 +5289,7 @@ window.addEventListener('DOMContentLoaded', () => {
   Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init(); initWeb(); Com.init();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
   const crear = location.hash === '#rueda'; if (crear) history.replaceState(null, '', location.pathname);   /* «escribir la rueda», desde la web */
-  Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show(crear ? 'gen' : 'editor'));
+  Ed.open(first, { force: true, dirty: first.shared, inicio: !first.shared }).then(() => View.show(crear ? 'gen' : 'editor'));
   window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */
 });
 
