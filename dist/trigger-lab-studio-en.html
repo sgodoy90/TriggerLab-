@@ -1572,9 +1572,9 @@ function parseMT4(buf) {
 function parseMWF(buf) {
   const dv = new DataView(buf), b = new Uint8Array(buf), raro = () => new Error("This .mwf is laid out differently from the known ones. Export it as CSV or WAV from USB Autoscope.");
   if (b.length < 400) throw raro();
-  // algunas versiones dejan en 0 la cantidad de canales (Accent 2005): entonces la dice el largo de la cabecera, 82 bytes por canal
-  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = dv.getUint16(18, true) || (o - 0x1E) / 82;
-  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !Number.isInteger(nch) || nch < 1 || nch > 16 || o !== 0x1E + 82 * nch || fs < 10 || fs > 1e9) throw raro();
+  // la cantidad de canales sale del largo de la cabecera, 82 bytes por canal. El número del byte 18 no es eso: en grabaciones con 2, 2 y 4 canales trae 2, 0 y 5
+  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = (o - 0x1E) / 82;
+  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !Number.isInteger(nch) || nch < 1 || nch > 16 || fs < 10 || fs > 1e9) throw raro();
   const size = dv.getUint32(o + 2, true), total = dv.getUint32(o + 10, true), fin = o + 6 + size - 4;
   if (fin > b.length || total % (2 * nch) || total > 1.5e9) throw raro();
   let d; try { d = inflar(b, o + 18, total).datos; } catch { throw raro(); }
@@ -2001,6 +2001,13 @@ function conHuecos(r, cams) {
   const largo = !p;
   for (let q = 2; q < Math.min(n, 260) && !p; q++) { let ok = 0, t = 0; for (let i = 0; i + q < n; i++) if (k[i] > 1 || k[i + q] > 1) { t++; if (k[i] === k[i + q]) ok++; } if (t >= 4 && ok >= t * 0.8) p = q; }
   if (!p) return null;
+  // Hay ruedas que se repiten cada media vuelta (Nissan: 16 dientes y 2 faltantes, dos veces). Lo dice la leva: si al avanzar dos
+  // repeticiones ya no es igual, un ciclo de 720° son cuatro (o seis, si se repite cada tercio).
+  let vs = 2; if (cams.some(c => c.length)) {
+    const seg = []; for (let i = 0; i + p <= n; i += p) seg.push(cams.map(c => c.filter(x => x >= r[i] && x < r[i + p]).map(x => { let j = i; while (r[j + 1] <= x) j++; return j - i + (x - r[j]) / (r[j + 1] - r[j]); })));
+    const igual = (a, b) => a.every((c, q) => c.length === b[q].length && c.every((x, j) => Math.abs(x - b[q][j]) < 1.5)), falla = m => { let t = 0, f = 0; for (let i = 0; i + m < seg.length; i++) { t++; if (!igual(seg[i], seg[i + m])) f++; } return t ? f / t : 0; };
+    if (seg.length >= 4 && falla(2) > 0.4) vs = [4, 6].find(m => seg.length >= m && falla(m) < 0.15) || 2;
+  }
   // candidatos: el primer diente después del hueco más grande de cada vuelta
   const g = []; for (let i = 1; i <= n; i++) if (k[i - 1] > 1 && !(k[i] > 1)) { let t = 0; for (let j = i - 1; j >= 0 && k[j] > 1; j--) t += k[j]; g.push({ i, t }); }
   const busca = q => {
@@ -2010,7 +2017,7 @@ function conHuecos(r, cams) {
       let ok = true; for (let j = i; ok && j + p < i + Math.max(q, 2 * p) && j + p < n; j++) if (k[j] !== k[j + p]) ok = false;
       if (!ok || g.some(o => o.i > i && o.i <= i + p && o.t > t)) continue;
       const h = i + (q >> 1), v = m.slice(i, i + q), lados = Math.abs(Math.log((r[h] - r[i]) / (r[i + q] - r[h])));
-      w.push({ i, e: (q === 2 * p ? lados : 0) + 0.3 * (Math.max(...v) / Math.min(...v) - 1), c: cams.map(c => c.filter(x => x >= r[i] && x < r[i + q]).length).join() });
+      w.push({ i, e: (q === vs * p ? lados : 0) + 0.3 * (Math.max(...v) / Math.min(...v) - 1), c: cams.map(c => c.filter(x => x >= r[i] && x < r[i + q]).length).join() });
       if (w.length > 600) break;
     }
     if (!w.length) return -1;
@@ -2019,7 +2026,7 @@ function conHuecos(r, cams) {
     return w.filter(x => x.c === moda).reduce((a, x) => (x.e < a.e - 1e-3 ? x : a)).i;
   };
   const cabe = q => { const i = busca(q); return i >= 0 ? i : !largo && q < r.length ? 0 : -1; };   // si no alcanza desde un hueco, desde el primer diente visible
-  const two = cams.length ? cabe(2 * p) : -1; if (two >= 0) return { a: r[two] - 0.5, b: r[two + 2 * p] - 0.5, C: 720, how: "Two crank turns: the tooth sequence repeats." };
+  const two = cams.length ? cabe(vs * p) : -1; if (two >= 0) return { a: r[two] - 0.5, b: r[two + vs * p] - 0.5, C: 720, how: "Two crank turns: the tooth sequence repeats." };
   const one = cabe(p);
   return one < 0 ? null : { a: r[one] - 0.5, b: r[one + p] - 0.5, C: 360, how: cams.length ? "Only one full turn is visible: the cam may be incomplete. Capture a longer time." : "One crank turn: the tooth sequence repeats." };
 }
@@ -2182,14 +2189,21 @@ async function leeUno(f) {
   if (enc === 'utf-8' && b.includes(0)) throw new Error(`That format is not known yet${ext ? ' (.' + ext + ')' : ''}. Save it as CSV from the oscilloscope software.`);
   return parseCSV(new TextDecoder(enc).decode(buf));
 }
+// Un canal encendido y sin conectar graba solo el ruido del aparato: casi no se mueve al lado de los otros, y salta en cada muestra.
+function conectados(cols) {
+  const m = cols.map(c => { const v = c.vals, s = pct(v, 0.99) - pct(v, 0.01), k = Math.min(v.length - 1, 50000); let d = 0; for (let i = 0; i < k; i++) d += Math.abs(v[i + 1] - v[i]); return { s, r: s ? d / k / s : 1 }; }), M = Math.max(...m.map(x => x.s));
+  const o = cols.filter((_, i) => m[i].s > 0.01 * M || m[i].r < 0.08); if (!o.length || o.length === cols.length) return cols; const q = cols.filter(c => !o.includes(c)).map(c => c.name); o.dt = cols.dt; o.cada = cols.cada;
+  o.vacios = q; return o;
+}
 // Uno o varios archivos. Tektronix, LeCroy y Keysight guardan un canal en cada uno: se eligen juntos y se unen.
+const conNota = c => { const o = tramo(c); if (c.vacios) { const t = c.vacios.length > 1 ? `Channels ${c.vacios.join(', ')} had no signal and were left out.` : `Channel ${c.vacios[0]} had no signal and was left out.`; o.nota = o.nota ? o.nota + ' ' + t : t; } return o; };
 async function readFile(fs) {
-  const l = Array.isArray(fs) ? fs : fs.length !== undefined && !fs.name ? [...fs] : [fs]; if (l.length === 1) return tramo(await leeUno(l[0]));
+  const l = Array.isArray(fs) ? fs : fs.length !== undefined && !fs.name ? [...fs] : [fs]; if (l.length === 1) return conNota(conectados(await leeUno(l[0])));
   if (l.length > 6) throw new Error("Choose at most six files, one per channel.");
   const p = []; for (const f of l) p.push(await leeUno(f));
   const dt = p[0].dt, n = Math.min(...p.map(c => c[0].vals.length)), m = Math.max(...p.map(c => c[0].vals.length));
   if (p.some(c => Math.abs((c.dt || 0) / (dt || 1) - (dt ? 1 : 0)) > 0.001) || n < m * 0.98) throw new Error("Those files are not from the same recording: they differ in time or number of samples.");
-  const o = p.flatMap((c, i) => c.map(q => ({ name: c.length > 1 ? q.name : l[i].name.replace(/\.[^.]+$/, '').slice(0, 24), vals: q.vals.subarray(0, n) }))); o.dt = dt; return tramo(o);
+  const o = p.flatMap((c, i) => c.map(q => ({ name: c.length > 1 ? q.name : l[i].name.replace(/\.[^.]+$/, '').slice(0, 24), vals: q.vals.subarray(0, n) }))); o.dt = dt; return conNota(conectados(o));
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
 return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };

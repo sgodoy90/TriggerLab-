@@ -211,9 +211,9 @@ function parseMT4(buf) {
 function parseMWF(buf) {
   const dv = new DataView(buf), b = new Uint8Array(buf), raro = () => new Error('Este .mwf está organizado distinto a los conocidos. Expórtelo como CSV o WAV desde USB Autoscope.');
   if (b.length < 400) throw raro();
-  // algunas versiones dejan en 0 la cantidad de canales (Accent 2005): entonces la dice el largo de la cabecera, 82 bytes por canal
-  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = dv.getUint16(18, true) || (o - 0x1E) / 82;
-  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !Number.isInteger(nch) || nch < 1 || nch > 16 || o !== 0x1E + 82 * nch || fs < 10 || fs > 1e9) throw raro();
+  // la cantidad de canales sale del largo de la cabecera, 82 bytes por canal. El número del byte 18 no es eso: en grabaciones con 2, 2 y 4 canales trae 2, 0 y 5
+  const o = 6 + dv.getUint32(2, true), fs = dv.getUint32(10, true), nch = (o - 0x1E) / 82;
+  if (o + 30 > b.length || b[o] !== 0x50 || b[o + 1] !== 0x64 || !Number.isInteger(nch) || nch < 1 || nch > 16 || fs < 10 || fs > 1e9) throw raro();
   const size = dv.getUint32(o + 2, true), total = dv.getUint32(o + 10, true), fin = o + 6 + size - 4;
   if (fin > b.length || total % (2 * nch) || total > 1.5e9) throw raro();
   let d; try { d = inflar(b, o + 18, total).datos; } catch { throw raro(); }

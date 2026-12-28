@@ -132,9 +132,17 @@ test('.mwf de USB Autoscope: 60-2 inductivo + leva de cuatro ventanas', async ()
   const f = q => ({ name: 'x.mwf', size: q.length, arrayBuffer: async () => q.buffer.slice(q.byteOffset, q.byteOffset + q.length) }), cols = await T.readFile(f(b)); assert.deepEqual(cols.map(c => c.name), ['in1', 'in2']);
   const { p, c } = run(cols); assert.equal(p.label, '60-2 + leva 4'); assert.ok(Math.abs(T.rpmOf(c.a, c.b, c.C, cols.dt) - 800) < 5);
   const m = Buffer.from(b); m.fill(255, o + 30, o + 200); await assert.rejects(T.readFile(f(m)), /CSV/);
-  // otra versión del programa deja la cantidad de canales en 0: vale el largo de la cabecera
+  // el número del byte 18 no es la cantidad de canales (hay grabaciones con 0 y con 5): vale el largo de la cabecera
   const v = Buffer.from(b); v.writeUInt16LE(7, 8); v.writeUInt16LE(0, 18); const w = await T.readFile(f(v)); assert.deepEqual(w.map(c => c.name), ['in1', 'in2']); assert.equal(run(w).p.label, '60-2 + leva 4');
   const x = Buffer.from(v); x.writeUInt32LE(o - 5, 2); await assert.rejects(T.readFile(f(x)), /CSV/);
+});
+
+// Nissan MR20DD: 16 dientes y 2 faltantes cada media vuelta, en bajo; dos levas de 1, 2, 2 y 1 pulsos, y un canal encendido sin conectar
+test('rueda que se repite cada media vuelta, con dos levas y un canal sin conectar', async () => {
+  const fs = 125000, n = 38200, dt = 60 / 1500, A = [[111, 131], [146, 165], [291, 311], [326, 345], [471, 491], [651, 671]], B = [[34, 52], [179, 197], [213, 231], [359, 377], [539, 557], [702, 719]]; let x = 5; const az = () => (x = x * 48271 % 2147483647) % 21, en = (l, g) => l.some(([a, b]) => g > a && g < b);
+  const c = [A, B, null, 0].map(() => new Float32Array(n)); for (let i = 0; i < n; i++) { const g = (i / fs / dt * 360 + 97) % 720, z = (g / 10) % 18; c[0][i] = en(A, g) ? 320 : 5600; c[1][i] = en(B, g) ? 320 : 5600; c[2][i] = az() - 40; c[3][i] = z < 16 && z % 1 < .3 ? 320 : 5400; }
+  const csv = 'Time,in1,in2,in3,in4\n(s),(V),(V),(V),(V)\n' + Array.from({ length: n }, (_, i) => [(i / fs).toFixed(6), ...c.map(q => q[i])].join(',')).join('\n'), cols = await T.readFile(arch('q.csv', Buffer.from(csv)));
+  assert.deepEqual(cols.map(q => q.name), ['in1', 'in2', 'in4']); assert.match(cols.nota, /in3 no tenía señal/); const { p, c: y } = run(cols); assert.equal(y.C, 720); assert.equal(p.label, '36-4 + leva 6+6'); assert.ok(Math.abs(T.rpmOf(y.a, y.b, y.C, cols.dt) - 1500) < 15);
 });
 
 test('captura de la pantalla entera: ubica el gráfico entre menús y textos', () => {
