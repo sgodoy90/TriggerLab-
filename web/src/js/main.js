@@ -24,7 +24,7 @@ function route() {
   if ($('#dlg').open && !t) $('#dlg').close();
   if (v === 'inicio' && !hero) { hero = true; startHero(); }
   if (v === 'comunidad') { const s = id === 'pedidos' || id === 'aportes' ? id : 'comunidad'; $('#buscar').hidden = $('#grid').hidden = s !== 'comunidad'; $('#more').hidden = true; $('#lista').hidden = s === 'comunidad'; $('#pedir').hidden = s !== 'pedidos'; $$('#subnav a').forEach(a => (a.getAttribute('href') === '#' + s ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); s === 'pedidos' ? cargaPedidos() : s === 'aportes' ? cargaAportes() : load(); } if (id === 'entrar') { history.replaceState(null, '', '#comunidad'); ready.then(abre); } if (t) openShared(t[1]); if (sub) { history.replaceState(null, '', '#comunidad'); fromStudio(sub[1]); }
-  if (id === 'entrar-studio') { history.replaceState(null, '', '#inicio'); let h = ''; try { h = sessionStorage.getItem('tl.vuelve') || ''; sessionStorage.removeItem('tl.vuelve'); } catch {} alStudio(/^#t=[\w-]+$/.test(h) ? h : ''); }
+  if (id === 'entrar-studio') { history.replaceState(null, '', '#inicio'); let h = ''; try { h = sessionStorage.getItem('tl.vuelve') || ''; sessionStorage.removeItem('tl.vuelve'); } catch {} alStudio(/^#(t=[\w-]+|rueda)$/.test(h) ? h : ''); }
   if (id === 'equipo') $('#equipo').scrollIntoView(); else scrollTo(0, 0);
 }
 document.addEventListener('cuenta', () => { if (location.hash === '#panel') cargaPanel(); });

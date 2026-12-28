@@ -75,7 +75,7 @@ export function applyAI(L) {
   }
   hint(L.resumen); auto();
 }
-// Una rueda descrita por sus dientes (foto de la rueda, o escrita a mano)
+// Una rueda descrita por sus dientes (foto de la rueda)
 function fromWheel(n, gaps, cam) {
   n = T.clamp(n | 0, 2, 120); gaps = [...new Set(gaps)].filter(g => g >= 0 && g < n); C.wheel = { n, gaps, cam }; C.sig = [];
   try {
@@ -139,7 +139,7 @@ function quick() { const r = C.res, n = $('#rName'); if (!n) return render(); n.
 function wheelText(L) { return L.tipo === 'rueda' ? (L.rueda ? T.Core.wheelLabel({ ...C.res, cycle: 360 }).label : '') : (() => { const s = L.senales?.find(x => x.rol === 'ckp'); return s && s.dientes ? (s.faltantes ? `${s.dientes}-${s.faltantes}` : `${s.dientes} dientes iguales`) : ''; })(); }
 function render() {
   const box = $('#cRes'), r = C.res, out = [];
-  if (!C.src && !C.wheel) { box.replaceChildren(h('h2', {}, 'Cómo se mide'), h('ol', {}, h('li', {}, 'Se ubica cada señal en la imagen o en el archivo.'), h('li', {}, 'Se miden los flancos y se busca dónde se repite el ciclo.'), h('li', {}, 'Usted revisa la rueda, le pone nombre y la usa o la comparte.')), h('p', { class: 'small' }, 'Para que salga bien: que se vean dos vueltas completas del cigüeñal, y la pantalla de frente y sin reflejos.'), h('button', { class: 'lk', style: 'text-align:left', onclick: () => fromWheel(36, [35], []) }, 'No tengo captura: escribir la rueda')); return; }
+  if (!C.src && !C.wheel) { box.replaceChildren(h('h2', {}, 'Cómo se mide'), h('ol', {}, h('li', {}, 'Se ubica cada señal en la imagen o en el archivo.'), h('li', {}, 'Se miden los flancos y se busca dónde se repite el ciclo.'), h('li', {}, 'Usted revisa la rueda, le pone nombre y la usa o la comparte.')), h('p', { class: 'small' }, 'Para que salga bien: que se vean dos vueltas completas del cigüeñal, y la pantalla de frente y sin reflejos.'), h('a', { class: 'lk', href: 'studio/index.html#rueda' }, 'No tengo captura: escribir la rueda')); return; }
   out.push(h('h2', { id: 'rName' }, r ? r.label : 'Sin resultado'));
   if (r) out.push(h('div', { id: 'rW', style: 'display:grid;justify-items:center;gap:14px' }, wheelSVG(r, 230), stripSVG(r, 28)));
   else out.push(h('p', { class: 'empty' }, C.sig.length ? 'No se distinguen altos y bajos. Marque la señal de nuevo o mueva las dos marcas blancas.' : 'Falta ubicar la señal en la imagen.'));

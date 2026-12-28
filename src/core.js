@@ -211,6 +211,14 @@ const Core = (() => {
     return out.sort((a, b) => a.rise - b.rise);
   }
 
+  // Pulsos de leva → tramos en alto. low: la señal está arriba y en cada pulso baja (así dan muchas Hall): se generan los huecos.
+  function levaAltos(c, C) {
+    const l = c.pulses.map(p => ({ start: ((+p.start % C) + C) % C, width: Math.min(C, Math.abs(+p.width)) })).filter(p => p.width > 0);
+    if (!c.low || !l.length) return l;
+    l.sort((a, b) => a.start - b.start); const o = []; let fin = l[0].start;
+    for (const p of [...l, { start: l[0].start + C, width: 0 }]) { if (p.start - fin > 1e-9) o.push({ start: fin % C, width: p.start - fin }); fin = Math.max(fin, p.start + p.width); }
+    return o;
+  }
   function generate(cfg) {
     const C = cfg.cycle;
     const traces = [];
@@ -219,7 +227,7 @@ const Core = (() => {
       const c = cfg[key];
       if (c && c.on && c.pulses.length) traces.push({
         name: key, exact: true, channels: c.channels,
-        pulses: c.pulses.map(p => ({ rise: +p.start, fall: +p.start + +p.width })),
+        pulses: levaAltos(c, C).map(p => ({ rise: p.start, fall: p.start + p.width })),
       });
     }
     let pick = cfg.n ? { N: cfg.n, err: Math.max(...traces.map(t => edgeError(t.pulses, cfg.n, C)), 0) } : chooseN(traces, C);
@@ -392,7 +400,7 @@ const Core = (() => {
     camGroups, bakePhase,
     MAX_STEPS, MIN_STEPS, MAX_EN, MAX_ZH, MAX_SLOT, CHANNELS, CH_BIT, PROBE, bit, mask, toAscii,
     parseYC, serializeYC, fileNameYC, buildDownloadFrame, buildFrame, parseReply, glyphBytes,
-    parseRueda, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
+    parseRueda, levaAltos, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
   };
 })();
 

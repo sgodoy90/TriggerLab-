@@ -152,9 +152,14 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--tx
 .stat{font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--tx2)}
 
 /* ---- generador ---- */
-.gen{display:grid;grid-template-columns:minmax(360px,480px) 1fr;gap:16px;align-items:start}
-.gen .sec{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-.gen .sec:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.gen{display:grid;grid-template-columns:minmax(380px,460px) minmax(0,1fr);grid-template-rows:auto 1fr;gap:16px;align-items:start}
+.gen .sec{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.medida{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--tx2)}.medida span{flex:1 1 100%}
+.grande{width:100%;font-size:28px!important;font-weight:700;padding:8px 14px!important}.chipsr{gap:6px;margin-top:8px}
+.ayuda{font-size:12.5px;line-height:1.5;color:var(--tx2);margin:8px 0 0}.estado{font-size:15px;margin:12px 0 0}.estado.mal{color:var(--bad)}
+.op{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-top:12px;font-size:13px}.op .seg button svg{display:block;width:44px;height:16px}
+.pul{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}.pul input{width:78px}.pul>span:first-child{min-width:58px}.lv+.lv{border-top:1px dashed var(--line2);margin-top:16px;padding-top:4px}
+#gPrev{touch-action:pan-y}#rMas summary{cursor:pointer;color:var(--tx2)}#rMas[open] summary{margin-bottom:12px}#rMas .note{margin:8px 0 0}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .ptable{width:100%;border-collapse:collapse;font-size:13px}
 .ptable td,.ptable th{padding:4px 6px;text-align:left;border-bottom:1px solid var(--line)}
@@ -272,8 +277,8 @@ dialog{border-radius:8px}
 /*__VIVO_CSS__*/
 .whint{font-size:12.5px;color:var(--tx3);margin-top:6px}
 .gen>.card:first-child{grid-row:1/3}
-.gen .sigcard{grid-column:2}
-@media (max-width:1250px){.gen>.card{grid-row:auto!important;grid-column:auto!important}}
+.gen .sigcard{grid-column:2;position:sticky;top:0;z-index:2}
+@media (max-width:1250px){.gen>.card{grid-row:auto!important;grid-column:auto!important;position:relative!important}}
 /* barra superior en pantallas angostas o con escalado de Windows (125 % / 150 %): nunca más ancha que la ventana */
 .top{min-width:0}.brand,.conn,#btnHelp{flex:none}.tab{white-space:nowrap}
 .tabs{min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
@@ -467,65 +472,62 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
       <!-- ===== Generador ===== -->
       <section class="view" id="v-gen">
         <div class="gen">
-          <div class="card">
-            <div class="sec">
-              <h3>Plantilla</h3>
-              <select id="gPreset" style="width:100%"></select>
-              <div class="note" id="gNote"></div>
+          <div class="card pasos">
+            <div class="medida">
+              <span>¿Tiene la señal medida? Sale sola y exacta:</span>
+              <button class="btn sm" id="nrRec">Archivo del osciloscopio…</button><button class="btn sm" id="nrImg">Foto o captura…</button>
             </div>
             <div class="sec">
-              <h3>Ciclo</h3>
-              <div class="row">
-                <label class="row small"><input type="radio" name="gCycle" value="720" checked> 720° (con leva/distribuidor)</label>
-                <label class="row small"><input type="radio" name="gCycle" value="360"> 360° (solo cigüeñal)</label>
+              <h3><span class="n">1</span> Rueda del cigüeñal</h3>
+              <input type="text" id="rTxt" class="grande" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Rueda del cigüeñal" aria-describedby="rAyuda">
+              <div class="row chipsr" id="rChips"></div>
+              <p class="ayuda" id="rAyuda">Los dientes que tendría completa, un guion y los que le faltan.</p>
+              <div class="op"><span>La rueda va en</span><div class="seg" id="rRot" role="group" aria-label="La rueda va en"><button data-v="360">El cigüeñal</button><button data-v="720">El distribuidor</button></div></div>
+              <div class="op"><span>El sensor es</span><div class="seg" data-sen="crank" role="group" aria-label="Sensor del cigüeñal"><button data-v="hall">Hall</button><button data-v="ind">Inductivo</button><button data-v="dos">No sé</button></div></div>
+            </div>
+            <div class="sec">
+              <h3><span class="n">2</span> Leva</h3>
+              <div class="op"><span>Pulsos en 2 vueltas</span><div class="seg" id="rLev" role="group" aria-label="Pulsos de leva"><button data-v="0">Sin leva</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+              <div id="rCam"></div>
+            </div>
+            <div class="sec">
+              <h3><span class="n">3</span> Guardar</h3>
+              <label class="f">Nombre en la pantalla del equipo<input type="text" id="gName" maxlength="17"></label>
+              <div class="row" style="margin-top:12px">
+                <button class="btn pri" id="gSave">Guardar en Mis patrones</button>
+                <button class="btn" id="wLive" disabled title="Conecte el YC600 y la rueda sale por él al instante">Probar en el YC600</button>
               </div>
             </div>
-            <div class="sec">
-              <h3><input type="checkbox" id="gCrankOn" checked> Rueda de cigüeñal / NE</h3>
-              <div class="grid3">
-                <label class="f">Dientes totales<input type="number" id="gTeeth" min="1" max="120"></label>
-                <label class="f">Faltantes<input type="number" id="gMissing" min="0" max="10"></label>
-                <label class="f">Gira con<select id="gRot"><option value="360">Cigüeñal (360°)</option><option value="720">Leva / distribuidor (720°)</option></select></label>
+            <details class="sec" id="rMas">
+              <summary>Más opciones</summary>
+              <label class="f">Empezar de una conocida<select id="gPreset" style="width:100%"></select></label>
+              <div class="note hidden" id="gNote"></div>
+              <div class="row" style="margin-top:12px;align-items:flex-end">
                 <label class="f">Ancho del diente %<input type="number" id="gDuty" min="5" max="95"></label>
-                <label class="f">Fase (°)<input type="number" id="gPhase" step="0.5"></label>
+                <label class="f">Primer diente en (°)<input type="number" id="gPhase" step="0.5"></label>
+                <label class="f">Resolución<select id="gN"></select></label>
               </div>
-              <div class="row" style="margin-top:10px" id="gCrankCh"></div>
-            </div>
-            <div class="sec">
-              <h3><input type="checkbox" id="gCamOn" checked> Leva / G / CMP</h3>
-              <table class="ptable"><thead><tr><th>#</th><th>Inicio (°)</th><th>Ancho (°)</th><th></th></tr></thead><tbody id="gPulses"></tbody></table>
-              <div class="row" style="margin-top:8px">
-                <button class="btn sm" id="gAddPulse">+ Pulso</button>
-                <span class="small muted">o</span>
-                <input type="number" id="gEqN" min="1" max="12" value="4" style="width:60px"><button class="btn sm" id="gEqFill">dientes iguales</button>
+              <div class="row" style="margin-top:12px" id="gCrankCh"></div>
+              <div class="row" style="margin-top:8px" id="gCamCh"></div>
+              <div class="row" style="margin-top:14px">
+                <button class="btn sm" id="gToEditor">Abrir en el editor</button><button class="btn sm" id="gDownload">Descargar .yc</button><button class="btn sm" id="nrBlank">Dibujar desde cero</button>
               </div>
-              <div class="row" style="margin-top:10px" id="gCamCh"></div>
-            </div>
+            </details>
+          </div>
+          <div class="card sigcard">
+            <h3>Así sale la señal</h3>
+            <canvas class="prev" id="gPrev" height="240" aria-label="Señales de cigüeñal y leva en un ciclo"></canvas>
+            <p class="estado" id="gStat" role="status"></p>
+            <p class="ayuda" id="rCon"></p>
           </div>
           <div class="card wheelbox">
-            <h3>Rueda <span class="small muted" id="wInfo"></span></h3>
+            <h3>La rueda <span class="small muted" id="wInfo"></span></h3>
             <canvas id="wCanvas" width="560" height="560" aria-label="Rueda de cigüeñal y leva"></canvas>
             <div class="wbar">
               <label class="row small" style="gap:6px">Giro <select id="wSpeed"><option value="slow" selected>Cámara lenta</option><option value="sync">Como el equipo</option><option value="stop">Quieta</option></select></label>
               <button class="btn sm" id="wGaps">Restablecer dientes</button>
-              <span class="spacer"></span>
-              <button class="btn pri sm" id="wLive" disabled title="El YC600 conectado genera esta rueda al instante">Generar en el YC600</button>
             </div>
-            <div class="whint">Clic en un diente del cigüeñal para quitarlo o ponerlo. Arrastre un diente de leva para moverlo. El sensor está arriba, en 0°.</div>
-          </div>
-          <div class="card sigcard">
-            <h3>Señales</h3>
-            <div class="bigstat" id="gStat"></div>
-            <canvas class="prev" id="gPrev" height="240"></canvas>
-            <div class="row" style="margin-top:12px">
-              <label class="f">Resolución<select id="gN"></select></label>
-              <label class="f" style="flex:1">Nombre en pantalla<input type="text" id="gName" maxlength="17"></label>
-            </div>
-            <div class="row" style="margin-top:12px">
-              <button class="btn pri" id="gToEditor">Abrir en el editor</button>
-              <button class="btn" id="gSave">Guardar en Mis patrones</button>
-              <button class="btn" id="gDownload">Descargar .yc</button>
-            </div>
+            <div class="whint">Clic en un diente para quitarlo o ponerlo.</div>
           </div>
         </div>
       </section>

@@ -152,9 +152,14 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--tx
 .stat{font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--tx2)}
 
 /* ---- generador ---- */
-.gen{display:grid;grid-template-columns:minmax(360px,480px) 1fr;gap:16px;align-items:start}
-.gen .sec{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-.gen .sec:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.gen{display:grid;grid-template-columns:minmax(380px,460px) minmax(0,1fr);grid-template-rows:auto 1fr;gap:16px;align-items:start}
+.gen .sec{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.medida{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--tx2)}.medida span{flex:1 1 100%}
+.grande{width:100%;font-size:28px!important;font-weight:700;padding:8px 14px!important}.chipsr{gap:6px;margin-top:8px}
+.ayuda{font-size:12.5px;line-height:1.5;color:var(--tx2);margin:8px 0 0}.estado{font-size:15px;margin:12px 0 0}.estado.mal{color:var(--bad)}
+.op{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-top:12px;font-size:13px}.op .seg button svg{display:block;width:44px;height:16px}
+.pul{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}.pul input{width:78px}.pul>span:first-child{min-width:58px}.lv+.lv{border-top:1px dashed var(--line2);margin-top:16px;padding-top:4px}
+#gPrev{touch-action:pan-y}#rMas summary{cursor:pointer;color:var(--tx2)}#rMas[open] summary{margin-bottom:12px}#rMas .note{margin:8px 0 0}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .ptable{width:100%;border-collapse:collapse;font-size:13px}
 .ptable td,.ptable th{padding:4px 6px;text-align:left;border-bottom:1px solid var(--line)}
@@ -317,8 +322,8 @@ dialog{border-radius:8px}
 
 .whint{font-size:12.5px;color:var(--tx3);margin-top:6px}
 .gen>.card:first-child{grid-row:1/3}
-.gen .sigcard{grid-column:2}
-@media (max-width:1250px){.gen>.card{grid-row:auto!important;grid-column:auto!important}}
+.gen .sigcard{grid-column:2;position:sticky;top:0;z-index:2}
+@media (max-width:1250px){.gen>.card{grid-row:auto!important;grid-column:auto!important;position:relative!important}}
 /* barra superior en pantallas angostas o con escalado de Windows (125 % / 150 %): nunca más ancha que la ventana */
 .top{min-width:0}.brand,.conn,#btnHelp{flex:none}.tab{white-space:nowrap}
 .tabs{min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
@@ -511,65 +516,62 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
       <!-- ===== Generador ===== -->
       <section class="view" id="v-gen">
         <div class="gen">
-          <div class="card">
-            <div class="sec">
-              <h3>Template</h3>
-              <select id="gPreset" style="width:100%"></select>
-              <div class="note" id="gNote"></div>
+          <div class="card pasos">
+            <div class="medida">
+              <span>Have the signal measured? It comes out by itself, and exact:</span>
+              <button class="btn sm" id="nrRec">Oscilloscope file…</button><button class="btn sm" id="nrImg">Photo or screenshot…</button>
             </div>
             <div class="sec">
-              <h3>Cycle</h3>
-              <div class="row">
-                <label class="row small"><input type="radio" name="gCycle" value="720" checked> 720° (with cam/distributor)</label>
-                <label class="row small"><input type="radio" name="gCycle" value="360"> 360° (crank only)</label>
+              <h3><span class="n">1</span> Crank wheel</h3>
+              <input type="text" id="rTxt" class="grande" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Crank wheel" aria-describedby="rAyuda">
+              <div class="row chipsr" id="rChips"></div>
+              <p class="ayuda" id="rAyuda">The teeth it would have if complete, a dash, and how many are missing.</p>
+              <div class="op"><span>The wheel is on</span><div class="seg" id="rRot" role="group" aria-label="The wheel is on"><button data-v="360">The crank</button><button data-v="720">The distributor</button></div></div>
+              <div class="op"><span>The sensor is</span><div class="seg" data-sen="crank" role="group" aria-label="Crank sensor"><button data-v="hall">Hall</button><button data-v="ind">Inductive</button><button data-v="dos">Not sure</button></div></div>
+            </div>
+            <div class="sec">
+              <h3><span class="n">2</span> Cam</h3>
+              <div class="op"><span>Pulses in 2 turns</span><div class="seg" id="rLev" role="group" aria-label="Cam pulses"><button data-v="0">No cam</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+              <div id="rCam"></div>
+            </div>
+            <div class="sec">
+              <h3><span class="n">3</span> Save</h3>
+              <label class="f">Name on the device screen<input type="text" id="gName" maxlength="17"></label>
+              <div class="row" style="margin-top:12px">
+                <button class="btn pri" id="gSave">Save to My patterns</button>
+                <button class="btn" id="wLive" disabled title="Connect the YC600 and it outputs the wheel instantly">Try it on the YC600</button>
               </div>
             </div>
-            <div class="sec">
-              <h3><input type="checkbox" id="gCrankOn" checked> Crank wheel / NE</h3>
-              <div class="grid3">
-                <label class="f">Total teeth<input type="number" id="gTeeth" min="1" max="120"></label>
-                <label class="f">Missing<input type="number" id="gMissing" min="0" max="10"></label>
-                <label class="f">Turns with<select id="gRot"><option value="360">Crank (360°)</option><option value="720">Cam / distributor (720°)</option></select></label>
+            <details class="sec" id="rMas">
+              <summary>More options</summary>
+              <label class="f">Start from a known one<select id="gPreset" style="width:100%"></select></label>
+              <div class="note hidden" id="gNote"></div>
+              <div class="row" style="margin-top:12px;align-items:flex-end">
                 <label class="f">Tooth width %<input type="number" id="gDuty" min="5" max="95"></label>
-                <label class="f">Phase (°)<input type="number" id="gPhase" step="0.5"></label>
+                <label class="f">First tooth at (°)<input type="number" id="gPhase" step="0.5"></label>
+                <label class="f">Resolution<select id="gN"></select></label>
               </div>
-              <div class="row" style="margin-top:10px" id="gCrankCh"></div>
-            </div>
-            <div class="sec">
-              <h3><input type="checkbox" id="gCamOn" checked> Cam / G / CMP</h3>
-              <table class="ptable"><thead><tr><th>#</th><th>Start (°)</th><th>Width (°)</th><th></th></tr></thead><tbody id="gPulses"></tbody></table>
-              <div class="row" style="margin-top:8px">
-                <button class="btn sm" id="gAddPulse">+ Pulse</button>
-                <span class="small muted">o</span>
-                <input type="number" id="gEqN" min="1" max="12" value="4" style="width:60px"><button class="btn sm" id="gEqFill">equal teeth</button>
+              <div class="row" style="margin-top:12px" id="gCrankCh"></div>
+              <div class="row" style="margin-top:8px" id="gCamCh"></div>
+              <div class="row" style="margin-top:14px">
+                <button class="btn sm" id="gToEditor">Open in the editor</button><button class="btn sm" id="gDownload">Download .yc</button><button class="btn sm" id="nrBlank">Draw from scratch</button>
               </div>
-              <div class="row" style="margin-top:10px" id="gCamCh"></div>
-            </div>
+            </details>
+          </div>
+          <div class="card sigcard">
+            <h3>This is the signal</h3>
+            <canvas class="prev" id="gPrev" height="240" aria-label="Crank and cam signals over one cycle"></canvas>
+            <p class="estado" id="gStat" role="status"></p>
+            <p class="ayuda" id="rCon"></p>
           </div>
           <div class="card wheelbox">
-            <h3>Wheel <span class="small muted" id="wInfo"></span></h3>
+            <h3>The wheel <span class="small muted" id="wInfo"></span></h3>
             <canvas id="wCanvas" width="560" height="560" aria-label="Crank and cam wheel"></canvas>
             <div class="wbar">
               <label class="row small" style="gap:6px">Spin <select id="wSpeed"><option value="slow" selected>Slow motion</option><option value="sync">Like the device</option><option value="stop">Still</option></select></label>
               <button class="btn sm" id="wGaps">Reset teeth</button>
-              <span class="spacer"></span>
-              <button class="btn pri sm" id="wLive" disabled title="The connected YC600 generates this wheel instantly">Generate on the YC600</button>
             </div>
-            <div class="whint">Click a crank tooth to remove it or put it back. Drag a cam tooth to move it. The sensor is at the top, at 0°.</div>
-          </div>
-          <div class="card sigcard">
-            <h3>Signals</h3>
-            <div class="bigstat" id="gStat"></div>
-            <canvas class="prev" id="gPrev" height="240"></canvas>
-            <div class="row" style="margin-top:12px">
-              <label class="f">Resolution<select id="gN"></select></label>
-              <label class="f" style="flex:1">Name on screen<input type="text" id="gName" maxlength="17"></label>
-            </div>
-            <div class="row" style="margin-top:12px">
-              <button class="btn pri" id="gToEditor">Open in the editor</button>
-              <button class="btn" id="gSave">Save to My patterns</button>
-              <button class="btn" id="gDownload">Download .yc</button>
-            </div>
+            <div class="whint">Click a tooth to remove it or put it back.</div>
           </div>
         </div>
       </section>
@@ -1105,6 +1107,14 @@ const Core = (() => {
     return out.sort((a, b) => a.rise - b.rise);
   }
 
+  // Pulsos de leva → tramos en alto. low: la señal está arriba y en cada pulso baja (así dan muchas Hall): se generan los huecos.
+  function levaAltos(c, C) {
+    const l = c.pulses.map(p => ({ start: ((+p.start % C) + C) % C, width: Math.min(C, Math.abs(+p.width)) })).filter(p => p.width > 0);
+    if (!c.low || !l.length) return l;
+    l.sort((a, b) => a.start - b.start); const o = []; let fin = l[0].start;
+    for (const p of [...l, { start: l[0].start + C, width: 0 }]) { if (p.start - fin > 1e-9) o.push({ start: fin % C, width: p.start - fin }); fin = Math.max(fin, p.start + p.width); }
+    return o;
+  }
   function generate(cfg) {
     const C = cfg.cycle;
     const traces = [];
@@ -1113,7 +1123,7 @@ const Core = (() => {
       const c = cfg[key];
       if (c && c.on && c.pulses.length) traces.push({
         name: key, exact: true, channels: c.channels,
-        pulses: c.pulses.map(p => ({ rise: +p.start, fall: +p.start + +p.width })),
+        pulses: levaAltos(c, C).map(p => ({ rise: p.start, fall: p.start + p.width })),
       });
     }
     let pick = cfg.n ? { N: cfg.n, err: Math.max(...traces.map(t => edgeError(t.pulses, cfg.n, C)), 0) } : chooseN(traces, C);
@@ -1286,7 +1296,7 @@ const Core = (() => {
     camGroups, bakePhase,
     MAX_STEPS, MIN_STEPS, MAX_EN, MAX_ZH, MAX_SLOT, CHANNELS, CH_BIT, PROBE, bit, mask, toAscii,
     parseYC, serializeYC, fileNameYC, buildDownloadFrame, buildFrame, parseReply, glyphBytes,
-    parseRueda, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
+    parseRueda, levaAltos, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
   };
 })();
 
@@ -2514,7 +2524,7 @@ const Ed = {
     $('#btnSave').onclick = () => this.save();
     $('#btnDownload').onclick = () => { if (this.validate()) download(Core.fileNameYC(this.p), Core.serializeYC(this.p)); };
     $('#btnQueue').onclick = () => { if (this.validate()) sendToDevice({ ...clonePat(this.p) }); };
-    $('#btnNew').onclick = () => nuevaRueda();
+    $('#btnNew').onclick = () => { Gen.nueva(); View.show('gen'); $('#rTxt').focus(); $('#rTxt').select(); };
     window.addEventListener('resize', () => this.render());
     document.addEventListener('keydown', e => {
       if (View.cur !== 'editor' || e.target.matches('input,select,textarea')) return;
@@ -2778,119 +2788,173 @@ const View = {
   },
 };
 
-/* ===================== generador ===================== */
+/* ===================== crear una rueda ===================== */
+// Un solo lugar para hacer una rueda, en el orden en que se piensa: la rueda, la leva y guardar. Lo demás (ciclo, canales, resolución)
+// se decide solo; quien lo necesite lo encuentra en «Más opciones».
+const LEVAS = [['cam', 2], ['cam2', 3]];
 const Gen = {
-  cfg: null, res: null, userN: null, preset: null,
+  cfg: null, res: null, userN: null, preset: null, mano: false,
   init() {
     const sel = $('#gPreset');
-    sel.append(h('option', { value: '' }, "Custom (blank)"));
+    sel.append(h('option', { value: '' }, "Choose…"));
     LIBRARY.forEach(p => sel.append(h('option', { value: p.id }, `${p.cat}: ${p.title}`)));
-    sel.onchange = () => this.load(sel.value);
-    const chips = (box, chs, key) => {
-      box.innerHTML = '';
-      box.append(h('span', { class: 'small muted' }, "Output on:"));
-      for (const ch of chs) {
-        const lab = h('label', { class: 'chbox', style: `color:${CH_COL[ch - 1]}` }, h('input', { type: 'checkbox', 'data-ch': ch, 'data-k': key }), h('span', { class: 'dot' }), `${CH_NAME(ch)} ${CH_KIND(ch) === 'hall' ? 'Hall' : 'Mag.'}`);
-        box.append(lab);
-      }
+    sel.onchange = () => sel.value && this.load(sel.value);
+    const chips = (box, chs, key, t) => {
+      box.append(h('span', { class: 'small muted' }, t));
+      for (const ch of chs) box.append(h('label', { class: 'chbox', style: `color:${CH_COL[ch - 1]}` }, h('input', { type: 'checkbox', 'data-ch': ch, 'data-k': key }), h('span', { class: 'dot' }), `${CH_NAME(ch)} ${CH_KIND(ch) === 'hall' ? 'Hall' : 'Mag.'}`));
     };
-    chips($('#gCrankCh'), [1, 4, 2, 5], 'crank');
-    chips($('#gCamCh'), [2, 3, 5, 6], 'cam');
-    $('#v-gen').addEventListener('input', e => { if (e.target.id !== 'gName' && e.target.id !== 'gPreset' && e.target.id !== 'gN') this.read(); });
-    $('#v-gen').addEventListener('change', e => { if (e.target.matches('.chbox input')) this.read(); });
+    chips($('#gCrankCh'), [1, 4, 2, 5], 'crank', "Crank output on"); chips($('#gCamCh'), [2, 3, 5, 6], 'cam', "Cam output on");
+    $$('#v-gen .chbox input').forEach(i => (i.onchange = () => { this.cfg[i.dataset.k].channels = $$(`#v-gen .chbox input[data-k=${i.dataset.k}]`).filter(x => x.checked).map(x => +x.dataset.ch); this.cambio(); }));
+    $('#rChips').append(...['60-2', '36-1', '36-2', '36-2-2-2', '24-1', '12-1', '4+1', '24+4+1'].map(v => h('button', { class: 'btn sm', onclick: () => { this.texto(v); this.write(); } }, v)));
+    const t = $('#rTxt'); t.oninput = () => this.texto(t.value); t.onblur = () => { if (this.cfg && !this.mal) this.write(); }; t.onkeydown = e => { if (e.key === 'Enter') t.blur(); };
+    $$('#rRot button').forEach(b => (b.onclick = () => { this.cfg.crank.rot = +b.dataset.v; this.cambio(); }));
+    $$('#v-gen .pasos .seg[data-sen=crank] button').forEach(b => (b.onclick = () => { this.sensor('crank', 1, b.dataset.v); }));
+    $$('#rLev button').forEach(b => (b.onclick = () => this.cuantos('cam', +b.dataset.v)));
+    $('#gDuty').onchange = e => { this.cfg.crank.duty = clamp(+e.target.value || 50, 5, 95); this.cambio(); };
+    $('#gPhase').onchange = e => { this.cfg.crank.phase = +e.target.value || 0; this.cambio(); };
     $('#gN').onchange = () => { this.userN = +$('#gN').value || null; this.compute(); };
-    $('#gAddPulse').onclick = () => { const C = this.cfg.cycle; this.cfg.cam.pulses.push({ start: 0, width: C / 8 }); this.cfg.cam.on = true; this.pulsesUI(); this.compute(); };
-    $('#gEqFill').onclick = () => {
-      const n = clamp(+$('#gEqN').value || 1, 1, 24), C = this.cfg.cycle;
-      this.cfg.cam.pulses = Array.from({ length: n }, (_, i) => ({ start: +(i * C / n).toFixed(2), width: +(C / n / 2).toFixed(2) }));
-      this.cfg.cam.on = true; this.pulsesUI(); this.compute();
-    };
+    $('#gName').oninput = e => { const v = Core.toAscii(e.target.value).slice(0, 17); if (v !== e.target.value) e.target.value = v; this.mano = !!v; };
     $('#gToEditor').onclick = () => this.res && Ed.open({ ...this.pattern() }, { dirty: true });
     $('#gSave').onclick = () => { if (!this.res) return; const it = Lib.upsertUser(this.pattern()); toast(`Saved to My patterns: ${patName(it)}`); Com.ofrece(it); };
     $('#gDownload').onclick = () => this.res && download(Core.fileNameYC(this.pattern()), Core.serializeYC(this.pattern()));
-    $('#gName').addEventListener('input', e => { const v = Core.toAscii(e.target.value).slice(0, 17); if (v !== e.target.value) e.target.value = v; });
-    sel.value = '4afe'; this.load('4afe');
+    const medir = id => () => { View.show('cap'); $(id).click(); }; $('#nrRec').onclick = medir('#capRecFile'); $('#nrImg').onclick = medir('#capImgFile'); $('#nrBlank').onclick = () => Ed.newBlank();
+    this.arrastre(); this.nueva();
   },
-  // rueda ya definida (asistente «Nueva rueda»)
-  loadCfg(cfg, name) { this.preset = null; this.cfg = JSON.parse(JSON.stringify(cfg)); $('#gPreset').value = ''; $('#gNote').textContent = "Click teeth to remove them or put them back, and drag the cam pulses into place."; $('#gName').value = name; this.userN = null; this.write(); this.compute(); },
+  nueva() { this.preset = null; this.cfg = null; this.mano = false; this.userN = null; Wheel.live = false; this.texto('60-2'); this.write(); $('#gPreset').value = ''; $('#gNote').classList.add('hidden'); },
   load(id) {
-    const pr = LIBRARY.find(p => p.id === id);
-    this.preset = pr || null;
-    this.cfg = pr ? JSON.parse(JSON.stringify(pr.cfg)) : { cycle: 720, crank: { on: true, teeth: 36, missing: 2, rot: 360, duty: 50, phase: 0, channels: [1, 4] }, cam: { on: true, pulses: [{ start: 0, width: 90 }], channels: [2, 5] } };
-    $('#gNote').textContent = (pr ? pr.note : "Set up the crank wheel and the cam pulses in crank degrees (0°–720°).") + (this.cfg.cam2 && this.cfg.cam2.on ? " Includes a second cam group (G2) that is kept when editing." : '');
-    $('#gName').value = pr ? pr.name : "MY PATTERN";
-    this.userN = null;
-    this.write(); this.compute();
+    const pr = LIBRARY.find(p => p.id === id); if (!pr) return;
+    this.preset = pr; this.cfg = JSON.parse(JSON.stringify(pr.cfg)); this.userN = null; this.mal = ''; this.mano = true; $('#gName').value = pr.name;
+    $('#gNote').textContent = pr.note; $('#gNote').classList.remove('hidden'); this.cambio();
   },
-  write() {
-    const c = this.cfg;
-    $$('input[name=gCycle]').forEach(r => (r.checked = +r.value === c.cycle));
-    $('#gCrankOn').checked = c.crank.on; $('#gTeeth').value = c.crank.teeth; $('#gMissing').value = c.crank.missing;
-    $('#gRot').value = String(c.crank.rot); $('#gDuty').value = c.crank.duty; $('#gPhase').value = c.crank.phase;
-    $('#gCamOn').checked = c.cam.on;
-    $$('#v-gen .chbox input').forEach(i => {
-      const on = c[i.dataset.k].channels.includes(+i.dataset.ch);
-      i.checked = on; i.parentElement.classList.toggle('on', on);
+  // lo escrito manda sobre la rueda; la leva ya puesta se conserva, salvo que se escriba otra (60-2+1)
+  texto(txt) {
+    try {
+      const r = Core.parseRueda(txt).cfg, v = this.cfg, conLeva = /\d\s*\+/.test(txt); this.mal = '';
+      if (!v) this.cfg = r;
+      else {
+        v.crank = { ...r.crank, rot: conLeva || r.crank.missing ? r.crank.rot : v.crank.rot, duty: v.crank.duty, phase: v.crank.phase, channels: v.crank.channels };
+        if (conLeva) { v.cam = { ...r.cam, channels: v.cam.channels, low: false }; v.cam2 = r.cam2; }
+      }
+      this.cambio(true);
+    } catch (e) { this.mal = e.message; this.compute(); }
+  },
+  // la rueda dicha como en el taller: dientes que tendría y cada hueco
+  nombre() {
+    const c = this.cfg.crank, g = c.gaps ? new Set(c.gaps) : null, f = [];
+    if (g) for (let i = 0; i < c.teeth; i++) if (g.has(i) && !g.has((i + c.teeth - 1) % c.teeth)) { let k = 0; while (g.has((i + k) % c.teeth) && k < c.teeth) k++; f.push(k); } else; else if (c.missing) f.push(c.missing);
+    return [c.teeth, ...f].join('-');
+  },
+  sensor(k, base, v) { this.cfg[k].channels = v === 'hall' ? [base] : v === 'ind' ? [base + 3] : [base, base + 3]; this.cambio(); },
+  queSensor(c, base) { const s = [...c.channels].sort().join(); return s === `${base}` ? 'hall' : s === `${base + 3}` ? 'ind' : s === `${base},${base + 3}` ? 'dos' : ''; },
+  cuantos(k, n) {
+    const c = this.cfg, l = c[k] || (c[k] = { on: false, pulses: [], channels: k === 'cam' ? [2, 5] : [3, 6] });
+    if (!n) l.on = false;
+    else {
+      const pr = Core.parseRueda('60-2+' + n).cfg.cam.pulses;
+      if (!l.tocada || !l.pulses.length) l.pulses = pr; else { if (l.pulses.length > n) l.pulses.length = n; while (l.pulses.length < n) this.otro(l); }
+      l.on = true;
+    }
+    this.cambio();
+  },
+  // un pulso más, en el medio del tramo libre más largo
+  otro(l) {
+    const C = 720, p = [...l.pulses].sort((a, b) => a.start - b.start); let best = [0, C];
+    if (p.length) { best = [0, 0]; p.forEach((x, i) => { const a = x.start + x.width, b = (p[i + 1] ? p[i + 1].start : p[0].start + C); if (b - a > best[1]) best = [a, b - a]; }); }
+    const w = Math.max(3, Math.min(60, best[1] / 3)); l.pulses.push({ start: Math.round(best[0] + best[1] / 2 - w / 2) % C, width: Math.round(w) });
+  },
+  // después de cualquier cambio: el ciclo sale solo (con leva o distribuidor son dos vueltas)
+  cambio(escribiendo) {
+    const c = this.cfg; c.cycle = c.cam.on || (c.cam2 && c.cam2.on) || c.crank.rot === 720 ? 720 : 360; this.userN = null;
+    if (!this.mano) $('#gName').value = Core.toAscii([this.nombre(), ...LEVAS.filter(([k]) => c[k] && c[k].on).map(([k]) => c[k].pulses.length)].join('+')).slice(0, 17);
+    this.write(escribiendo); this.compute();
+  },
+  write(escribiendo) {
+    const c = this.cfg, pon = (id, v) => $$(id + ' button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
+    if (!escribiendo) { $('#rTxt').value = this.nombre(); this.mal = ''; }
+    pon('#rRot', c.crank.rot); pon('#v-gen .seg[data-sen=crank]', this.queSensor(c.crank, 1)); pon('#rLev', c.cam.on ? c.cam.pulses.length : 0);
+    $('#gDuty').value = c.crank.duty; $('#gPhase').value = c.crank.phase;
+    $$('#v-gen .chbox input').forEach(i => { i.checked = c[i.dataset.k].channels.includes(+i.dataset.ch); i.parentElement.classList.toggle('on', i.checked); });
+    this.levas();
+  },
+  levas() {
+    const c = this.cfg, box = $('#rCam'), dos = c.cam2 && c.cam2.on, seg = (lab, l, v, f) => h('div', { class: 'seg', role: 'group', 'aria-label': lab }, l.map(([k, t]) => h('button', { 'aria-pressed': String(k === v), 'data-v': k, onclick: () => f(k) }, t)));
+    const onda = b => { const s = h('span', { 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 44 16" fill="none" stroke="currentColor" stroke-width="2"><path d="${b ? 'M1 2h14v12h14V2h14' : 'M1 14h14V2h14v12h14'}"/></svg>`; return s; };
+    box.replaceChildren(); if (!c.cam.on) return;
+    LEVAS.forEach(([k, base], q) => {
+      const l = c[k]; if (!l || !l.on) return;
+      const num = (v, i, f) => h('input', { type: 'number', step: 'any', value: +(+v).toFixed(1), 'aria-label': f === 'a' ? `Pulse ${i + 1}: from` : `Pulse ${i + 1}: to`, onchange: e => {
+        const p = l.pulses[i], C = 720, x = (((+e.target.value || 0) % C) + C) % C, fin = (p.start + p.width) % C; l.tocada = true;
+        if (f === 'a') { p.width = ((fin - x) % C + C) % C || 3; p.start = x; } else p.width = ((x - p.start) % C + C) % C || 3; this.cambio(); } });
+      box.append(h('div', { class: 'lv', 'data-k': k },
+        dos ? h('div', { class: 'op' }, h('b', {}, `Cam ${q + 1}`), q ? h('button', { class: 'btn sm', onclick: () => { l.on = false; this.cambio(); } }, "Remove") : null) : null,
+        h('div', { class: 'op' }, h('span', {}, "On the oscilloscope"), seg("On the oscilloscope", [['sube', h('span', { title: "It sits low and each pulse goes high" }, onda(0))], ['baja', h('span', { title: "It sits high and each pulse goes low" }, onda(1))]], l.low ? 'baja' : 'sube', v => { l.low = v === 'baja'; this.cambio(); })),
+        h('div', { class: 'op' }, h('span', {}, "The sensor is"), seg("Cam sensor", [['hall', 'Hall'], ['ind', "Inductive"], ['dos', "Not sure"]], this.queSensor(l, base), v => this.sensor(k, base, v))),
+        l.pulses.map((p, i) => h('div', { class: 'pul' }, h('span', {}, l.low ? "Low from" : "High from"), num(p.start, i, 'a'), "° to", num((p.start + p.width) % 720, i, 'b'), '°', h('span', { class: 'spacer' }), l.pulses.length > 1 ? h('button', { class: 'btn ic danger', 'aria-label': `Remove pulse ${i + 1}`, onclick: () => { l.pulses.splice(i, 1); l.tocada = true; this.cambio(); } }, '✕') : null)),
+        h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => { this.otro(l); l.tocada = true; this.cambio(); } }, "+ Another pulse"), !dos ? h('button', { class: 'btn sm', onclick: () => this.cuantos('cam2', 1) }, "+ Second cam") : null)));
     });
-    this.pulsesUI();
-  },
-  pulsesUI() {
-    const tb = $('#gPulses'); tb.innerHTML = '';
-    this.cfg.cam.pulses.forEach((p, i) => {
-      tb.append(h('tr', {},
-        h('td', { class: 'muted' }, i + 1),
-        h('td', {}, h('input', { type: 'number', step: '0.5', value: p.start, 'data-i': i, 'data-f': 'start' })),
-        h('td', {}, h('input', { type: 'number', step: '0.5', min: '0.5', value: p.width, 'data-i': i, 'data-f': 'width' })),
-        h('td', {}, h('button', { class: 'btn ic danger', onclick: () => { this.cfg.cam.pulses.splice(i, 1); this.pulsesUI(); this.compute(); } }, '✕'))));
-    });
-    if (!this.cfg.cam.pulses.length) tb.append(h('tr', {}, h('td', { colspan: 4, class: 'muted small' }, "No cam pulses.")));
-  },
-  read() {
-    const c = this.cfg;
-    c.cycle = +($$('input[name=gCycle]').find(r => r.checked)?.value || 720);
-    c.crank.on = $('#gCrankOn').checked;
-    const t0 = c.crank.teeth, m0 = c.crank.missing;
-    c.crank.teeth = clamp(parseInt($('#gTeeth').value, 10) || 1, 1, 240);
-    c.crank.missing = clamp(parseInt($('#gMissing').value, 10) || 0, 0, c.crank.teeth - 1);
-    if (c.crank.teeth !== t0 || c.crank.missing !== m0) { c.crank.gaps = null; c.crank.extra = null; c.crank.missing0 = null; }
-    c.crank.rot = +$('#gRot').value; c.crank.duty = clamp(+$('#gDuty').value || 50, 5, 95); c.crank.phase = +$('#gPhase').value || 0;
-    c.cam.on = $('#gCamOn').checked;
-    $$('#gPulses input').forEach(i => { c.cam.pulses[+i.dataset.i][i.dataset.f] = +i.value || 0; });
-    for (const k of ['crank', 'cam']) c[k].channels = $$(`#v-gen .chbox input[data-k=${k}]`).filter(i => i.checked).map(i => +i.dataset.ch);
-    $$('#v-gen .chbox input').forEach(i => i.parentElement.classList.toggle('on', i.checked));
-    this.userN = null;
-    this.compute();
+    box.append(h('p', { class: 'ayuda' }, (c.crank.missing ? "0° is the first tooth after the gap. " : "0° is the first tooth. ") + "One crank turn is 360°. You can also drag the cam in the drawing."));
   },
   pattern() {
     return { zh: '', en: $('#gName').value.trim() || "MY PATTERN", n: this.res.n, d: this.res.d.slice(), freq: this.preset?.freq || 10, volt: 1.25, flags: [true, true, true, true, true, true], cycle: this.cfg.cycle };
   },
   compute() {
     if (!this.cfg) return;
-    const c = this.cfg, st = $('#gStat'), cv = $('#gPrev');
+    const c = this.cfg, st = $('#gStat'), bot = ['#gToEditor', '#gSave', '#gDownload'];
     try {
-      if (c.crank.on && c.crank.rot === 720 && c.cycle === 360) throw new Error("A wheel that turns with the cam needs a 720° cycle.");
-      if (c.crank.on && !c.crank.channels.length && c.cam.on && !c.cam.channels.length) throw new Error("Choose at least one output channel.");
-      const cfg = { ...c, n: this.userN || undefined };
-      this.res = Core.generate(cfg);
-      const base = this.userN ? Core.generate({ ...c }) : this.res;
-      const crankTeeth = c.crank.on ? Math.round(c.crank.teeth * c.cycle / c.crank.rot) - Math.round(c.crank.missing * c.cycle / c.crank.rot) : 0;
-      st.innerHTML = `<span><b>${this.res.n}</b> steps</span><span><b>${fmt(c.cycle / this.res.n, 2)}°</b> per step</span>` +
-        `<span>${this.res.err < 1e-6 ? "<b style=\"color:var(--ok)\">exact</b>" : "max. error <b>" + fmt(this.res.err, 2) + '°</b>'}</span>` +
-        (c.crank.on ? `<span>${crankTeeth} teeth in ${c.cycle}°</span>` : '');
+      if (this.mal) throw new Error(this.mal);
+      if (!c.crank.channels.length) throw new Error("Choose at least one output channel.");
+      this.res = Core.generate({ ...c, n: this.userN || undefined });
+      const base = this.userN ? Core.generate({ ...c }) : this.res, cr = c.crank, L = LEVAS.filter(([k]) => c[k] && c[k].on).map(([k]) => c[k].pulses.length), n = L.reduce((a, b) => a + b, 0);
+      st.className = 'estado';
+      st.textContent = `${cr.teeth - cr.missing} teeth${cr.missing ? ` and ${cr.missing} ${cr.missing === 1 ? "missing" : "missing"}` : ", all equal,"} per turn ${cr.rot === 720 ? "of the distributor" : "of the crank"}${L.length > 1 ? `, and two cams of ${L[0]} and ${L[1]}` : n ? `, and a cam with ${n} ${n === 1 ? "pulse" : "pulses"}` : ''}. ${this.res.err > 1e-6 ? `Maximum error of ${fmt(this.res.err, 1)}°.` : "It is exact."}`;
       const sel = $('#gN'); sel.innerHTML = '';
       const list = (base.list || []).filter(o => o.err < 1e-6).slice(0, 40);
       if (!list.find(o => o.N === this.res.n)) list.unshift({ N: this.res.n, err: this.res.err });
       for (const o of list) sel.append(h('option', { value: o.N }, `${o.N} steps (${fmt(c.cycle / o.N, 2)}°/step)${o.err < 1e-6 ? '' : ' · error ' + fmt(o.err, 2) + '°'}`));
       sel.value = this.res.n;
-      $('#gToEditor').disabled = $('#gSave').disabled = $('#gDownload').disabled = false;
-      drawPreview(cv, { n: this.res.n, d: this.res.d, cycle: c.cycle }, { laneH: 48 });
-      Wheel.changed();
-    } catch (e) {
-      this.res = null;
-      st.innerHTML = `<span style="color:var(--bad)">${e.message}</span>`;
-      $('#gToEditor').disabled = $('#gSave').disabled = $('#gDownload').disabled = true;
-      const ctx = sizeCanvas(cv, cv.clientWidth || 600, 120); ctx.fillStyle = '#0a0d11'; ctx.fillRect(0, 0, cv.clientWidth, 120);
-    }
+      const chs = l => [...l].sort().map(x => 'CH' + x + (CH_KIND(x) === 'hall' ? ' (Hall)' : " (inductive)")).join(" or ");
+      $('#rCon').textContent = "Connect to the ECU: " + [["Crank", cr], ...LEVAS.filter(([k]) => c[k] && c[k].on).map(([k], i) => [i ? "Cam 2" : "Cam", c[k]])].map(([t, l]) => `${t} on ${chs(l.channels) || '—'}`).join('. ') + '.';
+      bot.forEach(b => ($(b).disabled = false)); Wheel.changed();
+    } catch (e) { this.res = null; st.className = 'estado mal'; st.textContent = e.message; $('#rCon').textContent = ''; bot.forEach(b => ($(b).disabled = true)); }
+    this.dibuja();
+  },
+  // la señal tal como se ve en el osciloscopio; los pulsos de leva se arrastran, y también sus bordes
+  X0: 10, LH: 92,
+  dibuja() {
+    const cv = $('#gPrev'), c = this.cfg, C = c.cycle, W = cv.parentElement.clientWidth - 30, L = [['crank', "Crank"], ...LEVAS.filter(([k]) => c[k] && c[k].on).map(([k], i) => [k, i ? "Cam 2" : "Cam"])]; if (W < 100) return;
+    cv.style.width = '100%'; const H = 24 + L.length * this.LH, ctx = sizeCanvas(cv, W, H), X = this.X0, w = W - 2 * X; this.W = w; this.filas = L.map(l => l[0]);
+    ctx.fillStyle = '#0a0d11'; ctx.fillRect(0, 0, W, H); ctx.font = '12px Segoe UI, sans-serif';
+    for (let k = 0; k <= 8; k++) { const x = X + w * k / 8; ctx.fillStyle = k === 4 && C === 720 ? '#3a4454' : '#1c232d'; ctx.fillRect(Math.round(x), 20, 1, H); if (w < 460 && k % 2) continue; ctx.fillStyle = '#8894a4'; ctx.textAlign = k === 8 ? 'right' : k ? 'center' : 'left'; ctx.fillText(C * k / 8 + '°', x, 14); }
+    if (!this.res) return;
+    L.forEach(([k, t], i) => {
+      const l = c[k], y = 24 + i * this.LH, ch = [...l.channels].sort()[0]; ctx.textAlign = 'left'; ctx.fillStyle = '#c5ccd6'; ctx.font = '600 12.5px Segoe UI, sans-serif'; ctx.fillText(t, X, y + 13); if (!ch) return;
+      if (k !== 'crank') for (const [j, p] of l.pulses.entries()) for (const o of [0, -C]) {
+        const a = Math.max(0, p.start + o), b = Math.min(C, p.start + p.width + o); if (b <= a) continue; const on = this.d && this.d.k === k && this.d.i === j;
+        ctx.fillStyle = CH_COL[ch - 1] + (on ? '3d' : '1c'); ctx.fillRect(X + a / C * w, y + 20, (b - a) / C * w, this.LH - 26);
+      }
+      drawWave(ctx, this.res.d, this.res.n, ch, X, y + 14, w, this.LH - 14, CH_COL[ch - 1], { lw: 1.8 });
+      if (k !== 'crank') for (const p of l.pulses) for (const g of [p.start, (p.start + p.width) % C]) { const x = X + g / C * w; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y + 14 + (this.LH - 14) / 2, 5, 0, 7); ctx.fill(); }
+    });
+    if (this.d) { const p = c[this.d.k].pulses[this.d.i], t = `${fmt(p.start, 1)}° to ${fmt((p.start + p.width) % C, 1)}°`, y = 24 + this.filas.indexOf(this.d.k) * this.LH; ctx.font = '600 13px Segoe UI, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.fillText(t, X + w, y + 13); }
+  },
+  // al arrastrar, se pega a donde caen los pasos del equipo: así la rueda queda exacta
+  pega(v) { const c = this.cfg, C = c.cycle; let s = c.crank.rot / c.crank.teeth / 2; while (s > 1 && C / (s / 2) <= Core.MAX_STEPS && Number.isInteger(C / (s / 2))) s /= 2; if (s > 15) s = 7.5; return ((Math.round(v / s) * s) % C + C) % C; },
+  arrastre() {
+    const cv = $('#gPrev'), en = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left - this.X0) / this.W * (this.cfg.cycle), e.clientY - b.top, this.cfg.cycle / this.W]; };
+    const toca = e => {
+      if (!this.res) return null; const [g, y, gp] = en(e), k = this.filas[Math.floor((y - 24) / this.LH)], l = k && k !== 'crank' && this.cfg[k]; if (!l) return null; const C = this.cfg.cycle, cerca = (a, b) => { const d = Math.abs(((a - b) % C + C) % C); return Math.min(d, C - d); }; let m = null;
+      l.pulses.forEach((p, i) => { for (const [q, v] of [['b', p.start + p.width], ['a', p.start]]) { const d = cerca(g, v) / gp; if (d < 13 && (!m || d < m.dist)) m = { k, i, q, dist: d }; } });
+      if (!m) { const i = l.pulses.findIndex(p => ((g - p.start) % C + C) % C <= p.width); if (i >= 0) m = { k, i, q: 'm' }; } return m && { ...m, g, p0: { ...l.pulses[m.i] } };
+    };
+    cv.onpointerdown = e => { const m = toca(e); if (!m) return; this.d = m; cv.setPointerCapture(e.pointerId); e.preventDefault(); this.dibuja(); };
+    cv.onpointermove = e => {
+      const d = this.d; if (!d) { const m = toca(e); cv.style.cursor = !m ? '' : m.q === 'm' ? 'grab' : 'ew-resize'; return; }
+      const C = this.cfg.cycle, l = this.cfg[d.k], p = l.pulses[d.i], v = en(e)[0] - d.g, fin = d.p0.start + d.p0.width;
+      if (d.q === 'm') p.start = this.pega(d.p0.start + v); else if (d.q === 'a') { const a = this.pega(d.p0.start + v), w = ((fin - a) % C + C) % C; if (w > 1) { p.start = a; p.width = w; } } else { const w = ((this.pega(fin + v) - p.start) % C + C) % C; if (w > 1) p.width = w; }
+      l.tocada = true; this.userN = null; this.compute();
+    };
+    cv.onpointerup = cv.onpointercancel = () => { if (this.d) { this.d = null; this.levas(); this.dibuja(); } };
+    new ResizeObserver(() => View.cur === 'gen' && this.cfg && this.dibuja()).observe(cv.parentElement);
   },
 };
 
@@ -2901,8 +2965,8 @@ const Wheel = {
     const cv = $('#wCanvas');
     cv.addEventListener('pointerdown', e => this.down(e));
     cv.addEventListener('pointermove', e => this.move(e));
-    window.addEventListener('pointerup', () => { if (this.drag) { this.drag = null; Gen.pulsesUI(); } });
-    $('#wGaps').onclick = () => { if (!Gen.cfg) return; const cr = Gen.cfg.crank; if (cr.missing0 != null) cr.missing = cr.missing0; cr.gaps = null; cr.extra = null; cr.missing0 = null; Gen.write(); Gen.compute(); };
+    window.addEventListener('pointerup', () => { if (this.drag) { this.drag = null; Gen.levas(); } });
+    $('#wGaps').onclick = () => { if (!Gen.cfg) return; const cr = Gen.cfg.crank; if (cr.missing0 != null) cr.missing = cr.missing0; cr.gaps = null; cr.extra = null; cr.missing0 = null; Gen.cambio(); };
     $('#wLive').onclick = () => this.toDevice();
     requestAnimationFrame(t => this.frame(t));
   },
@@ -2953,9 +3017,9 @@ const Wheel = {
     const drawCam = (cam, rr0, rr1, chDef) => {
       if (!cam || !cam.on) return;
       const ch = (cam.channels && cam.channels[0]) || chDef, col = CH_COL[ch - 1], wa = this.wa(this.cd, C);
-      cam.pulses.forEach((p, i) => {
+      Core.levaAltos(cam, C).forEach((p, i) => {
         const a0 = scr(p.start * 360 / C + p.width * 360 / C, wa), a1 = scr(p.start * 360 / C, wa);
-        sector(rr0, rr1, a0, a1); ctx.fillStyle = col; ctx.globalAlpha = this.drag && this.drag.cam === cam && this.drag.i === i ? 1 : 0.85; ctx.fill(); ctx.globalAlpha = 1;
+        sector(rr0, rr1, a0, a1); ctx.fillStyle = col; ctx.globalAlpha = this.drag && this.drag.cam === cam && (cam.low || this.drag.i === i) ? 1 : 0.85; ctx.fill(); ctx.globalAlpha = 1;
       });
     };
     ctx.fillStyle = '#15181b'; ctx.beginPath(); ctx.arc(g.c, g.c, g.r0, 0, 7); ctx.fill();
@@ -2988,8 +3052,8 @@ const Wheel = {
       const gaps = new Set(this.gaps(cr)); gaps.has(i) ? gaps.delete(i) : gaps.add(i);
       if (gaps.size >= cr.teeth) return;
       if (cr.missing0 == null) cr.missing0 = cr.missing;
-      cr.gaps = [...gaps].sort((x, y) => x - y); cr.missing = cr.gaps.length; $('#gMissing').value = cr.missing;
-      Gen.userN = null; Gen.compute(); return;
+      cr.gaps = [...gaps].sort((x, y) => x - y); cr.missing = cr.gaps.length; Gen.mal = '';
+      Gen.cambio(); return;
     }
     for (const [cam, rr0, rr1] of [[cfg.cam, g.r0, g.r1], [cfg.cam2, g.r0 - 22, g.r0 - 6]]) {
       if (!cam || !cam.on || r < rr0 - 8 || r > rr1 + 8) continue;
@@ -3004,7 +3068,7 @@ const Wheel = {
     const { a } = this.hit(e), C = Gen.cfg.cycle, phi = this.phiAt(a, this.wa(this.cd, C)) * C / 360;
     let d = phi - this.drag.phi0; if (d > C / 2) d -= C; if (d < -C / 2) d += C;
     const p = this.drag.cam.pulses[this.drag.i];
-    p.start = ((Math.round((this.drag.s0 + d) * 2) / 2) % C + C) % C;
+    p.start = Gen.pega(this.drag.s0 + d); this.drag.cam.tocada = true;
     Gen.userN = null; Gen.compute();
   },
   changed() {
@@ -5049,7 +5113,7 @@ function showHelp() {
     <li><b>Library</b> (left): standard wheels under their common names (60-2, 36-2, 4A-FE…). With internet you also get <b>Community</b>: what people uploaded, by make and engine. Patterns from the original program can be brought in with “Open folder…”. Click to open.</li>
     <li><b>Editor</b>: each row is a device channel. Click or drag to set steps high; Shift+drag to erase. CH1–CH3 are Hall, CH4–CH6 magnetic; CH1/CH4 are usually the crank and the rest the cam.</li>
     <li><b>Capture</b>: open or paste (Ctrl+V) an oscilloscope screenshot or a CSV/WAV, put a rectangle around each signal, mark the cycle from 0° to 720° and click “Open in the editor”.</li>
-    <li><b>Wheel</b>: build N-M wheels and cam pulses in degrees. The wheel is drawn as a circle: click a tooth to remove it, drag the cam to move it, and with the YC600 connected it is generated instantly.</li>
+    <li><b>Wheel</b> (or “+ New”): type the wheel the way you say it in the shop, for example 60-2, say how many pulses the cam gives, and save. Drag the cam in the drawing or type its degrees; with the YC600 connected it comes out instantly.</li>
     <li><b>Live test</b>: with a YC600 running Trigger Lab firmware (or an Arduino Studio Live), the device generates the editor pattern and follows the RPM instantly. Includes ramp, sweep, unstable idle and cranking. The YC600 drawing is your device: the screen and the buttons are the real ones. <b>Cam phasing</b>: drag a cam waveform, or use − and + (+ = advanced); “Lock into the pattern” saves it. Clicking a crank tooth removes it. <b>Auxiliary signals</b> puts out VSS, a frequency or PWM, a flex fuel sensor, a fixed level or the IGF on CH3 and CH6.</li>
     <li><b>Connect</b> (top right): a single button for the YC600. If the Studio includes newer firmware, “Update” appears. <b>Device</b>: stored patterns, output test and backup. The LEDs on the bar light up just like the ones on the device.</li>
     <li>The top bar always shows the active pattern, its <b>wheel</b> (for example <span class="kv">60-2 + cam 1</span>, worked out from the signal just like on the device screen) and the RPM.</li>
@@ -5070,41 +5134,6 @@ function statusBar() {
   setT(st, (!live ? "Not running" : Live.running ? (Live.devMode_ && Live.devMode_ !== es('FIJO') ? "Running · " + (MODO[Live.devMode_] || Live.devMode_).toLowerCase() : "Running") : "Stopped") + (live && Live.devFlt ? " · with faults" : live && Live.ph.some(Boolean) ? " · cam shifted" : ''));
   setC(st, 'sb-state' + (live && Live.running ? ' on' : live ? ' stop' : ''));
   Link.ui();
-}
-
-/* ===================== asistente «Nueva rueda» ===================== */
-// Lo que casi todos necesitan cabe en una línea: escribir la rueda como se dice en el taller y ver el dibujo al momento.
-async function nuevaRueda() {
-  let res = null, leva = null;
-  const txt = h('input', { type: 'text', id: 'nrTxt', value: '60-2', maxlength: 24, autocomplete: 'off', spellcheck: 'false', 'aria-label': "Wheel", style: 'font-size:26px;font-weight:700;width:100%;padding:10px 14px' });
-  const cv = h('canvas', { class: 'prev', style: 'margin-top:12px' }), msg = h('div', { class: 'small', id: 'nrMsg', style: 'min-height:20px;margin-top:8px' });
-  const gira = h('select', { id: 'nrRot' }, h('option', { value: '' }, "Decide for me"), h('option', { value: '360' }, "With the crank"), h('option', { value: '720' }, "With the distributor or cam"));
-  const pul = h('input', { type: 'text', id: 'nrCam', placeholder: "start-end, start-end…  e.g. 81-114, 162-297", style: 'width:100%' });
-  const ver = () => {
-    msg.style.color = ''; leva = null; const t = pul.value.trim();
-    try {
-      if (t) leva = t.split(/[,;]+/).filter(x => x.trim()).map(x => { const m = /^\s*(\d+(?:\.\d+)?)\s*(?:-|a)\s*(\d+(?:\.\d+)?)\s*$/.exec(x.replace('°', '')); if (!m || +m[1] >= 720 || +m[2] > 1440) throw new Error("Type each cam pulse as start-end in degrees, from 0 to 720. Example: 81-114, 162-297."); const a = +m[1], b = +m[2]; return { start: a, width: +(((b - a) % 720 + 720) % 720 || 1).toFixed(2) }; });
-      const r = Core.parseRueda(txt.value, { rot: +gira.value || 0, leva }), g = Core.generate(r.cfg); res = { ...r, g };
-      drawPreview(cv, { n: g.n, d: g.d, cycle: r.cfg.cycle }, { laneH: 34 }); const q = r.cfg.crank;
-      msg.textContent = `${q.teeth - q.missing} teeth${q.missing ? ` and ${q.missing} ${q.missing === 1 ? "missing" : "missing"}` : ", all equal,"} per turn ${q.rot === 720 ? "of the distributor" : "of the crank"}${r.cfg.cam.on ? `, and a cam with ${r.cfg.cam.pulses.length} ${r.cfg.cam.pulses.length === 1 ? "pulse" : "pulses"}` : ''}. ${g.err > 1e-6 ? `Maximum error of ${fmt(g.err, 1)}°.` : "It is exact."}`;
-    } catch (e) { res = null; msg.style.color = 'var(--bad)'; msg.textContent = e.message; }
-    $$('#dlgA .nr').forEach(b => (b.disabled = !res));
-  };
-  const chip = v => h('button', { class: 'btn sm', onclick: () => { txt.value = v; pul.value = ''; ver(); } }, v);
-  const ir = f => () => { $('#dlg').close(); View.show('cap'); f(); };
-  const dl = $('#dlg'); dl.style.width = 'min(720px, 94vw)'; dl.style.maxWidth = 'none';
-  const body = h('div', { style: 'min-width:0' },
-    h('p', { style: 'margin:0 0 8px' }, "Type the wheel the way you would say it in the shop. If it has a cam, add + and how many pulses it gives."), txt,
-    h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, ['60-2', '36-1', '36-2', '36-2-2-2', '24-1', '12-1', '60-2+1', '36-1+4', '4+1', '24+4+1'].map(chip)), cv, msg,
-    h('details', { style: 'margin-top:10px' }, h('summary', {}, "I have the cam degrees"), h('div', { style: 'margin-top:8px' }, pul, h('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, h('span', { class: 'small muted' }, "The wheel turns"), gira))),
-    h('div', { style: 'margin-top:16px;padding-top:12px;border-top:1px solid var(--line)' }, h('div', { class: 'small muted', style: 'margin-bottom:8px' }, "Not sure which one it is? Get it from a measurement:"),
-      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn', id: 'nrRec', onclick: ir(() => $('#capRecFile').click()) }, "Oscilloscope file…"), h('button', { class: 'btn', id: 'nrImg', onclick: ir(() => $('#capImgFile').click()) }, "Photo or screenshot…"), h('button', { class: 'btn', id: 'nrBlank', onclick: () => { $('#dlg').close(); Ed.newBlank(); } }, "Draw from scratch"))));
-  txt.oninput = pul.oninput = gira.onchange = ver;
-  const p = dialog("New wheel", body, [{ label: "Cancel", value: null }, { label: "Move teeth and cam", value: 'gen' }, { label: "Create", value: 'ed', pri: true }]);
-  [...$$('#dlgA .btn')].slice(1).forEach(b => b.classList.add('nr')); txt.onkeydown = e => { if (e.key === 'Enter' && res) { e.preventDefault(); $('#dlgA .pri').click(); } };
-  ver(); txt.focus(); txt.select(); const r = await p; dl.style.width = dl.style.maxWidth = ''; if (!r || !res) return;
-  Gen.loadCfg(res.cfg, res.nombre);
-  if (r === 'gen') View.show('gen'); else await Ed.open({ ...Gen.pattern() }, { dirty: true });
 }
 
 /* ===================== web de Trigger Lab: dirección que pone tools/build.py (vacía si todavía no hay) ===================== */
@@ -5223,7 +5252,8 @@ window.addEventListener('DOMContentLoaded', () => {
   $('#btnExportMine').onclick = exportMine;
   Lib.init(); Ed.init(); Wheel.init(); Gen.init(); Cap.init(); Dev.init(); Eq.init(); Live.init(); Lab.init(); Fw.init(); Link.init(); Adv.init(); initWeb(); Com.init();
   const first = patFromHash() || Lib.items.find(i => i.id === 'p_4afe') || Lib.items[0];
-  Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show('editor'));
+  const crear = location.hash === '#rueda'; if (crear) history.replaceState(null, '', location.pathname);   /* «escribir la rueda», desde la web */
+  Ed.open(first, { force: true, dirty: first.shared }).then(() => View.show(crear ? 'gen' : 'editor'));
   window.addEventListener('hashchange', () => { const p = patFromHash(); if (p) Ed.open(p, { dirty: true }); });   /* otro enlace pegado en la misma pestaña */
 });
 
