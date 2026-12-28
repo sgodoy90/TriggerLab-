@@ -136,7 +136,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--tx
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 8px}
 .toolbar .sep{width:1px;height:22px;background:var(--line2)}
 .lanes{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#0a0d11}
-.lane-labels{flex:none;width:190px;border-right:1px solid var(--line);background:#0f1318}
+.lane-labels{flex:none;width:218px;border-right:1px solid var(--line);background:#0f1318}
 .lane-labels .ruler{height:30px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;font-size:11px;color:var(--tx3)}
 .lane-lab{height:var(--laneH,62px);border-bottom:1px solid #1a2029;display:flex;flex-direction:column;justify-content:center;padding:0 8px 0 10px;gap:4px}
 .lane-lab .t{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
@@ -293,7 +293,7 @@ dialog{border-radius:8px}
 .sbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:6px 10px}.sbar>:is(.sb-k,.sb-sep,.leds,#sbSrc,#sbHall){display:none}.sb-rpm{font-size:20px;min-width:0}
 .body{display:block}.lib{width:auto;height:290px;border-right:0;border-bottom:1px solid var(--line)}.lib-foot{display:none}.lib-item .qa{opacity:1}.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:8px}.chip{flex:none;padding:5px 11px}
 main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,.dev,.ed-head,.fwpats{grid-template-columns:minmax(0,1fr)}.ed-actions{grid-column:auto}.ed-head canvas{max-width:100%}.toolbar .sep,.toolbar .spacer,.toolbar .spacer~.small{display:none}
-.lane-labels{width:92px}.lane-lab .t span{display:none}.lane-lab .a{flex-wrap:wrap}.lane-lab .a .btn:nth-child(n+3){display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 :is(input,select){width:100%}#v-fw [style*=grid]{grid-template-columns:minmax(0,1fr)!important}.body:has(#v-cap.on,#v-gen.on,#v-fw.on) .lib{display:none}.stage-scroll{min-height:300px}.drop{padding:12px}.drop .box{padding:20px 14px}.btn,select,input:not([type=range],[type=checkbox],[type=radio]){min-height:36px}.lane-lab .btn{min-height:0}
+.lane-labels{width:92px}.lane-lab .t span{display:none}.lane-lab .t{gap:4px}.lane-lab{padding:0 5px}.lane-lab .a{flex-wrap:wrap}.lane-lab .a .btn:nth-child(n+3){display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 :is(input,select){width:100%}#v-fw [style*=grid]{grid-template-columns:minmax(0,1fr)!important}.body:has(#v-cap.on,#v-gen.on,#v-fw.on) .lib{display:none}.stage-scroll{min-height:300px}.drop{padding:12px}.drop .box{padding:20px 14px}.btn,select,input:not([type=range],[type=checkbox],[type=radio]){min-height:36px}.lane-lab .btn{min-height:0}
 }
 /* entrada con cuenta, solo en el Studio de la web */
 .puerta{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#0d1014e6;backdrop-filter:blur(7px)}.puerta>div{width:min(460px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:32px;display:grid;gap:16px;justify-items:start}.puerta h1{font-size:25px;line-height:1.15;margin:8px 0 0}.puerta p{margin:0;font-size:16px;color:var(--tx2)}.puertaB{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.puerta a.btn{text-decoration:none;color:var(--tx);min-height:44px;padding:7px 18px;font-size:15px}.puerta a.btn.pri{color:#0d1014}
@@ -578,9 +578,9 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
         </div>
         <div class="pistas" id="pistas">
           <div class="ejeh"></div>
-          <div class="cab" data-ch="1"><b>CH1</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="2"><b>CH2</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="3"><b>CH3</b><span class="cr"></span><small class="cv"></small><div id="axCard" class="hidden"><div class="axb" id="axB3">
+          <div class="cab" data-ch="1"><b>CH1</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 1"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="2"><b>CH2</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 2"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="3"><b>CH3</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 3"></button><small class="cv"></small><div id="axCard" class="hidden"><div class="axb" id="axB3">
                 <div class="row"><select id="axM3" aria-label="Señal del CH3 Hall"><option value="0">Apagado</option><option value="1">VSS (velocidad)</option><option value="2">Frecuencia / PWM</option><option value="3">Flex fuel (etanol)</option><option value="4">Nivel fijo</option><option value="5">IGF (encendedor)</option></select><span class="small muted" id="axS3"></span></div>
                 <div class="axp hidden" id="axR3p"><span class="small" id="axL3p"></span><input type="number" id="axP3"><span class="small" id="axU3p"></span><input type="range" id="axG3" aria-label="Ajuste rápido del CH3 Hall"></div>
                 <div class="axp hidden" id="axR3q"><span class="small" id="axL3q"></span><input type="number" id="axQ3"><span class="small" id="axU3q"></span><select id="axK3" aria-label="Valores conocidos"></select></div>
@@ -593,9 +593,9 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
                 </div>
                 <div class="small muted" id="axT3"></div>
               </div></div></div>
-          <div class="cab" data-ch="4"><b>CH4</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="5"><b>CH5</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="6"><b>CH6</b><span class="cr"></span><small class="cv"></small><div class="axb" id="axB6">
+          <div class="cab" data-ch="4"><b>CH4</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 4"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="5"><b>CH5</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 5"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="6"><b>CH6</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 6"></button><small class="cv"></small><div class="axb" id="axB6">
                 <div class="row"><select id="axM6" aria-label="Señal del CH6 VR"><option value="0">Apagado</option><option value="1">VSS (velocidad)</option><option value="2">Frecuencia / PWM</option><option value="3">Flex fuel (etanol)</option><option value="4">Nivel fijo</option></select><span class="small muted" id="axS6"></span></div>
                 <div class="axp hidden" id="axR6p"><span class="small" id="axL6p"></span><input type="number" id="axP6"><span class="small" id="axU6p"></span><input type="range" id="axG6" aria-label="Ajuste rápido del CH6 VR"></div>
                 <div class="axp hidden" id="axR6q"><span class="small" id="axL6q"></span><input type="number" id="axQ6"><span class="small" id="axU6q"></span><select id="axK6" aria-label="Valores conocidos"></select></div>

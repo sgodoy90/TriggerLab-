@@ -185,3 +185,14 @@ test('inductivo con el primer diente corrido: usa el flanco limpio', () => {
   const v = Float32Array.from({ length: 30000 }, (_, i) => { const z = (i / 90) % 60; if (z >= 57.95 || z < .45) return z < .45 ? .9 * Math.max(0, (z - .3) / .15) : 0; return z < 57.5 ? Math.cos((z - .5) * 2 * Math.PI) : Math.cos((z - .5) * 2 * Math.PI); }), l = [{ x0: 0, ...T.binarize(T.normalize(v)) }]; T.assignRoles(l);
   const y = T.findCycle(l[0], []), p = T.toPattern(l, y.a, y.b, y.C); assert.equal(p.label, '60-2');
 });
+
+test('cada señal sale solo por la salida de su sensor: Hall en CH1–CH3, inductivo en CH4–CH6, y si no se sabe, en las dos', async () => {
+  const { firma } = await import('../src/js/catalogo.js'), N = 7200, V = 2.6;
+  const senal = f => { const sig = Float32Array.from({ length: N }, (_, i) => f(i / N * V)); return Object.assign({ x0: 0, x1: N, sig: T.normalize(Array.from(sig)) }); }, z = t => (t * 36) % 36;
+  const hall = senal(t => (z(t) < 34 && z(t) % 1 < 0.5 ? 5 : 0)), vr = senal(t => (z(t) < 34 ? Math.sin(z(t) * 2 * Math.PI) * 8 : 0)), leva = senal(t => (t % 2 > 0.3 && t % 2 < 0.8 ? 5 : 0));
+  for (const s of [hall, vr, leva]) Object.assign(s, T.binarize(s.sig, s));
+  assert.equal(T.sensor(hall), 'hall'); assert.equal(T.sensor(vr), 'vr'); assert.equal(T.sensor(leva), 'hall');
+  const usa = p => [1, 2, 3, 4, 5, 6].filter(c => p.d.some(v => T.Core.bit(v, c))).join(), a = N / V * 0.1, b = a + N / V * 2, p = (ck, sc, sl) => T.toPattern([{ ...ck, role: 'ckp', sen: sc }, { ...leva, role: 'cmp1', sen: sl }], a, b, 720);
+  assert.equal(usa(p(hall, 'hall', 'hall')), '1,2'); assert.equal(usa(p(vr, 'vr', 'hall')), '2,4'); assert.equal(usa(p(hall, 'dos', 'dos')), '1,2,4,5');
+  assert.equal(firma(p(hall, 'hall', 'hall')), firma(p(hall, 'dos', 'dos')));      // el mismo trigger, por cualquier salida, no se publica dos veces
+});

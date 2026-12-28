@@ -186,12 +186,20 @@ async def main():
         check(await pg.evaluate('Live.connected && Live.yc') and await pg.is_visible('#lvModes'), 'En vivo usa la misma conexión del YC600 Trigger Lab')
         # importar un .yc lo deja abierto y sale por el equipo con un solo botón, desde cualquier pestaña
         await pg.click('.tab[data-v=editor]')
-        yc = await pg.evaluate("Core.serializeYC({ zh: '', en: 'IMPORTADO UNO', n: 8, d: [36, 36, 0, 36, 0, 36, 0, 0], freq: 10, volt: 1.25, flags: [true, true, true, true, true, true], cycle: 720 })")
+        yc = await pg.evaluate("Core.serializeYC({ zh: '', en: 'IMPORTADO UNO', n: 8, d: [9, 9, 0, 9, 0, 9, 0, 0], freq: 10, volt: 1.25, flags: [true, true, true, true, true, true], cycle: 720 })")
         await pg.set_input_files('#fileYC', files=[{'name': 'uno.yc', 'mimeType': 'text/plain', 'buffer': yc.encode()}]); await pg.wait_for_timeout(500)
         if await pg.is_visible('#dlg button:has-text("Descartar")'): await pg.click('#dlg button:has-text("Descartar")'); await pg.wait_for_timeout(400)
         check(await pg.evaluate('Ed.p.en') == 'IMPORTADO UNO' and 'IMPORTADO UNO' in await pg.inner_text('#sbProbar'), 'el .yc importado queda abierto, con el botón para probarlo')
         await pg.evaluate('window.__f1pid = 9'); await pg.click('#sbProbar'); await pg.wait_for_timeout(500)   # 9: el pid que da el equipo falso al recibir «P»
         check(await pg.evaluate("View.cur === 'live' && Live.running && Live.esEse()") and not await pg.is_visible('#lvSendPat') and not await pg.is_visible('#sbProbar'), 'un clic manda el patrón importado y lo genera')
+        # apagar y prender canales: el cambio llega al equipo y se puede volver atrás
+        await pg.click('.cab[data-ch="4"] .sw'); await pg.wait_for_timeout(400)
+        hx = await pg.evaluate("[window.__f1P, usedChannels(Ed.p).join()]")
+        check(hx[1] == '1' and set(hx[0].split(' ')[3]) <= set('01'), f'apagar CH4 en vivo deja solo CH1 en el equipo ({hx})')
+        await pg.click('.cab[data-ch="1"] .sw'); await pg.wait_for_timeout(200)
+        check(await pg.evaluate("usedChannels(Ed.p).join()") == '1', 'el último canal con señal no se puede apagar')
+        await pg.click('.cab[data-ch="4"] .sw'); await pg.wait_for_timeout(400)
+        check(await pg.evaluate("usedChannels(Ed.p).join() === '1,4' && window.__f1P.split(' ')[3].includes('09')"), 'prenderlo de nuevo recupera su señal')
         await pg.evaluate('window.__f1pid = 1'); await pg.wait_for_timeout(1000)
         await pg.click('#lvAj summary')
         await pg.select_option('#mdLang', '1'); await pg.wait_for_timeout(200)
@@ -308,7 +316,7 @@ async def main():
         await pg.screenshot(path=str(SHOTS / 'envivo-f1.png'))
         await pg.click('#connBtn')
         # nombres que vienen de un archivo ajeno: siempre texto
-        await pg.evaluate("""async () => { const q = Core.serializeYC({ n: 2, d: [9, 0], en: 'X', freq: 10, volt: 1 }).replace('1,X', '40,<img src=x onerror="window.__xss=1">MALO'); await importYCFiles([new File([q], 'a.yc')]); }""")
+        await pg.evaluate("""async () => { Ed.dirty = false; const q = Core.serializeYC({ n: 2, d: [9, 0], en: 'X', freq: 10, volt: 1 }).replace('1,X', '40,<img src=x onerror="window.__xss=1">MALO'); await importYCFiles([new File([q], 'a.yc')]); }""")
         nm = await pg.evaluate("Lib.items[0].en"); check(len(nm) <= 17, f'nombre importado recortado a 17 ({nm})')
         await pg.evaluate("Lib.items[0].en = '<img src=x onerror=\"window.__xss=1\">'; Lib.cat = 'Mis patrones'; Lib.render()")
         await pg.evaluate("document.querySelector('#libList .danger').click()"); await pg.wait_for_timeout(400)

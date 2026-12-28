@@ -22,7 +22,7 @@ export async function openImage(c, name) {
   start(name); const px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
   C.src = { kind: 'img', c, px, w: c.width, h: c.height }; $('#cAI').hidden = false; draw(); render();
   // ¿tiene pinta de osciloscopio? Señales de color que cruzan la imagen
-  const found = T.leerImagen(px); if (found.length) { C.sig = found; auto(); }
+  const found = T.leerImagen(px); if (found.length) { found.forEach(s => (s.sen = T.sensor(s) || 'dos')); C.sig = found; auto(); }
   const junto = found.length && T.finura(found) < (C.res ? 8 : 10);
   // ¿y si no? Puede ser la foto de una rueda: se busca la corona de dientes
   if (!found.length || !C.res) { hint('Buscando los dientes de una rueda…'); await new Promise(r => setTimeout(r, 60)); if (C.src?.px !== px) return; const q = T.buscarRueda(px); if (q && q.puntos > .72) { C.ring = q.e; count(q); await ready; $('#cAI').hidden = !Srv.ia; return; } }
@@ -43,13 +43,13 @@ function ringMode() {
 }
 function openRec(cols, name) {
   start(name); const len = cols[0].vals.length; C.src = { kind: 'rec', cols, dt: cols.dt, w: len, h: cols.length }; $('#cAI').hidden = $('#cAdd').hidden = $('#cWheel').hidden = true;
-  const all = cols.map((c, i) => { const s = { col: i, name: c.name, x0: 0, x1: len, sig: T.normalize(c.vals), thr: .5, inv: false }; return Object.assign(s, T.binarize(s.sig, s)); });
+  const all = cols.map((c, i) => { const s = { col: i, name: c.name, x0: 0, x1: len, sig: T.normalize(c.vals), thr: .5, inv: false }; Object.assign(s, T.binarize(s.sig, s)); s.sen = T.sensor(s) || 'dos'; return s; });
   C.all = all; C.sig = T.assignRoles(all.filter(s => !s.flat).sort((a, b) => T.rises(b.bits).length - T.rises(a.bits).length).slice(0, 3));
   hint(`${cols.length} ${cols.length === 1 ? 'señal' : 'señales'} y ${len.toLocaleString('es')} muestras. ${cols.nota || 'Un archivo es más exacto que una foto: aquí no hace falta la IA.'}`); auto();
 }
 function make(box, color, role) {
   const s = { box, x0: box.x0, x1: box.x1, role: role || ['ckp', 'cmp1', 'cmp2'].find(r => !C.sig.some(x => x.role === r)) || 'cmp2', thr: .5, inv: false };
-  s.color = color || T.lineColor(C.src.px, box); const e = T.extract(C.src.px, box, s.color); s.sig = e.sig; s.seen = e.seen; return Object.assign(s, T.binarize(s.sig, s));
+  s.color = color || T.lineColor(C.src.px, box); const e = T.extract(C.src.px, box, s.color); s.sig = e.sig; s.seen = e.seen; Object.assign(s, T.binarize(s.sig, s)); s.sen = T.sensor(s) || 'dos'; return s;
 }
 
 /* ---- IA: dice qué es y dónde está ---- */
@@ -149,7 +149,7 @@ function render() {
     out.push(C.ia || C.ring ? h('p', { class: 'agree no' }, 'Una foto no dice hacia dónde gira la rueda ni dónde cae la leva. Cuente los dientes antes de usarla.') : null, C.ring && w.gaps.length > 1 ? h('button', { class: 'lk', onclick: () => { const e = C.ring; fromWheel(w.n, voltear(w.n, w.gaps), w.cam); C.ring = e; draw(); } }, 'Contar en el otro sentido de giro') : null, h('div', { class: 'two' }, h('label', { class: 'fld' }, 'Posiciones', h('input', { type: 'number', id: 'wN', min: 2, max: 120, value: w.n, onchange: re })), h('label', { class: 'fld' }, 'Dientes que faltan', h('input', { type: 'text', id: 'wG', value: w.gaps.map(g => g + 1).join(', '), onchange: re }))), h('label', { class: 'fld' }, 'Pulsos de leva', h('input', { type: 'text', id: 'wC', value: w.cam.map(c => `${c.start} ${c.width}`).join('; '), placeholder: '60 180', onchange: re }), h('small', {}, 'Inicio y ancho en grados de 720. Varios, separados por punto y coma.')));
   } else {
     if (C.how) out.push(h('p', { class: 'small' }, C.how + (r ? ` Error máximo de ${r.err.toLocaleString('es', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°.` : '') + (T.rpmOf(C.a, C.b, C.cyc, C.src.dt) > 20 ? ` Se grabó a unas ${Math.round(T.rpmOf(C.a, C.b, C.cyc, C.src.dt) / 10) * 10} rpm.` : '')));
-    if (C.sig.length) out.push(h('div', {}, C.sig.map(s => h('div', { class: 'sig' }, h('i', { style: `background:${s.color ? `rgb(${s.color})` : '#8c9197'}` }), h('select', { 'aria-label': 'Qué señal es', onchange: e => { const o = C.sig.find(x => x.role === e.target.value); if (o) o.role = s.role; s.role = e.target.value; auto(); } }, Object.entries(ROLE).map(([v, t]) => h('option', { value: v, selected: s.role === v }, t))), h('label', {}, h('input', { type: 'checkbox', checked: s.inv, onchange: e => { s.inv = e.target.checked; Object.assign(s, T.binarize(s.sig, s)); auto(); } }), 'Invertir'), h('button', { class: 'x', 'aria-label': 'Quitar señal', onclick: () => { C.sig = C.sig.filter(x => x !== s); auto(); } }, '✕')))),
+    if (C.sig.length) out.push(h('div', {}, C.sig.map(s => h('div', { class: 'sig' }, h('i', { style: `background:${s.color ? `rgb(${s.color})` : '#8c9197'}` }), h('select', { 'aria-label': 'Qué señal es', onchange: e => { const o = C.sig.find(x => x.role === e.target.value); if (o) o.role = s.role; s.role = e.target.value; auto(); } }, Object.entries(ROLE).map(([v, t]) => h('option', { value: v, selected: s.role === v }, t))), h('select', { 'aria-label': 'Qué sensor es', title: 'Por qué salidas del YC600 sale esta señal', onchange: e => { s.sen = e.target.value; measure(); } }, [['hall', 'Hall'], ['vr', 'Inductivo'], ['dos', 'No sé: las dos salidas']].map(([v, t]) => h('option', { value: v, selected: s.sen === v }, t))), h('label', {}, h('input', { type: 'checkbox', checked: s.inv, onchange: e => { s.inv = e.target.checked; Object.assign(s, T.binarize(s.sig, s)); auto(); } }), 'Invertir'), h('button', { class: 'x', 'aria-label': 'Quitar señal', onclick: () => { C.sig = C.sig.filter(x => x !== s); auto(); } }, '✕')))),
       h('label', { class: 'fld' }, 'Entre las dos marcas hay', h('select', { id: 'cCyc', onchange: e => { C.cyc = +e.target.value; measure(); } }, [[360, '360°, una vuelta del cigüeñal'], [720, '720°, dos vueltas']].map(([v, t]) => h('option', { value: v, selected: C.cyc === v }, t)))));
   }
   if (r) {

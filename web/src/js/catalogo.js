@@ -20,8 +20,10 @@ export function anios(s) {
   const a = +m[1], b = +(m[2] || a); return a <= b ? [a, b] : [b, a];
 }
 // el mismo patrón girado es el mismo trigger: se guarda la lectura que queda primera de todas las vueltas posibles
+// no depende de por qué salidas va cada señal: el mismo trigger en Hall, en magnético o en las dos es uno solo
 export function firma(p) {
-  const n = p.d.length, d = p.d; let b = 0;
+  const par = [1, 2, 4].map(m => { const a = p.d.some(v => v >> 3 & m), b = p.d.some(v => v & m); return a !== b ? m : 0; }).reduce((x, m) => x | m, 0);
+  const d = p.d.map(v => { const x = (v | v >> 3) & par; return v | x | x << 3; }), n = d.length; let b = 0;
   for (let i = 1; i < n; i++) for (let k = 0; k < n; k++) { const x = d[(i + k) % n] - d[(b + k) % n]; if (x) { if (x < 0) b = i; break; } }
   return p.cycle + ':' + d.map((_, k) => d[(b + k) % n]).join(',');
 }

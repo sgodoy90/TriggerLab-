@@ -294,6 +294,29 @@ function buscarRueda(img, desde) {
   const q = rueda(img, b); return q ? { ...q, e: b } : null;
 }
 
+// ¿Hall o inductivo? Donde no hay dientes, un Hall se queda arriba o abajo del todo y un inductivo vuelve al medio.
+// Devuelve 'hall', 'vr' o null cuando la forma no alcanza para saberlo.
+function sensor(s) {
+  const q = Math.max(1, Math.floor(s.sig.length / 60000)), g = q > 1 ? Float32Array.from({ length: Math.floor(s.sig.length / q) }, (_, i) => s.sig[i * q]) : s.sig, n = g.length;
+  if (s.flat || n < 40) return null;
+  const a = pct(g, 0.03), z = pct(g, 0.97), a2 = z - a < 0.08 ? pct(g, 0.002) : a, sp = (z - a < 0.08 ? pct(g, 0.998) : z) - a2; if (sp < 0.05) return null;
+  const v = i => (g[i] - a2) / sp, r = rises(s.bits), T = r.length > 2 ? r.slice(1).map((x, i) => (x - r[i]) / q).sort((x, y) => x - y)[Math.floor((r.length - 1) / 2)] : n;
+  // tramos quietos: el más largo pegado a un extremo y el más largo en el medio
+  let ext = 0, med = 0, i = 0;
+  while (i < n) {
+    let lo = v(i), hi = lo, j = i + 1; for (; j < n; j++) { const x = v(j); if (Math.max(hi, x) - Math.min(lo, x) > 0.24) break; if (x < lo) lo = x; if (x > hi) hi = x; }
+    const m = (lo + hi) / 2, l = j - i; if (m > 0.27 && m < 0.73) med = Math.max(med, l); else if (m < 0.2 || m > 0.8) ext = Math.max(ext, l);
+    i = j;
+  }
+  const U = Math.min(T, n / 3); if (U >= 10 && med > U * 0.9 && med > ext) return 'vr';
+  // un Hall tiene mesetas arriba y abajo; una inductiva, puntas (en una foto a veces se ve solo su mitad de arriba). Sin contar los bordes
+  const F = [[0, 0], [0, 0]];
+  for (let k = 0; k < n;) { const alto = v(k) > 0.5; let j = k + 1; while (j < n && v(j) > 0.5 === alto) j++; for (let w = k + 1; w < j - 1; w++) if (j - k > 7) { F[+alto][1]++; if (alto ? v(w) > 0.8 : v(w) < 0.2) F[+alto][0]++; } k = j; }
+  const [lo, hi] = F.map(([x, y]) => (y >= 8 ? x / y : -1));
+  if (lo > 0.94 && hi > 0.94 && med < U * 0.3) return 'hall';
+  return U >= 24 && lo >= 0 && hi >= 0 && lo < 0.8 && hi < 0.8 && ext < U * 0.6 ? 'vr' : null;
+}
+
 /* ---------- señal → pulsos ---------- */
 function binarize(sig, { thr = 0.5, inv = false } = {}) {
   const lo = pct(sig, 0.03), hi = pct(sig, 0.97);
@@ -592,6 +615,6 @@ async function readFile(fs) {
   const o = p.flatMap((c, i) => c.map(q => ({ name: c.length > 1 ? q.name : l[i].name.replace(/\.[^.]+$/, '').slice(0, 24), vals: q.vals.subarray(0, n) }))); o.dt = dt; return conNota(conectados(o));
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
-return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
+return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
 })();
 if (typeof module !== 'undefined') module.exports = { Captura };

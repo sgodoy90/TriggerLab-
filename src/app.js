@@ -290,13 +290,12 @@ const Ed = {
     labels.append(h('div', { class: 'ruler' }, 'Paso / grados'));
     for (let ch = 1; ch <= 6; ch++) {
       labels.append(h('div', { class: 'lane-lab' },
-        h('div', { class: 't' }, h('b', { style: `background:${CH_COL[ch - 1]}` }), CH_NAME(ch), h('span', {}, CH_DESC(ch))),
+        h('div', { class: 't' }, h('b', { style: `background:${CH_COL[ch - 1]}` }), CH_NAME(ch), h('span', {}, CH_DESC(ch)), h('button', { class: 'sw', role: 'switch', id: 'edSw' + ch, style: `--c:${CH_COL[ch - 1]}`, 'aria-label': `Canal ${ch}`, onclick: () => this.canal(ch) })),
         h('div', { class: 'a' },
           h('button', { class: 'btn ic', title: 'Mover un paso a la izquierda', onclick: () => this.chOp(ch, 'left') }, '◀'),
           h('button', { class: 'btn ic', title: 'Mover un paso a la derecha', onclick: () => this.chOp(ch, 'right') }, '▶'),
           h('button', { class: 'btn ic', title: 'Invertir (alto ⇄ bajo)', onclick: () => this.chOp(ch, 'inv') }, '⇅'),
-          h('button', { class: 'btn ic', title: 'Copiar este canal a otro', onclick: () => this.copyCh(ch) }, '⧉'),
-          h('button', { class: 'btn ic danger', title: 'Apagar canal (todo en bajo)', onclick: () => this.chOp(ch, 'clr') }, '✕'))));
+          h('button', { class: 'btn ic', title: 'Copiar este canal a otro', onclick: () => this.copyCh(ch) }, '⧉'),))); 
     }
     const cv = $('#edCanvas');
     cv.addEventListener('pointerdown', e => this.down(e));
@@ -343,7 +342,7 @@ const Ed = {
   },
   async open(item, opts = {}) {
     if (!opts.force && !(await this.confirmLeave())) return false;
-    this.p = clonePat(item); this.elegido = !opts.inicio;
+    this.p = clonePat(item); this.elegido = !opts.inicio; this.apag = {};
     this.srcId = item.id || null; this.srcKind = item.src || null;
     Lib.selId = this.srcId; Lib.render();
     this.hist = []; this.fut = []; this.dirty = !!opts.dirty;
@@ -365,6 +364,7 @@ const Ed = {
     drawLCD($('#lcd'), p);
     $('#btnUndo').disabled = !this.hist.length; $('#btnRedo').disabled = !this.fut.length;
     $('#btnDouble').disabled = p.n * 2 > Core.MAX_STEPS || p.cycle !== 360;
+    for (let ch = 1; ch <= 6; ch++) { const b = $('#edSw' + ch), on = usedChannels(p).includes(ch); b.setAttribute('aria-checked', String(on)); b.title = on ? 'Apagar este canal' : 'Prender este canal'; }
     this.stats();
     if (typeof Live !== 'undefined') Live.onPattern();
   },
@@ -464,6 +464,14 @@ const Ed = {
       box.append(h('span', { class: 'stat', style: `color:${CH_COL[ch - 1]}` }, t));
     }
   },
+  // Canales a gusto: apagar guarda la señal para poder volver a prenderla; si no hay nada guardado, se toma la del canal gemelo (Hall ⇄ magnético)
+  bitsDe(ch) { const a = this.apag[ch], g = ch > 3 ? ch - 3 : ch + 3; return usedChannels(this.p).includes(ch) ? 'on' : a && a.length === this.p.n ? a : usedChannels(this.p).includes(g) ? this.p.d.map(v => Core.bit(v, g)) : null; },
+  canal(ch) {
+    const p = this.p, m = Core.mask(ch), b = this.bitsDe(ch); if (!b) return toast(`El canal ${ch} no tiene señal: dibújela o copie otro canal con ⧉.`, 'warn');
+    this.pushHist();
+    if (b === 'on') { this.apag[ch] = p.d.map(v => Core.bit(v, ch)); p.d = p.d.map(v => v & ~m); } else p.d = p.d.map((v, i) => (b[i] ? v | m : v & ~m));
+    this.touch(); this.fields();
+  },
   chOp(ch, op) {
     const p = this.p, m = Core.mask(ch);
     this.pushHist();
@@ -472,7 +480,6 @@ const Ed = {
     if (op === 'left') nb = [...bits.slice(1), bits[0]];
     if (op === 'right') nb = [bits[p.n - 1], ...bits.slice(0, -1)];
     if (op === 'inv') nb = bits.map(b => 1 - b);
-    if (op === 'clr') nb = bits.map(() => 0);
     p.d = p.d.map((v, i) => (nb[i] ? v | m : v & ~m));
     this.touch(); this.fields();
   },
@@ -949,7 +956,7 @@ const Cap = {
           dialog('Parece una rueda fónica', h('div', {}, h('p', {}, `Se cuentan ${q.posiciones - q.huecos.length} dientes y ${q.huecos.length} faltantes: ${p.en}.`), h('p', { class: 'small muted' }, 'Cuente los dientes en la rueda antes de usarla. Una foto no dice hacia dónde gira.')), [{ label: 'Marcar señales a mano', value: false }, { label: 'Abrir en el editor', value: true, pri: true }]).then(ok => { if (ok) Ed.open(p, { dirty: true }); });
         }
         this.startAdd(); return this.hint('No se reconocieron señales. Arrastre un rectángulo alrededor de una, de la parte alta a la baja.'); }
-      l.forEach(s => { const cam = s.role !== 'ckp'; this.newTrace({ ...s.box, color: s.color, sig: s.sig, bits: s.bits, flat: s.flat, cuad: s.cuad, role: cam ? 'cam' : 'crank', name: cam ? 'Leva' : 'Cigüeñal', chs: cam ? [2, 5] : [1, 4] }); });
+      l.forEach(s => { const cam = s.role !== 'ckp'; this.newTrace({ ...s.box, color: s.color, sig: s.sig, bits: s.bits, flat: s.flat, cuad: s.cuad, role: cam ? 'cam' : 'crank', name: cam ? 'Leva' : 'Cigüeñal', chs: cam ? [2, 5] : [1, 4] }); }); this.traces.forEach(t => this.salidas(t));
       this.renderTraces(); this.compute(); const ok = this.autoCycle();
       this.hint(Captura.finura(l) < (ok ? 8 : 10) ? 'Los dientes se ven muy juntos y el hueco se puede contar mal: haga zoom en el osciloscopio hasta ver dos o tres vueltas, o use el archivo.' : ok ? 'Se encontraron las señales y el ciclo. Revise que el recuadro de cada una sea el correcto.' : 'Se encontraron señales, pero no dónde se repite el ciclo: arrastre las líneas 0° y fin.');
     };
@@ -1131,6 +1138,8 @@ const Cap = {
     if (d.kind === 'marker') this.compute();
   },
   // ---- trazos ----
+  // por dónde sale cada señal: si la forma dice qué sensor es, solo por esas salidas; si no, por las dos
+  salidas(t) { const b = t.role === 'crank' ? 1 : this.traces.filter(x => x.role === 'cam').indexOf(t) > 0 ? 3 : 2, s = Captura.sensor(t); t.chs = s === 'hall' ? [b] : s === 'vr' ? [b + 3] : [b, b + 3]; },
   newTrace(extra) {
     const role = this.traces.some(t => t.role === 'crank') ? 'cam' : 'crank';
     const t = { id: uid(), name: role === 'crank' ? 'Cigüeñal' : 'Leva', role, chs: role === 'crank' ? [1, 4] : [2, 5], thr: 0.5, inv: false, tol: 70, ...extra };
@@ -1151,7 +1160,7 @@ const Cap = {
     if (c.name !== t.name) t.name += ` (${c.name})`;
     const span = (c.hi - c.lo) || 1;
     t.sig = Float32Array.from(c.vals, v => (v - c.lo) / span);
-    this.binarize(t); this.renderTraces(); this.compute();
+    this.binarize(t); this.salidas(t); this.renderTraces(); this.compute();
   },
   autoColor(t) { t.color = Captura.lineColor(this.src.im, t); },
   extract(t) { const e = Captura.extract(this.src.im, t, t.color, t.tol); t.sig = e.sig; t.coverage = e.seen; },
@@ -1171,7 +1180,7 @@ const Cap = {
     const x = Math.floor(p.x / this.scale), y = Math.floor(p.y / this.scale), o = (y * this.src.w + x) * 4, P = this.src.pix;
     t.color = [P[o], P[o + 1], P[o + 2]];
     this.mode = 'idle'; $('#capCanvas').style.cursor = 'default';
-    this.extract(t); this.binarize(t); this.renderTraces(); this.compute();
+    this.extract(t); this.binarize(t); this.salidas(t); this.renderTraces(); this.compute();
     this.hint('Color de la señal actualizado.');
   },
   renderTraces() {
@@ -1183,7 +1192,7 @@ const Cap = {
           e.preventDefault(); t.chs = on ? t.chs.filter(c => c !== ch) : [...t.chs, ch].sort(); this.renderTraces(); this.compute();
         } }, h('span', { class: 'dot' }), CH_NAME(ch));
       }));
-      const role = h('select', { onchange: e => { t.role = e.target.value; t.chs = t.role === 'crank' ? [1, 4] : [2, 5]; this.renderTraces(); this.compute(); } },
+      const role = h('select', { onchange: e => { t.role = e.target.value; this.salidas(t); this.renderTraces(); this.compute(); } },
         h('option', { value: 'crank', selected: t.role === 'crank' }, 'Cigüeñal / NE'), h('option', { value: 'cam', selected: t.role === 'cam' }, 'Leva / G'));
       const thr = h('input', { type: 'range', min: 0.1, max: 0.9, step: 0.01, value: t.thr, style: 'flex:1', oninput: e => { t.thr = +e.target.value; this.binarize(t); this.compute(true); }, onchange: () => this.renderTraces() });
       const inv = h('label', { class: 'row small', style: 'gap:4px' }, h('input', { type: 'checkbox', checked: t.inv, onchange: e => { t.inv = e.target.checked; this.binarize(t); this.renderTraces(); this.compute(); } }), 'Invertir');
@@ -1867,6 +1876,17 @@ const Live = {
     if (igf) toast('Este patrón usa el CH3, y ahí está saliendo el IGF. Apáguelo en el CH3 para que salga la señal del patrón.', 'warn', 8000); else toast(`El YC600 genera ${patName(p)}`);
   },
   conecta(f) { if ($('#connBtn').disabled) return toast('Este navegador no permite USB: abra el Studio con Chrome o Edge', 'warn'); this.pend = [f, performance.now()]; if (!Link.kind) $('#connBtn').click(); else toast('Para probar en vivo el YC600 necesita el firmware Trigger Lab.', 'warn'); },
+  canalOff(p, ch) { const u = usedChannels(p); return !u.includes(ch) && (u.includes(ch > 3 ? ch - 3 : ch + 3) || (this.cur() === Ed.p && !!Ed.bitsDe(ch))); },
+  // Prender o apagar un canal desde «Probar en vivo». Si suena un patrón guardado en el equipo, se trabaja sobre una copia: el guardado no se toca.
+  async canal(ch) {
+    const p = this.cur(), u = usedChannels(p); if (u.length === 1 && u[0] === ch) return toast('Es el único canal con señal: prenda otro antes de apagarlo.', 'warn');
+    if (this.connected && this.devPat) {
+      const t = [0, 1].map(g => this.ph[g] + this.pf[g]), r = t.some(Boolean) ? Core.bakePhase(p, t) : p;
+      if (!await Ed.open({ ...clonePat(p), id: null, src: null, n: r.n, d: r.d }, { dirty: true, quieto: true })) return;
+      this.follow = true; Ed.canal(ch); clearTimeout(this.sendT); return this.sendPattern();
+    }
+    Ed.canal(ch); if (this.connected) { clearTimeout(this.sendT); await this.sendPattern(); }
+  },
   // ¿lo que genera el equipo es lo que está abierto en el Studio?
   esEse() { const a = this.devPat || this.env, p = Ed.p; return !!(a && p && a.n === p.n && a.cycle === p.cycle && a.d.length >= p.n && p.d.slice(0, p.n).every((v, i) => v === a.d[i])); },
   probarUi() {
@@ -2931,7 +2951,7 @@ function showHelp() {
   dialog('Cómo se usa Trigger Lab Studio', `
   <ol>
     <li><b>Biblioteca</b> (izquierda): ruedas estándar con su nombre de uso común (60-2, 36-2, 4A-FE…). Con internet aparece <b>Comunidad</b>: lo que subió la gente, por marca y motor. Los patrones del programa original se pueden traer con “Abrir carpeta…”. Clic para abrir.</li>
-    <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva.</li>
+    <li><b>Editor</b>: cada fila es un canal del equipo. Haga clic o arrastre para poner pasos en alto; Mayús+arrastre para borrar. CH1–CH3 son Hall, CH4–CH6 magnéticos; CH1/CH4 suelen ser cigüeñal y el resto leva. El interruptor de cada canal lo apaga o lo prende: si el sensor es Hall, deje solo CH1–CH3; si es inductivo, CH4–CH6.</li>
     <li><b>Capturar</b>: abra o pegue (Ctrl+V) una captura del osciloscopio o un CSV/WAV, encierre cada señal con un rectángulo, marque el ciclo de 0° a 720° y presione “Abrir en el editor”.</li>
     <li><b>Rueda</b> (o “+ Nuevo”): escriba la rueda como la dice en el taller, por ejemplo 60-2, diga cuántos pulsos da la leva y guarde. La leva se arrastra en el dibujo o se escribe en grados, y con el YC600 conectado sale al instante.</li>
     <li><b>Probar en vivo</b>: con el YC600 con firmware Trigger Lab (o un Arduino Studio Live), «▶ Probar» manda al equipo el patrón abierto y ahí mismo lo genera; si no está conectado, primero lo conecta. En esta pestaña, un clic en la biblioteca cambia el patrón que sale, y la RPM se obedece al instante. Incluye rampa, barrido, ralentí inestable y arranque. El dibujo del YC600 es su equipo: la pantalla y los botones son los de verdad. <b>Desfase de levas</b>: arrastre la onda de una leva, o use − y + (+ = adelantada); «Fijar en el patrón» lo deja guardado. Un clic en un diente del cigüeñal lo quita. <b>Señales auxiliares</b> saca por CH3 y CH6 una VSS, una frecuencia o PWM, un sensor flex fuel, un nivel fijo o el IGF.</li>

@@ -24,6 +24,7 @@ const Eq = {
     $('#eqLup').onclick = () => { this.bigUser = !this.big; this.zoom(); }; $('#eqDetX').onclick = () => { this.bigUser = false; this.zoom(); };
     $('#lvVC').onclick = () => this.vista('ciclo'); $('#lvVT').onclick = () => this.vista('tiempo'); this.vista(store.get('tl.vista', 'ciclo'));
     $$('.mdp[data-p] input').forEach(i => i.addEventListener('change', () => { const p = i.closest('.mdp').dataset.p; if (this.md === p) Live.devMode(p); }));
+    $$('#pistas .cab .sw').forEach(b => (b.onclick = () => Live.canal(+b.closest('.cab').dataset.ch)));
     this.pista(); new ResizeObserver(() => this.medir()).observe($('#pistas')); this.modo(es('FIJO'));
   },
   vista(v) { Live.vista = v; store.set('tl.vista', v); $('#lvVC').setAttribute('aria-pressed', v === 'ciclo'); $('#lvVT').setAttribute('aria-pressed', v !== 'ciclo'); $('#lvTdiv').classList.toggle('hidden', v === 'ciclo'); },
@@ -121,13 +122,14 @@ const Eq = {
   },
   medir() { this.lan = $$('#pistas .cab').map(c => ({ ch: +c.dataset.ch, y: c.offsetTop, h: c.offsetHeight, el: c, cr: $('.cr', c), cv: $('.cv', c), v: c.classList.contains('vacia') })); },
   cabezas(p, chs) {                                                                                       // qué es cada pista, y el desfase en la primera de cada leva
-    const w = Core.wheelLabel(p), g = Core.camGroups(p), key = [p.n, p.cycle, w.label, chs.join(), g.join('/'), Live.yc, Live.axOK].join('|'); if (key === this.ck) return; this.ck = key;
+    const w = Core.wheelLabel(p), g = Core.camGroups(p), key = [p.n, p.cycle, w.label, chs.join(), g.join('/'), Live.yc, Live.axOK, [1, 2, 3, 4, 5, 6].map(c => +Live.canalOff(p, c)).join('')].join('|'); if (key === this.ck) return; this.ck = key;
     const cr = w.crank > 0 ? w.crank : 0, dos = g[0].length && g[1].length;
     for (const l of this.lan) {
       const ch = l.ch, u = chs.includes(ch), esC = cr && p.d.every(v => Core.bit(v, ch) === Core.bit(v, cr)), k = g[0].includes(ch) ? 1 : g[1].includes(ch) ? 2 : 0;
-      setT(l.cr, (CH_KIND(ch) === 'hall' ? 'Hall' : 'Magnético') + (!usedChannels(p).includes(ch) ? (u ? '' : ' · libre') : esC ? ' · cigüeñal' : k ? (dos ? ' · leva ' + k : ' · leva') : ''));
+      setT(l.cr, (CH_KIND(ch) === 'hall' ? 'Hall' : 'Magnético') + (!usedChannels(p).includes(ch) ? (u ? '' : Live.canalOff(p, ch) ? ' · apagado' : ' · libre') : esC ? ' · cigüeñal' : k ? (dos ? ' · leva ' + k : ' · leva') : ''));
       l.el.classList.toggle('vacia', !u); l.el.classList.toggle('aux', u && !usedChannels(p).includes(ch)); l.el.style.setProperty('--c', CH_COL[ch - 1]);
     }
+    this.lan.forEach(l => { const on = usedChannels(p).includes(l.ch), b = $('.sw', l.el); b.setAttribute('aria-checked', String(on)); b.disabled = !on && !Live.canalOff(p, l.ch); b.title = on ? 'Apagar este canal' : 'Prender este canal'; });
     [0, 1].forEach(i => { const b = $('#phB' + (i + 1)), to = Live.yc && g[i].length ? this.lan[g[i][0] - 1].el : $('#phHome'); if (b.parentElement !== to) to.append(b); });
     this.medir();
   },

@@ -4,11 +4,12 @@
 import coreMod from '../../../src/core.js';
 import capMod from '../../../src/captura.js';
 export const { Core, LIBRARY } = coreMod;
-export const { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
+export const { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
 
 /* ---------- pulsos → patrón ---------- */
-// signals: [{role:'ckp'|'cmp1'|'cmp2', bits, x0, flat}]
+// signals: [{role:'ckp'|'cmp1'|'cmp2', bits, x0, flat, sen}]. Cada señal sale por la salida de su sensor; si no se sabe cuál es, por las dos
 export const CHANNELS = { ckp: [1, 4], cmp1: [2, 5], cmp2: [3, 6] };
+export const canales = s => { const [a, b] = CHANNELS[s.role]; return s.sen === 'hall' ? [a] : s.sen === 'vr' ? [b] : [a, b]; };
 export function toPattern(signals, a, b, C, snap = true) {
   const ref = signals.find(s => s.role === 'ckp' && !s.flat), fl = ref && flancos(ref), f = ref ? mapa(fl.r, a, b, C) : null;
   const tr = signals.filter(s => !s.flat).map(s => ({ s, pulses: pulsesDeg(s.bits, s.x0, a, b, C, f) })).filter(x => x.pulses.length);
@@ -26,7 +27,7 @@ export function toPattern(signals, a, b, C, snap = true) {
   } else opts = Core.candidates(tr.map(x => ({ pulses: x.pulses })), C);
   if (!opts.length) return null;
   const cost = o => o.err + 0.0015 * o.N * (C / 720), pick = opts.reduce((q, o) => (cost(o) < cost(q) ? o : q));
-  const d = Core.rasterize(tr.map(x => ({ channels: CHANNELS[x.s.role], pulses: use && x === ck ? Core.wheelFromIdeal(ideal, wheel.positions, pick.N, C) : x.pulses })), pick.N, C);
+  const d = Core.rasterize(tr.map(x => ({ channels: canales(x.s), pulses: use && x === ck ? Core.wheelFromIdeal(ideal, wheel.positions, pick.N, C) : x.pulses })), pick.N, C);
   const p = { n: pick.N, d, cycle: C, err: pick.err };
   return { ...p, label: Core.wheelLabel(p).label };
 }

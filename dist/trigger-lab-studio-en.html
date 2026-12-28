@@ -136,7 +136,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--tx
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 8px}
 .toolbar .sep{width:1px;height:22px;background:var(--line2)}
 .lanes{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#0a0d11}
-.lane-labels{flex:none;width:190px;border-right:1px solid var(--line);background:#0f1318}
+.lane-labels{flex:none;width:218px;border-right:1px solid var(--line);background:#0f1318}
 .lane-labels .ruler{height:30px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;font-size:11px;color:var(--tx3)}
 .lane-lab{height:var(--laneH,62px);border-bottom:1px solid #1a2029;display:flex;flex-direction:column;justify-content:center;padding:0 8px 0 10px;gap:4px}
 .lane-lab .t{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
@@ -306,7 +306,7 @@ dialog{border-radius:8px}
 /* pistas */
 .oscb{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 18px;background:#101214;border-top:3px solid var(--brand)}.oscb h3{flex:1;margin:0;font-size:16px;font-weight:600}.oscb h3 small{font-weight:400;font-size:13px;color:var(--tx3);margin-left:8px}
 .seg{display:flex;border:1px solid var(--line2);border-radius:5px;overflow:hidden}.seg button{background:none;border:0;color:var(--tx2);font:500 13.5px var(--font);padding:7px 13px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--tx);color:#15171a}
-.pistas{position:relative;display:grid;grid-template-columns:236px minmax(0,1fr);background:#0b0d0f}.ejeh{height:22px;background:#15171a;border-right:1px solid #20252a;border-bottom:1px solid #20252a}.cab{--c:#888;grid-column:1;min-height:84px;padding:10px 12px 10px 18px;border-bottom:1px solid #20252a;border-right:1px solid #20252a;background:#15171a;display:grid;grid-template-columns:auto 1fr;gap:0 9px;align-content:center;align-items:baseline;box-shadow:inset 5px 0 0 var(--c)}
+.pistas{position:relative;display:grid;grid-template-columns:236px minmax(0,1fr);background:#0b0d0f}.ejeh{height:22px;background:#15171a;border-right:1px solid #20252a;border-bottom:1px solid #20252a}.cab{--c:#888;grid-column:1;min-height:84px;padding:10px 12px 10px 18px;border-bottom:1px solid #20252a;border-right:1px solid #20252a;background:#15171a;display:grid;grid-template-columns:auto 1fr auto;gap:0 9px;align-content:center;align-items:baseline;box-shadow:inset 5px 0 0 var(--c)}
 .cab>b{color:var(--c);font-size:17px}.cab .cr{font-size:14px;color:var(--tx)}.cab .cv{grid-column:1/-1;font-size:12.5px;color:var(--tx3)}.cab>div{grid-column:1/-1}.cab.vacia{min-height:40px;padding-top:6px;padding-bottom:6px;box-shadow:inset 5px 0 0 #2a2f35}.cab.vacia>b,.cab.vacia .cr{color:var(--tx3)}.cab.vacia .cv{display:none}
 .osc{position:relative;grid-column:2;grid-row:1/8;min-width:0}.osc canvas{position:absolute;inset:0;display:block;touch-action:pan-y}.oscl{position:absolute;z-index:2;pointer-events:none;background:#fff;color:#121315;font-weight:600;font-size:13px;padding:3px 8px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-130%)}
 .phb{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:7px}.phb button{width:28px;height:28px;border:1px solid #ffffff33;border-radius:4px;background:none;color:var(--tx);font-size:16px;line-height:1;cursor:pointer}.phb button:hover:not(:disabled){background:#ffffff1f}.phb button:disabled{opacity:.35}.phb small{flex:1 1 100%;font-size:12px;color:var(--tx3)}
@@ -319,6 +319,13 @@ dialog{border-radius:8px}
 @media (max-width:1400px){.detalle canvas{width:320px;height:256px}}
 @media (max-width:1240px){.mesa{gap:0 20px}.mdt svg{height:20px}.pistas{grid-template-columns:200px minmax(0,1fr)}}
 @media (max-width:980px){.mesa{grid-template-columns:1fr}.detalle{left:50%;top:0;transform:translate(-50%,8px)}.detalle::before{display:none}.pistas{grid-template-columns:150px minmax(0,1fr)}.cab{padding-left:14px}}
+/* interruptor de canal */
+.sw{flex:none;width:34px;height:19px;border-radius:10px;border:1px solid var(--line2);background:#0008;position:relative;cursor:pointer;padding:0}
+.sw::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--tx3);transition:transform .12s}
+.sw[aria-checked=true]{background:var(--c,var(--acc));border-color:var(--c,var(--acc))}.sw[aria-checked=true]::after{transform:translateX(15px);background:#121315}
+.sw:focus-visible{outline:2px solid #fff;outline-offset:2px}.sw:disabled{visibility:hidden}
+.lane-lab .t .sw{margin-left:auto}.cab .sw{grid-column:3;grid-row:1;align-self:center}
+@media (max-width:980px){.cab{grid-template-columns:auto minmax(0,1fr) auto}.cab .cr{grid-row:2;grid-column:1/-1}.cab .axb select{width:100%}}
 
 .whint{font-size:12.5px;color:var(--tx3);margin-top:6px}
 .gen>.card:first-child{grid-row:1/3}
@@ -338,7 +345,7 @@ dialog{border-radius:8px}
 .sbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:6px 10px}.sbar>:is(.sb-k,.sb-sep,.leds,#sbSrc,#sbHall){display:none}.sb-rpm{font-size:20px;min-width:0}
 .body{display:block}.lib{width:auto;height:290px;border-right:0;border-bottom:1px solid var(--line)}.lib-foot{display:none}.lib-item .qa{opacity:1}.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:8px}.chip{flex:none;padding:5px 11px}
 main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,.dev,.ed-head,.fwpats{grid-template-columns:minmax(0,1fr)}.ed-actions{grid-column:auto}.ed-head canvas{max-width:100%}.toolbar .sep,.toolbar .spacer,.toolbar .spacer~.small{display:none}
-.lane-labels{width:92px}.lane-lab .t span{display:none}.lane-lab .a{flex-wrap:wrap}.lane-lab .a .btn:nth-child(n+3){display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 :is(input,select){width:100%}#v-fw [style*=grid]{grid-template-columns:minmax(0,1fr)!important}.body:has(#v-cap.on,#v-gen.on,#v-fw.on) .lib{display:none}.stage-scroll{min-height:300px}.drop{padding:12px}.drop .box{padding:20px 14px}.btn,select,input:not([type=range],[type=checkbox],[type=radio]){min-height:36px}.lane-lab .btn{min-height:0}
+.lane-labels{width:92px}.lane-lab .t span{display:none}.lane-lab .t{gap:4px}.lane-lab{padding:0 5px}.lane-lab .a{flex-wrap:wrap}.lane-lab .a .btn:nth-child(n+3){display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3 :is(input,select){width:100%}#v-fw [style*=grid]{grid-template-columns:minmax(0,1fr)!important}.body:has(#v-cap.on,#v-gen.on,#v-fw.on) .lib{display:none}.stage-scroll{min-height:300px}.drop{padding:12px}.drop .box{padding:20px 14px}.btn,select,input:not([type=range],[type=checkbox],[type=radio]){min-height:36px}.lane-lab .btn{min-height:0}
 }
 /* entrada con cuenta, solo en el Studio de la web */
 .puerta{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#0d1014e6;backdrop-filter:blur(7px)}.puerta>div{width:min(460px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:32px;display:grid;gap:16px;justify-items:start}.puerta h1{font-size:25px;line-height:1.15;margin:8px 0 0}.puerta p{margin:0;font-size:16px;color:var(--tx2)}.puertaB{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.puerta a.btn{text-decoration:none;color:var(--tx);min-height:44px;padding:7px 18px;font-size:15px}.puerta a.btn.pri{color:#0d1014}
@@ -622,9 +629,9 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
         </div>
         <div class="pistas" id="pistas">
           <div class="ejeh"></div>
-          <div class="cab" data-ch="1"><b>CH1</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="2"><b>CH2</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="3"><b>CH3</b><span class="cr"></span><small class="cv"></small><div id="axCard" class="hidden"><div class="axb" id="axB3">
+          <div class="cab" data-ch="1"><b>CH1</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 1"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="2"><b>CH2</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 2"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="3"><b>CH3</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 3"></button><small class="cv"></small><div id="axCard" class="hidden"><div class="axb" id="axB3">
                 <div class="row"><select id="axM3" aria-label="CH3 Hall signal"><option value="0">Off</option><option value="1">VSS (speed)</option><option value="2">Frequency / PWM</option><option value="3">Flex fuel (ethanol)</option><option value="4">Fixed level</option><option value="5">IGF (igniter)</option></select><span class="small muted" id="axS3"></span></div>
                 <div class="axp hidden" id="axR3p"><span class="small" id="axL3p"></span><input type="number" id="axP3"><span class="small" id="axU3p"></span><input type="range" id="axG3" aria-label="CH3 Hall quick setup"></div>
                 <div class="axp hidden" id="axR3q"><span class="small" id="axL3q"></span><input type="number" id="axQ3"><span class="small" id="axU3q"></span><select id="axK3" aria-label="Known values"></select></div>
@@ -637,9 +644,9 @@ main{overflow:visible;overflow-x:clip;padding:12px}.card{padding:13px}.gen,.cap,
                 </div>
                 <div class="small muted" id="axT3"></div>
               </div></div></div>
-          <div class="cab" data-ch="4"><b>CH4</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="5"><b>CH5</b><span class="cr"></span><small class="cv"></small></div>
-          <div class="cab" data-ch="6"><b>CH6</b><span class="cr"></span><small class="cv"></small><div class="axb" id="axB6">
+          <div class="cab" data-ch="4"><b>CH4</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 4"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="5"><b>CH5</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 5"></button><small class="cv"></small></div>
+          <div class="cab" data-ch="6"><b>CH6</b><span class="cr"></span><button class="sw" role="switch" aria-label="Canal 6"></button><small class="cv"></small><div class="axb" id="axB6">
                 <div class="row"><select id="axM6" aria-label="CH6 VR signal"><option value="0">Off</option><option value="1">VSS (speed)</option><option value="2">Frequency / PWM</option><option value="3">Flex fuel (ethanol)</option><option value="4">Fixed level</option></select><span class="small muted" id="axS6"></span></div>
                 <div class="axp hidden" id="axR6p"><span class="small" id="axL6p"></span><input type="number" id="axP6"><span class="small" id="axU6p"></span><input type="range" id="axG6" aria-label="CH6 VR quick setup"></div>
                 <div class="axp hidden" id="axR6q"><span class="small" id="axL6q"></span><input type="number" id="axQ6"><span class="small" id="axU6q"></span><select id="axK6" aria-label="Known values"></select></div>
@@ -1909,6 +1916,29 @@ function buscarRueda(img, desde) {
   const q = rueda(img, b); return q ? { ...q, e: b } : null;
 }
 
+// ¿Hall o inductivo? Donde no hay dientes, un Hall se queda arriba o abajo del todo y un inductivo vuelve al medio.
+// Devuelve 'hall', 'vr' o null cuando la forma no alcanza para saberlo.
+function sensor(s) {
+  const q = Math.max(1, Math.floor(s.sig.length / 60000)), g = q > 1 ? Float32Array.from({ length: Math.floor(s.sig.length / q) }, (_, i) => s.sig[i * q]) : s.sig, n = g.length;
+  if (s.flat || n < 40) return null;
+  const a = pct(g, 0.03), z = pct(g, 0.97), a2 = z - a < 0.08 ? pct(g, 0.002) : a, sp = (z - a < 0.08 ? pct(g, 0.998) : z) - a2; if (sp < 0.05) return null;
+  const v = i => (g[i] - a2) / sp, r = rises(s.bits), T = r.length > 2 ? r.slice(1).map((x, i) => (x - r[i]) / q).sort((x, y) => x - y)[Math.floor((r.length - 1) / 2)] : n;
+  // tramos quietos: el más largo pegado a un extremo y el más largo en el medio
+  let ext = 0, med = 0, i = 0;
+  while (i < n) {
+    let lo = v(i), hi = lo, j = i + 1; for (; j < n; j++) { const x = v(j); if (Math.max(hi, x) - Math.min(lo, x) > 0.24) break; if (x < lo) lo = x; if (x > hi) hi = x; }
+    const m = (lo + hi) / 2, l = j - i; if (m > 0.27 && m < 0.73) med = Math.max(med, l); else if (m < 0.2 || m > 0.8) ext = Math.max(ext, l);
+    i = j;
+  }
+  const U = Math.min(T, n / 3); if (U >= 10 && med > U * 0.9 && med > ext) return 'vr';
+  // un Hall tiene mesetas arriba y abajo; una inductiva, puntas (en una foto a veces se ve solo su mitad de arriba). Sin contar los bordes
+  const F = [[0, 0], [0, 0]];
+  for (let k = 0; k < n;) { const alto = v(k) > 0.5; let j = k + 1; while (j < n && v(j) > 0.5 === alto) j++; for (let w = k + 1; w < j - 1; w++) if (j - k > 7) { F[+alto][1]++; if (alto ? v(w) > 0.8 : v(w) < 0.2) F[+alto][0]++; } k = j; }
+  const [lo, hi] = F.map(([x, y]) => (y >= 8 ? x / y : -1));
+  if (lo > 0.94 && hi > 0.94 && med < U * 0.3) return 'hall';
+  return U >= 24 && lo >= 0 && hi >= 0 && lo < 0.8 && hi < 0.8 && ext < U * 0.6 ? 'vr' : null;
+}
+
 /* ---------- señal → pulsos ---------- */
 function binarize(sig, { thr = 0.5, inv = false } = {}) {
   const lo = pct(sig, 0.03), hi = pct(sig, 0.97);
@@ -2207,7 +2237,7 @@ async function readFile(fs) {
   const o = p.flatMap((c, i) => c.map(q => ({ name: c.length > 1 ? q.name : l[i].name.replace(/\.[^.]+$/, '').slice(0, 24), vals: q.vals.subarray(0, n) }))); o.dt = dt; return conNota(conectados(o));
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
-return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
+return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
 })();
 if (typeof module !== 'undefined') module.exports = { Captura };
 
@@ -2505,13 +2535,12 @@ const Ed = {
     labels.append(h('div', { class: 'ruler' }, "Step / degrees"));
     for (let ch = 1; ch <= 6; ch++) {
       labels.append(h('div', { class: 'lane-lab' },
-        h('div', { class: 't' }, h('b', { style: `background:${CH_COL[ch - 1]}` }), CH_NAME(ch), h('span', {}, CH_DESC(ch))),
+        h('div', { class: 't' }, h('b', { style: `background:${CH_COL[ch - 1]}` }), CH_NAME(ch), h('span', {}, CH_DESC(ch)), h('button', { class: 'sw', role: 'switch', id: 'edSw' + ch, style: `--c:${CH_COL[ch - 1]}`, 'aria-label': `Channel ${ch}`, onclick: () => this.canal(ch) })),
         h('div', { class: 'a' },
           h('button', { class: 'btn ic', title: "Move one step left", onclick: () => this.chOp(ch, 'left') }, '◀'),
           h('button', { class: 'btn ic', title: "Move one step right", onclick: () => this.chOp(ch, 'right') }, '▶'),
           h('button', { class: 'btn ic', title: "Invert (high ⇄ low)", onclick: () => this.chOp(ch, 'inv') }, '⇅'),
-          h('button', { class: 'btn ic', title: "Copy this channel to another", onclick: () => this.copyCh(ch) }, '⧉'),
-          h('button', { class: 'btn ic danger', title: "Turn channel off (all low)", onclick: () => this.chOp(ch, 'clr') }, '✕'))));
+          h('button', { class: 'btn ic', title: "Copy this channel to another", onclick: () => this.copyCh(ch) }, '⧉'),))); 
     }
     const cv = $('#edCanvas');
     cv.addEventListener('pointerdown', e => this.down(e));
@@ -2558,7 +2587,7 @@ const Ed = {
   },
   async open(item, opts = {}) {
     if (!opts.force && !(await this.confirmLeave())) return false;
-    this.p = clonePat(item); this.elegido = !opts.inicio;
+    this.p = clonePat(item); this.elegido = !opts.inicio; this.apag = {};
     this.srcId = item.id || null; this.srcKind = item.src || null;
     Lib.selId = this.srcId; Lib.render();
     this.hist = []; this.fut = []; this.dirty = !!opts.dirty;
@@ -2580,6 +2609,7 @@ const Ed = {
     drawLCD($('#lcd'), p);
     $('#btnUndo').disabled = !this.hist.length; $('#btnRedo').disabled = !this.fut.length;
     $('#btnDouble').disabled = p.n * 2 > Core.MAX_STEPS || p.cycle !== 360;
+    for (let ch = 1; ch <= 6; ch++) { const b = $('#edSw' + ch), on = usedChannels(p).includes(ch); b.setAttribute('aria-checked', String(on)); b.title = on ? "Turn this channel off" : "Turn this channel on"; }
     this.stats();
     if (typeof Live !== 'undefined') Live.onPattern();
   },
@@ -2679,6 +2709,14 @@ const Ed = {
       box.append(h('span', { class: 'stat', style: `color:${CH_COL[ch - 1]}` }, t));
     }
   },
+  // Canales a gusto: apagar guarda la señal para poder volver a prenderla; si no hay nada guardado, se toma la del canal gemelo (Hall ⇄ magnético)
+  bitsDe(ch) { const a = this.apag[ch], g = ch > 3 ? ch - 3 : ch + 3; return usedChannels(this.p).includes(ch) ? 'on' : a && a.length === this.p.n ? a : usedChannels(this.p).includes(g) ? this.p.d.map(v => Core.bit(v, g)) : null; },
+  canal(ch) {
+    const p = this.p, m = Core.mask(ch), b = this.bitsDe(ch); if (!b) return toast(`Channel ${ch} has no signal: draw one or copy another channel with ⧉.`, 'warn');
+    this.pushHist();
+    if (b === 'on') { this.apag[ch] = p.d.map(v => Core.bit(v, ch)); p.d = p.d.map(v => v & ~m); } else p.d = p.d.map((v, i) => (b[i] ? v | m : v & ~m));
+    this.touch(); this.fields();
+  },
   chOp(ch, op) {
     const p = this.p, m = Core.mask(ch);
     this.pushHist();
@@ -2687,7 +2725,6 @@ const Ed = {
     if (op === 'left') nb = [...bits.slice(1), bits[0]];
     if (op === 'right') nb = [bits[p.n - 1], ...bits.slice(0, -1)];
     if (op === 'inv') nb = bits.map(b => 1 - b);
-    if (op === 'clr') nb = bits.map(() => 0);
     p.d = p.d.map((v, i) => (nb[i] ? v | m : v & ~m));
     this.touch(); this.fields();
   },
@@ -3164,7 +3201,7 @@ const Cap = {
           dialog("This looks like a trigger wheel", h('div', {}, h('p', {}, `Counted ${q.posiciones - q.huecos.length} teeth and ${q.huecos.length} missing: ${p.en}.`), h('p', { class: 'small muted' }, "Count the teeth on the wheel before using it. A photo does not tell which way it turns.")), [{ label: "Mark signals by hand", value: false }, { label: "Open in the editor", value: true, pri: true }]).then(ok => { if (ok) Ed.open(p, { dirty: true }); });
         }
         this.startAdd(); return this.hint("No signals were recognized. Drag a rectangle around one, from its top to its bottom."); }
-      l.forEach(s => { const cam = s.role !== 'ckp'; this.newTrace({ ...s.box, color: s.color, sig: s.sig, bits: s.bits, flat: s.flat, cuad: s.cuad, role: cam ? 'cam' : 'crank', name: cam ? "Cam" : "Crank", chs: cam ? [2, 5] : [1, 4] }); });
+      l.forEach(s => { const cam = s.role !== 'ckp'; this.newTrace({ ...s.box, color: s.color, sig: s.sig, bits: s.bits, flat: s.flat, cuad: s.cuad, role: cam ? 'cam' : 'crank', name: cam ? "Cam" : "Crank", chs: cam ? [2, 5] : [1, 4] }); }); this.traces.forEach(t => this.salidas(t));
       this.renderTraces(); this.compute(); const ok = this.autoCycle();
       this.hint(Captura.finura(l) < (ok ? 8 : 10) ? "The teeth look very close together and the gap may be miscounted: zoom in on the oscilloscope until you see two or three turns, or use the file." : ok ? "Signals and cycle found. Check that the box around each one is right." : "Signals found, but not where the cycle repeats: drag the 0° and end lines.");
     };
@@ -3346,6 +3383,8 @@ const Cap = {
     if (d.kind === 'marker') this.compute();
   },
   // ---- trazos ----
+  // por dónde sale cada señal: si la forma dice qué sensor es, solo por esas salidas; si no, por las dos
+  salidas(t) { const b = t.role === 'crank' ? 1 : this.traces.filter(x => x.role === 'cam').indexOf(t) > 0 ? 3 : 2, s = Captura.sensor(t); t.chs = s === 'hall' ? [b] : s === 'vr' ? [b + 3] : [b, b + 3]; },
   newTrace(extra) {
     const role = this.traces.some(t => t.role === 'crank') ? 'cam' : 'crank';
     const t = { id: uid(), name: role === 'crank' ? "Crank" : "Cam", role, chs: role === 'crank' ? [1, 4] : [2, 5], thr: 0.5, inv: false, tol: 70, ...extra };
@@ -3366,7 +3405,7 @@ const Cap = {
     if (c.name !== t.name) t.name += ` (${c.name})`;
     const span = (c.hi - c.lo) || 1;
     t.sig = Float32Array.from(c.vals, v => (v - c.lo) / span);
-    this.binarize(t); this.renderTraces(); this.compute();
+    this.binarize(t); this.salidas(t); this.renderTraces(); this.compute();
   },
   autoColor(t) { t.color = Captura.lineColor(this.src.im, t); },
   extract(t) { const e = Captura.extract(this.src.im, t, t.color, t.tol); t.sig = e.sig; t.coverage = e.seen; },
@@ -3386,7 +3425,7 @@ const Cap = {
     const x = Math.floor(p.x / this.scale), y = Math.floor(p.y / this.scale), o = (y * this.src.w + x) * 4, P = this.src.pix;
     t.color = [P[o], P[o + 1], P[o + 2]];
     this.mode = 'idle'; $('#capCanvas').style.cursor = 'default';
-    this.extract(t); this.binarize(t); this.renderTraces(); this.compute();
+    this.extract(t); this.binarize(t); this.salidas(t); this.renderTraces(); this.compute();
     this.hint("Signal color updated.");
   },
   renderTraces() {
@@ -3398,7 +3437,7 @@ const Cap = {
           e.preventDefault(); t.chs = on ? t.chs.filter(c => c !== ch) : [...t.chs, ch].sort(); this.renderTraces(); this.compute();
         } }, h('span', { class: 'dot' }), CH_NAME(ch));
       }));
-      const role = h('select', { onchange: e => { t.role = e.target.value; t.chs = t.role === 'crank' ? [1, 4] : [2, 5]; this.renderTraces(); this.compute(); } },
+      const role = h('select', { onchange: e => { t.role = e.target.value; this.salidas(t); this.renderTraces(); this.compute(); } },
         h('option', { value: 'crank', selected: t.role === 'crank' }, "Crank / NE"), h('option', { value: 'cam', selected: t.role === 'cam' }, "Cam / G"));
       const thr = h('input', { type: 'range', min: 0.1, max: 0.9, step: 0.01, value: t.thr, style: 'flex:1', oninput: e => { t.thr = +e.target.value; this.binarize(t); this.compute(true); }, onchange: () => this.renderTraces() });
       const inv = h('label', { class: 'row small', style: 'gap:4px' }, h('input', { type: 'checkbox', checked: t.inv, onchange: e => { t.inv = e.target.checked; this.binarize(t); this.renderTraces(); this.compute(); } }), "Invert");
@@ -4082,6 +4121,17 @@ const Live = {
     if (igf) toast("This pattern uses CH3, and the IGF signal is coming out there. Turn it off on CH3 to get the pattern signal.", 'warn', 8000); else toast(`The YC600 is generating ${patName(p)}`);
   },
   conecta(f) { if ($('#connBtn').disabled) return toast("This browser does not allow USB: open the Studio in Chrome or Edge", 'warn'); this.pend = [f, performance.now()]; if (!Link.kind) $('#connBtn').click(); else toast("The YC600 needs the Trigger Lab firmware for live testing.", 'warn'); },
+  canalOff(p, ch) { const u = usedChannels(p); return !u.includes(ch) && (u.includes(ch > 3 ? ch - 3 : ch + 3) || (this.cur() === Ed.p && !!Ed.bitsDe(ch))); },
+  // Prender o apagar un canal desde «Probar en vivo». Si suena un patrón guardado en el equipo, se trabaja sobre una copia: el guardado no se toca.
+  async canal(ch) {
+    const p = this.cur(), u = usedChannels(p); if (u.length === 1 && u[0] === ch) return toast("It is the only channel with a signal: turn another one on before turning it off.", 'warn');
+    if (this.connected && this.devPat) {
+      const t = [0, 1].map(g => this.ph[g] + this.pf[g]), r = t.some(Boolean) ? Core.bakePhase(p, t) : p;
+      if (!await Ed.open({ ...clonePat(p), id: null, src: null, n: r.n, d: r.d }, { dirty: true, quieto: true })) return;
+      this.follow = true; Ed.canal(ch); clearTimeout(this.sendT); return this.sendPattern();
+    }
+    Ed.canal(ch); if (this.connected) { clearTimeout(this.sendT); await this.sendPattern(); }
+  },
   // ¿lo que genera el equipo es lo que está abierto en el Studio?
   esEse() { const a = this.devPat || this.env, p = Ed.p; return !!(a && p && a.n === p.n && a.cycle === p.cycle && a.d.length >= p.n && p.d.slice(0, p.n).every((v, i) => v === a.d[i])); },
   probarUi() {
@@ -5146,7 +5196,7 @@ function showHelp() {
   dialog("How Trigger Lab Studio works", `
   <ol>
     <li><b>Library</b> (left): standard wheels under their common names (60-2, 36-2, 4A-FE…). With internet you also get <b>Community</b>: what people uploaded, by make and engine. Patterns from the original program can be brought in with “Open folder…”. Click to open.</li>
-    <li><b>Editor</b>: each row is a device channel. Click or drag to set steps high; Shift+drag to erase. CH1–CH3 are Hall, CH4–CH6 magnetic; CH1/CH4 are usually the crank and the rest the cam.</li>
+    <li><b>Editor</b>: each row is a device channel. Click or drag to set steps high; Shift+drag to erase. CH1–CH3 are Hall, CH4–CH6 magnetic; CH1/CH4 are usually the crank and the rest the cam. The switch on each channel turns it on or off: for a Hall sensor leave only CH1–CH3 on; for an inductive one, CH4–CH6.</li>
     <li><b>Capture</b>: open or paste (Ctrl+V) an oscilloscope screenshot or a CSV/WAV, put a rectangle around each signal, mark the cycle from 0° to 720° and click “Open in the editor”.</li>
     <li><b>Wheel</b> (or “+ New”): type the wheel the way you say it in the shop, for example 60-2, say how many pulses the cam gives, and save. Drag the cam in the drawing or type its degrees; with the YC600 connected it comes out instantly.</li>
     <li><b>Live test</b>: with a YC600 running Trigger Lab firmware (or an Arduino Studio Live), “▶ Test” sends the open pattern to the device and runs it right away; if it is not connected, it connects first. In this tab, one click in the library changes the pattern being generated, and the RPM responds instantly. Includes ramp, sweep, unstable idle and cranking. The YC600 drawing is your device: the screen and the buttons are the real ones. <b>Cam phasing</b>: drag a cam waveform, or use − and + (+ = advanced); “Lock into the pattern” saves it. Clicking a crank tooth removes it. <b>Auxiliary signals</b> puts out VSS, a frequency or PWM, a flex fuel sensor, a fixed level or the IGF on CH3 and CH6.</li>
@@ -5319,6 +5369,7 @@ const Eq = {
     $('#eqLup').onclick = () => { this.bigUser = !this.big; this.zoom(); }; $('#eqDetX').onclick = () => { this.bigUser = false; this.zoom(); };
     $('#lvVC').onclick = () => this.vista('ciclo'); $('#lvVT').onclick = () => this.vista('tiempo'); this.vista(store.get('tl.vista', 'ciclo'));
     $$('.mdp[data-p] input').forEach(i => i.addEventListener('change', () => { const p = i.closest('.mdp').dataset.p; if (this.md === p) Live.devMode(p); }));
+    $$('#pistas .cab .sw').forEach(b => (b.onclick = () => Live.canal(+b.closest('.cab').dataset.ch)));
     this.pista(); new ResizeObserver(() => this.medir()).observe($('#pistas')); this.modo(es('FIJO'));
   },
   vista(v) { Live.vista = v; store.set('tl.vista', v); $('#lvVC').setAttribute('aria-pressed', v === 'ciclo'); $('#lvVT').setAttribute('aria-pressed', v !== 'ciclo'); $('#lvTdiv').classList.toggle('hidden', v === 'ciclo'); },
@@ -5416,13 +5467,14 @@ const Eq = {
   },
   medir() { this.lan = $$('#pistas .cab').map(c => ({ ch: +c.dataset.ch, y: c.offsetTop, h: c.offsetHeight, el: c, cr: $('.cr', c), cv: $('.cv', c), v: c.classList.contains('vacia') })); },
   cabezas(p, chs) {                                                                                       // qué es cada pista, y el desfase en la primera de cada leva
-    const w = Core.wheelLabel(p), g = Core.camGroups(p), key = [p.n, p.cycle, w.label, chs.join(), g.join('/'), Live.yc, Live.axOK].join('|'); if (key === this.ck) return; this.ck = key;
+    const w = Core.wheelLabel(p), g = Core.camGroups(p), key = [p.n, p.cycle, w.label, chs.join(), g.join('/'), Live.yc, Live.axOK, [1, 2, 3, 4, 5, 6].map(c => +Live.canalOff(p, c)).join('')].join('|'); if (key === this.ck) return; this.ck = key;
     const cr = w.crank > 0 ? w.crank : 0, dos = g[0].length && g[1].length;
     for (const l of this.lan) {
       const ch = l.ch, u = chs.includes(ch), esC = cr && p.d.every(v => Core.bit(v, ch) === Core.bit(v, cr)), k = g[0].includes(ch) ? 1 : g[1].includes(ch) ? 2 : 0;
-      setT(l.cr, (CH_KIND(ch) === 'hall' ? 'Hall' : "Magnetic") + (!usedChannels(p).includes(ch) ? (u ? '' : " · free") : esC ? " · crank" : k ? (dos ? " · cam " + k : " · cam") : ''));
+      setT(l.cr, (CH_KIND(ch) === 'hall' ? 'Hall' : "Magnetic") + (!usedChannels(p).includes(ch) ? (u ? '' : Live.canalOff(p, ch) ? " · off" : " · free") : esC ? " · crank" : k ? (dos ? " · cam " + k : " · cam") : ''));
       l.el.classList.toggle('vacia', !u); l.el.classList.toggle('aux', u && !usedChannels(p).includes(ch)); l.el.style.setProperty('--c', CH_COL[ch - 1]);
     }
+    this.lan.forEach(l => { const on = usedChannels(p).includes(l.ch), b = $('.sw', l.el); b.setAttribute('aria-checked', String(on)); b.disabled = !on && !Live.canalOff(p, l.ch); b.title = on ? "Turn this channel off" : "Turn this channel on"; });
     [0, 1].forEach(i => { const b = $('#phB' + (i + 1)), to = Live.yc && g[i].length ? this.lan[g[i][0] - 1].el : $('#phHome'); if (b.parentElement !== to) to.append(b); });
     this.medir();
   },
