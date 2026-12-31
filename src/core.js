@@ -263,10 +263,26 @@ const Core = (() => {
     return { cfg, nombre: toAscii((parts[0] + (levas.length ? '+' + levas.join('+') : leva && leva.length ? '+' + leva.length : '')).toUpperCase()).slice(0, 17) };
   }
 
+  // Dientes añadidos: caen entre dos de la rejilla sin que falte ninguno (Honda K: 12+1; GM: 6+1). Devuelve sus índices, o [] si la
+  // rueda no es así: todo lo demás tiene que ir parejo. C: los flancos son de un ciclo cerrado; sin C, de una grabación.
+  function anadidos(r, C) {
+    const n = r.length, iv = r.map((x, i) => (i + 1 < n ? r[i + 1] : C ? r[0] + C : NaN) - x); if (!C) iv.pop();
+    const L = iv.length; if (n < 6) return [];
+    const at = i => iv[((i % L) + L) % L], medio = i => { const a = C ? i - 6 : Math.max(0, Math.min(L - 13, i - 6)), v = []; for (let j = 0; j < Math.min(13, L); j++) v.push(at(a + j)); return v.sort((x, y) => x - y)[v.length >> 1]; };
+    const ex = []; let mal = 0, tot = 0, i = 0, fin = L;
+    if (C) { while (i < L && at(i) < 0.8 * medio(i)) i++; fin = i + L; }
+    for (; i < fin; i++) {
+      const m = medio(i), a = at(i) / m, b = i + 1 < fin ? at(i + 1) / m : NaN; tot++;
+      if (a < 0.8 && b < 0.8 && a > 0.12 && b > 0.12 && Math.abs(a + b - 1) < 0.15) { ex.push((i + 1) % n); i++; } else if (Math.abs(a - 1) > 0.25 && !(i === 0 && !C) && i !== fin - 1) mal++;
+    }
+    return mal > (C ? 0 : tot * 0.02) || ex.length * 4 > n - ex.length ? [] : ex.sort((x, y) => x - y);
+  }
+
   // ---- Detección de rueda fónica en flancos medidos ----
   // rises: grados de flancos de subida (ordenados) dentro de [0,C)
   function detectWheel(rises, C) {
     if (rises.length < 6) return null;
+    const ex = anadidos(rises, C); if (ex.length) { const s = new Set(ex), w = detectWheel(rises.filter((_, i) => !s.has(i)), C); if (w && !w.missing) return { ...w, extra: ex.map(i => rises[i]) }; }
     const iv = rises.map((r, i) => (i + 1 < rises.length ? rises[i + 1] : rises[0] + C) - r);
     const m0 = [...iv].sort((a, b) => a - b)[Math.floor(iv.length * 0.35)];
     const normal = iv.filter(v => v < 1.5 * m0).sort((a, b) => a - b);
@@ -282,8 +298,8 @@ const Core = (() => {
 
   // Reconstruye pulsos ideales de rueda a partir de flancos medidos
   // fin: los dientes se miden por donde terminan (inductivos con el flanco de bajada limpio)
-  function idealWheel(pulsesDeg, C, wheel, anchos, fin) {
-    const pitch = C / wheel.positions;
+  function idealWheel(todos, C, wheel, anchos, fin) {
+    const pitch = C / wheel.positions, marca = p => (fin ? p.fall % C : p.rise), suelto = p => !!wheel.extra && wheel.extra.some(x => Math.abs(x - marca(p)) < 1e-6), pulsesDeg = todos.filter(p => !suelto(p));
     const rises = pulsesDeg.map(p => (fin ? p.fall % C : p.rise)).sort((a, b) => a - b);
     const iv = rises.map((r, i) => (i + 1 < rises.length ? rises[i + 1] : rises[0] + C) - r);
     let gi = 0; iv.forEach((v, i) => { if (v > iv[gi]) gi = i; });
@@ -300,7 +316,13 @@ const Core = (() => {
     });
     // un cigüeñal repite lo mismo en cada vuelta: un diente raro que sale en una sola de las dos es un error de lectura
     const M = wheel.positions / 2; if (C === 720 && Number.isInteger(M) && [...present].every(i => present.has((i + M) % wheel.positions))) for (const i in esp) { const o = esp[(+i + M) % wheel.positions]; if (!o || Math.abs(o[0] - esp[i][0]) > 0.2 || Math.abs(o[1] - esp[i][1]) > 0.2) delete esp[i]; }
-    return { ref, pitch, present: [...present].sort((a, b) => a - b), duty, esp, fin };
+    // los añadidos, en pasos de la rueda; en 720° las dos vueltas llevan el mismo, con el promedio de lo medido
+    let mas = todos.filter(suelto).map(p => { const x = (((marca(p) - ref) / pitch) % wheel.positions + wheel.positions) % wheel.positions, w = (p.fall - p.rise) / pitch; return fin ? [x - w, x] : [x, x + w]; });
+    if (mas.length && C === 720 && Number.isInteger(M)) {
+      const par = o => mas.find(q => q !== o && Math.abs(Math.abs(q[0] - o[0]) - M) < 0.2); if (!mas.every(par)) mas = []; else mas = mas.map(o => { const q = par(o), s = q[0] > o[0] ? M : -M; return [(o[0] + q[0] - s) / 2, (o[1] + q[1] - s) / 2]; });
+      for (const i in esp) { const o = esp[+i + M]; if (o) { const v = [(esp[i][0] + o[0]) / 2, (esp[i][1] + o[1]) / 2]; esp[i] = v; esp[+i + M] = [...v]; } }
+    }
+    return { ref, pitch, present: [...present].sort((a, b) => a - b), duty, esp, fin, mas };
   }
 
   function wheelFromIdeal(ideal, positions, N, C) {
@@ -308,7 +330,7 @@ const Core = (() => {
     const step = C / N;
     const phase = Math.round(ideal.ref / step) * step;
     const dutySteps = Math.min(k - 1, Math.max(1, Math.round(ideal.duty * k)));
-    return ideal.present.map((i, j, all) => {
+    const base = ideal.present.map((i, j, all) => {
       const e = ideal.esp && ideal.esp[i];
       if (e) {
         const lib = ((all[(j + 1) % all.length] - i + positions) % positions || positions) * k - 1;   // deja al menos un paso bajo
@@ -318,6 +340,12 @@ const Core = (() => {
       const rise = (phase + (i * k - (ideal.fin ? dutySteps : 0)) * step + C) % C;
       return { rise, fall: rise + dutySteps * step };
     });
+    if (!ideal.mas || !ideal.mas.length) return base;
+    // con dientes añadidos: todo en pasos enteros, y al menos un paso bajo antes del siguiente
+    const l = base.map(p => [Math.round(p.rise / step), Math.round((p.fall - p.rise) / step)]);
+    for (const [a, b] of ideal.mas) { const r = Math.round(a * k); l.push([(Math.round(phase / step) + r + N) % N, Math.max(1, Math.round(b * k) - r)]); }
+    l.sort((a, b) => a[0] - b[0]);
+    return l.map(([r, w], j) => ({ rise: r * step, fall: (r + Math.max(1, Math.min(w, (j + 1 < l.length ? l[j + 1][0] : l[0][0] + N) - r - 1))) * step }));
   }
 
 
@@ -348,6 +376,14 @@ const Core = (() => {
       if (r === 1) mi = len;
       return { r, mi };
     };
+    // dientes añadidos entre los de una rueda pareja: "12+1"
+    const sumados = (ch, len) => {
+      const r = []; for (let k = 0; k < len; k++) if (b1(k, ch) && !b1((k + len - 1) % len, ch)) r.push(k);
+      const R = r.length, iv = r.map((x, i) => (i + 1 < R ? r[i + 1] : r[0] + len) - x), mx = Math.max(0, ...iv), t = mx > 5 ? 1 : 0; if (R < 5 || mx < 3) return 0;
+      const s = iv.findIndex(v => v >= mx - t); let e = 0;
+      for (let q = 0; q < R; q++) { const a = iv[(s + q) % R], b = iv[(s + q + 1) % R]; if (a >= mx - t) continue; if (q + 1 < R && b < mx - t && Math.abs(a + b - mx) <= t) { e++; q++; } else return 0; }
+      return e * 4 <= R - e ? e : 0;
+    };
     let best = -1, be = 0;
     for (let ch = 0; ch < 6; ch++) { const e = edges(ch); if (e > be) { be = e; best = ch; } }
     if (best < 0 || be < 2) return { label: '--', crank: -1, cam: -1 };
@@ -355,8 +391,10 @@ const Core = (() => {
     if (p.cycle === 720 && n % 2 === 0) { const h = n / 2; let ok = true; for (let i = 0; i < h; i++) if (b1(i, best) !== b1(i + h, best)) { ok = false; break; } if (ok) seg = h; }
     const { r: R, mi } = rises(best, seg);
     const P = mi ? Math.floor((seg + Math.floor(mi / 2)) / mi) : R;
+    const mas = sumados(best, seg);
     let label;
-    if (P > R && R > 1) label = `${P}-${P - R}`;
+    if (mas) label = `${R - mas}+${mas}` + (p.cycle === 720 && seg === n ? '/720' : '');
+    else if (P > R && R > 1) label = `${P}-${P - R}`;
     else if (p.cycle === 720 && seg === n) label = `${R}/720`;
     else if (p.cycle === 720) label = `${R * 2}/720`;
     else label = `${R}`;
@@ -400,7 +438,7 @@ const Core = (() => {
     camGroups, bakePhase,
     MAX_STEPS, MIN_STEPS, MAX_EN, MAX_ZH, MAX_SLOT, CHANNELS, CH_BIT, PROBE, bit, mask, toAscii,
     parseYC, serializeYC, fileNameYC, buildDownloadFrame, buildFrame, parseReply, glyphBytes,
-    parseRueda, levaAltos, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
+    parseRueda, levaAltos, edgeError, quantOK, candidates, chooseN, rasterize, wheelPulses, generate, anadidos, detectWheel, idealWheel, wheelFromIdeal, wheelLabel, guessCycle,
   };
 })();
 

@@ -88,14 +88,18 @@ export function wheelSVG(p, size = 200) {
   const arcTo = (r, f) => `A${r} ${r} 0 1 1 ${pt(r, Math.PI)}A${r} ${r} 0 1 1 ${pt(r, 2 * Math.PI)}` + (f || '');
   if (sg[0]) {
     // cigüeñal: se dibuja una sola vuelta si la señal da dos por ciclo
-    const seg = p.n / one, list = runs(p, sg[0]).filter(([a, b]) => a < seg && b <= seg + 1e-6);
+    // En muchas Hall el diente baja la señal: si el tramo más largo está en alto, lo que se dibuja como diente es lo bajo.
+    const seg = p.n / one, en = i => Core.bit(p.d[i % p.n], sg[0]) ? 1 : 0, largo = [0, 0]; for (let i = 0, k = 0; i < 2 * seg; i++) { k = i && en(i) === en(i - 1) ? k + 1 : 1; largo[en(i)] = Math.max(largo[en(i)], k); }
+    const di = largo[1] > largo[0] * 1.5 ? 0 : 1; let ini = 0; while (ini < seg && !(en(ini) !== di && en(ini + p.n - 1) === di)) ini++;   // se empieza donde termina un diente, para no partirlo
+    if (ini >= seg) ini = 0;
+    const list = []; for (let i = 0, k = -1; i <= seg; i++) { const v = i < seg && en(i + ini) === di; if (v && k < 0) k = i; if (!v && k >= 0) { list.push([k, i]); k = -1; } }
     let d = '', last = 0; const r0 = 84, r1 = 97; d = `M${pt(r0, 0)}`;
     for (const [a, b] of list) {
       const A = a / seg * 2 * Math.PI, B = Math.min(b / seg * 2 * Math.PI, 2 * Math.PI), e = (B - A) * 0.1;
       d += `A${r0} ${r0} 0 ${+(A - last > Math.PI)} 1 ${pt(r0, A)}L${pt(r1, A + e)}A${r1} ${r1} 0 ${+(B - A > Math.PI)} 1 ${pt(r1, B - e)}L${pt(r0, B)}`; last = B;
     }
     d += `A${r0} ${r0} 0 ${+(2 * Math.PI - last > Math.PI)} 1 ${pt(r0, 2 * Math.PI)}Z` + `M${pt(68, 0)}${arcTo(68)}Z`;
-    s.append(S('path', { d, class: 'wk', 'fill-rule': 'evenodd' }));
+    s.append(S('path', { d, class: 'wk', 'fill-rule': 'evenodd', transform: `rotate(${(ini / seg * 360).toFixed(2)})` }));
   }
   sg.slice(1).forEach((c, i) => {
     const r = 54 - i * 22;

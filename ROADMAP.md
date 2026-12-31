@@ -26,6 +26,10 @@
 - Grabador para Windows, que quita la protección de fábrica solo con permiso. Probado en simulación; falta confirmarlo en equipos de fábrica.
 - Capturas con ruido, colores parecidos y fotos de teléfono; el Studio entra en el teléfono.
 
+## 1.7.3 · Dientes añadidos (hecho)
+- Se reconocen las ruedas parejas con un diente de más (Honda K **12+1**, GM **6+1**) en capturas, en el Studio y en la pantalla del equipo.
+- Cada canal se apaga y se prende, y una captura sale solo por la salida de su sensor.
+
 ## En español y en inglés (hecho)
 - La web, la guía, el Studio, los correos y el grabador para Windows. Se arma sola al compilar, desde `web/i18n/en.json`.
 

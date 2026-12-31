@@ -4,7 +4,7 @@
 import coreMod from '../../../src/core.js';
 import capMod from '../../../src/captura.js';
 export const { Core, LIBRARY } = coreMod;
-export const { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
+export const { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, elige, parseCSV, parseWAV, readFile, rpmOf } = capMod.Captura;
 
 /* ---------- pulsos → patrón ---------- */
 // signals: [{role:'ckp'|'cmp1'|'cmp2', bits, x0, flat, sen}]. Cada señal sale por la salida de su sensor; si no se sabe cuál es, por las dos
@@ -21,7 +21,7 @@ export function toPattern(signals, a, b, C, snap = true) {
   if (use) {
     ideal = Core.idealWheel(ck.pulses, C, wheel, ck.s.cuad, fl.fin);
     for (let k = Math.floor(Core.MAX_STEPS / wheel.positions); k >= 2; k--) {
-      const N = wheel.positions * k, rest = tr.filter(x => x !== ck);
+      const N = wheel.positions * k, rest = tr.filter(x => x !== ck || wheel.extra);
       if (rest.every(x => Core.quantOK(x.pulses, N, C))) opts.push({ N, err: Math.max(0, ...rest.map(x => Core.edgeError(x.pulses, N, C))) });
     }
   } else opts = Core.candidates(tr.map(x => ({ pulses: x.pulses })), C);

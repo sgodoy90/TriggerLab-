@@ -2,6 +2,7 @@
 // Señales medidas → pulsos, ciclo y columnas. Lo usan igual el Studio y la web, para que un mismo archivo dé lo mismo en los dos.
 const Captura = (() => {
 const F = typeof Formatos !== 'undefined' ? Formatos : require('./formatos.js').Formatos;
+const { anadidos } = typeof Core !== 'undefined' ? Core : require('./core.js').Core;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 function pct(arr, q) {
@@ -318,6 +319,15 @@ function sensor(s) {
 }
 
 /* ---------- señal → pulsos ---------- */
+// La chispa mete picos de microsegundos en las otras señales: un tramo cien veces más corto que los de su mismo nivel no es un diente.
+function sinPicos(bits) {
+  const n = bits.length, t = []; for (let i = 1, a = 0; i <= n; i++) if (i === n || bits[i] !== bits[i - 1]) { t.push([a, i]); a = i; }
+  if (t.length < 6) return;
+  const l = [0, 1].map(v => t.filter(([a]) => bits[a] === v).map(([a, b]) => b - a)), m = l.map(q => (q.length >= 3 ? median(q) * 0.015 : 0)), M = l.map(q => q.reduce((x, y) => Math.max(x, y), 0) / 60), L = i => t[i][1] - t[i][0];
+  // o, si los picos son más que los pulsos (una leva): mucho más corto que sus dos vecinos y que algún otro de su nivel
+  const q = t.filter((_, i) => i && i < t.length - 1 && (L(i) < m[bits[t[i][0]]] || (L(i) < M[bits[t[i][0]]] && L(i) < 0.015 * Math.min(L(i - 1), L(i + 1)))));
+  for (const [a, b] of q) bits.fill(1 - bits[a], a, b);
+}
 function binarize(sig, { thr = 0.5, inv = false } = {}) {
   const lo = pct(sig, 0.03), hi = pct(sig, 0.97);
   // un pulso de leva angosto puede ocupar menos del 3 % del ciclo: si no hay excursión, mirar los extremos
@@ -328,9 +338,10 @@ function binarize(sig, { thr = 0.5, inv = false } = {}) {
     if (st && sig[i] < t - hy) st = 0; else if (!st && sig[i] > t + hy) st = 1;
     bits[i] = flat ? 0 : st ^ (inv ? 1 : 0);
   }
+  if (!flat) sinPicos(bits);
   // cuadrada (Hall): casi todas las muestras están arriba o abajo. En una inductiva el hueco queda a media altura y su ancho no significa nada.
   let c = 0, m = 0; for (let i = 0; i < sig.length; i += Math.max(1, sig.length >> 15)) { m++; if (Math.abs(sig[i] - a - span / 2) > span * 0.35) c++; }
-  return { bits, flat, cuad: c > m * 0.8 };
+  return { bits, flat, cuad: c > m * 0.8, base: a, alto: span };
 }
 const rises = (bits, x0 = 0) => { const o = []; for (let i = 1; i < bits.length; i++) if (bits[i] && !bits[i - 1]) o.push(x0 + i); return o; };
 
@@ -361,7 +372,7 @@ function dientes(r) {
 // Posición → grados usando los dientes como regla. Así la leva se mide contra el cigüeñal y no contra el reloj.
 // Devuelve null si los dientes no son parejos (ahí se mide por tiempo).
 function mapa(rs, a, b, C) {
-  const r = rs.filter(x => x >= a && x < b); if (r.length < 10) return null;
+  const mas = new Set(anadidos(rs).map(i => rs[i])), r = rs.filter(x => x >= a && x < b && !mas.has(x)); if (r.length < 10) return null;   // los dientes añadidos no son parte de la regla
   const { iv, m, k } = dientes(r), c = [0];
   for (let i = 0; i < iv.length; i++) c.push(c[i] + k[i]);
   // un diente suelto dentro del hueco (Honda 60-2) no cae en la rejilla: se ubica entre sus vecinos
@@ -439,12 +450,27 @@ function conHuecos(r, cams) {
   const one = cabe(p);
   return one < 0 ? null : { a: r[one] - 0.5, b: r[one + p] - 0.5, C: 360, how: cams.length ? 'Solo se ve una vuelta completa: la leva puede quedar incompleta. Capture más tiempo.' : 'Una vuelta del cigüeñal: la secuencia de dientes se repite.' };
 }
+// Rueda pareja con dientes añadidos (12+1): el añadido marca la vuelta.
+function conAnadidos(r, cams) {
+  const ex = anadidos(r); if (ex.length < 2) return null;
+  const d = ex.slice(1).map((x, i) => x - ex[i]), cnt = {}; d.forEach(v => (cnt[v] = (cnt[v] || 0) + 1));
+  const p = +Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]; if (p < 5 || cnt[p] < d.length * 0.8) return null;
+  const S = new Set(ex), hay = cams.some(c => c.length), w = q => { const o = []; for (const e of ex) { const i = e + 1; if (i + q >= r.length) break; let ok = true; for (let j = e + p; ok && j < i + q; j += p) ok = S.has(j); if (ok) o.push(i); } return o; };
+  const n = i => cams.map(c => c.filter(x => x >= r[i] && x < r[i + p]).length), una = w(p); if (!una.length) return null;
+  // Si una leva da un solo pulso en cada vuelta de esta rueda, la rueda gira con ella: es un distribuidor.
+  const dist = hay && una.length > 1 && cams.some((c, k) => c.length && una.every(i => n(i)[k] === 1)) && !cams.some((c, k) => new Set(una.map(i => n(i)[k])).size > 1);
+  const q = hay && !dist ? 2 * p : p, l = w(q); if (!l.length) return { a: r[una[0]] - 0.5, b: r[una[0] + p] - 0.5, C: 360, how: 'Solo se ve una vuelta completa: la leva puede quedar incompleta. Capture más tiempo.' };
+  const err = i => { const v = []; for (let j = i; j < i + q; j++) if (!S.has(j) && !S.has(j + 1)) v.push(r[j + 1] - r[j]); return Math.max(...v) / Math.min(...v); };
+  const i = l.map(x => [err(x), x]).reduce((a, x) => (x[0] < a[0] - 1e-3 ? x : a))[1];
+  return { a: r[i] - 0.5, b: r[i + q] - 0.5, C: hay ? 720 : 360, how: q === 2 * p ? 'Dos vueltas del cigüeñal: la secuencia de dientes se repite.' : dist ? 'Un ciclo completo, medido entre dos repeticiones de la leva.' : 'Una vuelta del cigüeñal: la secuencia de dientes se repite.' };
+}
 function findCycle(crank, cams, teethHint = 0) {
   const r = crank ? flancos(crank).r : [], camR = cams.map(c => rises(c.bits, c.x0)).filter(x => x.length >= 2);
   if (r.length >= 4 && dientes(r).k.filter(v => v > 1).length > (r.length > 200 ? 3 : 0)) {
     // con señal de leva plana o sin flancos sigue contando que hay leva: el ciclo pedido es de 720°
     return conHuecos(r, cams.map(c => rises(c.bits, c.x0))) || { a: r[0] - 0.5, b: r.at(-1) - 0.5, C: 360, sure: false, how: 'No se ve una vuelta completa entre dos huecos. Ajuste las marcas a mano.' };
   }
+  const mas = r.length >= 6 && conAnadidos(r, cams.map(c => rises(c.bits, c.x0))); if (mas) return mas;
   if (camR.length) {
     const c = camR.sort((a, b) => a.length - b.length)[0], iv = c.slice(1).map((x, i) => x - c[i]);
     const f = c.length === 2 ? { p: 1, i: 0 } : periodo(iv, 0.12);
@@ -564,6 +590,22 @@ function parseWAV(buf) {
   out.dt = 1 / f.sr; return out;
 }
 function normalize(vals) { const lo = pct(vals, 0.01), hi = pct(vals, 0.99), s = hi - lo || 1; return Float32Array.from(vals, v => (v - lo) / s); }
+// ¿Cuáles canales son de cigüeñal y leva? Junto a ellos se suele grabar la bobina, un inyector o la presión: se reconocen por el
+// nombre del canal o porque sus flancos no se repiten. Los que quedan afuera se pueden elegir a mano.
+const ES_CKP = /crank|\bckp\b|cig[uü]e|дпкв|коленвал/i, ES_CMP = /\bcams?\b|camshaft|\bcmp\b|leva|\btdc\b|\bcyp\b|дпрв|распредвал/i;
+const OTRO = /coil|\bcop\b|ignit|spark|inject|current|corriente|pressure|presi[oó]n|vac(uum|[ií]o)|\bma[pf]\b|throttle|\btps\b|knock|detona|lambda|\bo2\b|batter|bater|fuel|bobina|encendido|chispa|inyect|зажиг|форсун|давлен|катушк/i;
+function repite(s) {
+  const r = rises(s.bits), iv = r.slice(1, 1500).map((x, i) => x - r[i]), n = iv.length; if (n < 8) return 1;
+  let best = 0; for (let p = 1; p <= Math.min(130, n - 4) && best < 0.9; p++) { let ok = 0; for (let i = 0; i + p < n; i++) if (Math.abs(iv[i] - iv[i + p]) < 0.25 * Math.max(iv[i], iv[i + p])) ok++; best = Math.max(best, ok / (n - p)); }
+  return best;
+}
+function elige(list) {
+  const c = list.filter(s => !s.flat), dice = s => s.name || '', no = c.filter(s => !ES_CKP.test(dice(s)) && !ES_CMP.test(dice(s)) && OTRO.test(dice(s)) || rises(s.bits).length >= 20 && repite(s) < 0.5);
+  const n = s => rises(s.bits).length, l = (no.length < c.length ? c.filter(s => !no.includes(s)) : c).sort((a, b) => (ES_CKP.test(dice(b)) && !ES_CMP.test(dice(b))) - (ES_CKP.test(dice(a)) && !ES_CMP.test(dice(a))) || n(b) - n(a));
+  const usa = l.slice(0, 3); if (usa[2] && /exhaust|escape|выпуск/i.test(dice(usa[1])) && /intake|admisi|впуск/i.test(dice(usa[2]))) usa.push(usa.splice(1, 1)[0]);   // la de admisión, primero
+  usa.forEach((s, i) => (s.role = ['ckp', 'cmp1', 'cmp2'][i])); if (usa.length === 1 && ES_CMP.test(dice(usa[0])) && !ES_CKP.test(dice(usa[0]))) usa[0].role = 'cmp1';
+  return usa;
+}
 // en una grabación, el cigüeñal es la columna con más flancos
 function assignRoles(list) {
   const n = list.map(s => rises(s.bits).length), order = list.map((_, i) => i).sort((a, b) => n[b] - n[a]);
@@ -575,9 +617,9 @@ function assignRoles(list) {
 // De una grabación larga se usa el tramo más parejo: unos tres ciclos. El resto (el arranque, una aceleración) no aporta al patrón.
 function tramo(cols) {
   const n = cols[0].vals.length, k = Math.max(1, Math.ceil(n / MAXN)), g = [];
-  for (const c of cols) { const v = k > 1 ? Float32Array.from({ length: Math.floor(n / k) }, (_, i) => c.vals[i * k]) : c.vals, x = { x0: 0, ...binarize(normalize(v)) }; if (!x.flat) g.push(x); }
+  for (const c of cols) { const v = k > 1 ? Float32Array.from({ length: Math.floor(n / k) }, (_, i) => c.vals[i * k]) : c.vals, x = { x0: 0, name: c.name, ...binarize(normalize(v)) }; if (!x.flat) g.push(x); }
   if (!g.length) return cols;
-  assignRoles(g); const y = findCycle(g.find(x => x.role === 'ckp'), g.filter(x => x.role !== 'ckp')), w = y ? (y.b - y.a) * k : 0;
+  const u = elige(g), y = findCycle(u.find(x => x.role === 'ckp'), u.filter(x => x.role !== 'ckp')), w = y ? (y.b - y.a) * k : 0;
   if (!y || y.sure === false || w * 6 > n) { if (k === 1) return cols; const o = cols.map(c => ({ ...c, vals: Float32Array.from({ length: Math.floor(n / k) }, (_, i) => c.vals[i * k]) })); o.dt = cols.dt * k; return o; }
   const i0 = Math.max(0, Math.round(y.a * k - w)), o = cols.map(c => ({ ...c, vals: c.vals.slice(i0, Math.round(i0 + 3.1 * w)) }));
   o.dt = cols.dt; const tot = n * cols.dt, ms = tot < 1, seg = v => (v * (ms ? 1000 : 1)).toFixed(ms ? 0 : 1).replace('.', ',') + (ms ? ' ms' : ' s');
@@ -615,6 +657,6 @@ async function readFile(fs) {
   const o = p.flatMap((c, i) => c.map(q => ({ name: c.length > 1 ? q.name : l[i].name.replace(/\.[^.]+$/, '').slice(0, 24), vals: q.vals.subarray(0, n) }))); o.dt = dt; return conNota(conectados(o));
 }
 const rpmOf = (a, b, C, dt) => (dt > 0 && b > a ? 60 * (C / 360) / ((b - a) * dt) : 0);
-return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, parseCSV, parseWAV, readFile, rpmOf };
+return { lineColor, extract, findSignals, leerImagen, graficos, finura, enderezar, rueda, buscarRueda, clamp, pct, sensor, binarize, rises, flancos, pulsesDeg, mapa, tramo, findCycle, normalize, assignRoles, elige, parseCSV, parseWAV, readFile, rpmOf };
 })();
 if (typeof module !== 'undefined') module.exports = { Captura };

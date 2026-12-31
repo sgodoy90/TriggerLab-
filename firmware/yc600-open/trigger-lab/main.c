@@ -39,7 +39,7 @@
 #define SIM_IDLE()                              /* solo para el simulador: ceder el procesador de la PC */
 #endif
 #define AUTOR "Steven Godoy"
-#define VERSION "YC600-OPEN TRIGGER LAB 1.7.2 STM32F030C8"
+#define VERSION "YC600-OPEN TRIGGER LAB 1.7.3 STM32F030C8"
 static unsigned char lang = 0;                  /* idioma de la pantalla: 0 español, 1 inglés */
 #define TX(es, en) (lang ? (en) : (es))
 
@@ -982,6 +982,31 @@ static uint16_t rises(int ch, uint16_t len, uint16_t *minint) {
   *minint = mi;
   return r;
 }
+/* dientes añadidos entre los de una rueda pareja: "12+1" (Honda K, GM 7x) */
+static uint8_t RV[120];
+static uint16_t sumados(int ch, uint16_t len) {
+  uint16_t r = 0, f = 0, last = 0, mx = 0, s = 0, e = 0;
+  for (uint16_t k = 0; k < len; k++) {
+    if (!((WP[k] >> ch) & 1u) || ((WP[k ? k - 1u : len - 1u] >> ch) & 1u)) continue;
+    if (r >= sizeof RV) return 0;
+    if (r) RV[r - 1] = (uint8_t)(k - last); else f = k;
+    last = k; r++;
+  }
+  if (r < 5) return 0;
+  RV[r - 1] = (uint8_t)(f + len - last);
+  for (uint16_t i = 0; i < r; i++) if (RV[i] > mx) mx = RV[i];
+  if (mx < 3) return 0;
+  uint16_t t = mx > 5 ? 1 : 0;
+  while (RV[s] + t < mx) s++;
+  for (uint16_t q = 0; q < r; q++) {
+    uint16_t i = (uint16_t)(s + q), j; if (i >= r) i = (uint16_t)(i - r);
+    j = (uint16_t)(i + 1u); if (j >= r) j = 0;
+    if (RV[i] + t >= mx) continue;
+    uint16_t z = (uint16_t)(RV[i] + RV[j]);
+    if (q + 1u < r && RV[j] + t < mx && z + t >= mx && z <= mx + t) { e++; q++; } else return 0;
+  }
+  return e * 4u <= (uint16_t)(r - e) ? e : 0;
+}
 static char *put_u(char *d, uint32_t v) { char b[11]; int i = 0; do { udm_t o = udivmod(v, 10); b[i++] = (char)('0' + o.r); v = o.q; } while (v); while (i) *d++ = b[--i]; return d; }
 static char *put_s(char *d, const char *s) { while (*s) *d++ = *s++; return d; }
 static void wheel_of(const uint8_t *p, uint16_t n, uint16_t cyc, wheel_t *w) {
@@ -999,7 +1024,9 @@ static void wheel_of(const uint8_t *p, uint16_t n, uint16_t cyc, wheel_t *w) {
   }
   uint16_t mi, R = rises(best, seg, &mi);
   uint32_t P = mi ? udivmod(seg + mi / 2u, mi).q : R;
-  if (P > R && R > 1) { d = put_u(d, P); *d++ = '-'; d = put_u(d, P - R); }
+  uint16_t mas = sumados(best, seg);
+  if (mas) { d = put_u(d, (uint32_t)(R - mas)); *d++ = '+'; d = put_u(d, mas); if (cyc == 720 && seg == n) d = put_s(d, "/720"); }
+  else if (P > R && R > 1) { d = put_u(d, P); *d++ = '-'; d = put_u(d, P - R); }
   else if (cyc == 720 && seg == n) { d = put_u(d, R); d = put_s(d, "/720"); }
   else if (cyc == 720) { d = put_u(d, (uint32_t)R * 2u); d = put_s(d, "/720"); }
   else d = put_u(d, R);

@@ -977,11 +977,11 @@ const Cap = {
       this.renderTraces(); this.layout();
       toast(`${cols.length} señal(es) y ${len.toLocaleString('es-CR')} muestras cargadas`);
       // el cigüeñal es la señal con más flancos; las que no se mueven se dejan fuera
-      const vivas = Captura.assignRoles(cols.map((c, i) => ({ i, ...Captura.binarize(Captura.normalize(c.vals)) })).filter(x => !x.flat));
+      const vivas = Captura.elige(cols.map((c, i) => ({ i, name: c.name, ...Captura.binarize(Captura.normalize(c.vals)) })));
       vivas.sort((a, b) => a.role < b.role ? -1 : 1).slice(0, 3).forEach(x => this.addRecTrace(x.i, x.role === 'ckp' ? 'crank' : 'cam'));
       if (!vivas.length) return this.hint('Ninguna señal del archivo tiene altos y bajos.');
       this.autoCycle();
-      this.hint((cols.nota ? cols.nota + ' ' : '') + (cols.length > 3 ? 'Se tomaron las tres señales con más movimiento. Puede quitarlas o agregar otra.' : 'Revise cuál es cada señal y el ciclo (paso 2).'));
+      this.hint((cols.nota ? cols.nota + ' ' : '') + (cols.length > 3 ? 'Se tomaron las que parecen de cigüeñal y leva. Puede quitarlas o agregar otra.' : 'Revise cuál es cada señal y el ciclo (paso 2).'));
     } catch (e) { this.hint('No se pudo leer: ' + e.message); toast('No se pudo leer la grabación: ' + e.message, 'bad', 7000); }
   },
   hint(t) { $('#capHint').textContent = t; },
@@ -1276,7 +1276,7 @@ const Cap = {
       ideal = Core.idealWheel(crank.pulses, C, wheel, crank.t.cuad, Captura.flancos(crank.t).fin);
       for (let k = Math.floor(Core.MAX_STEPS / wheel.positions); k >= 2; k--) {
         const N = wheel.positions * k;
-        const others = tr.filter(x => x !== crank);
+        const others = tr.filter(x => x !== crank || wheel.extra);
         if (!others.every(x => Core.quantOK(x.pulses, N, C))) continue;
         const err = Math.max(0, ...others.map(x => Core.edgeError(x.pulses, N, C)));
         options.push({ N, err });
@@ -1297,6 +1297,7 @@ const Cap = {
     nSel.value = N;
     let txt = `<span class="kv">${N}</span> pasos · <span class="kv">${fmt(C / N, 2)}°</span> por paso · error máx. <span class="kv">${fmt(pick.err, 2)}°</span>`;
     if (wheel && wheel.missing) txt += `<br>Cigüeñal: rueda <b style="color:var(--ok)">${fmt(wheel.perRev, 1)}-${fmt(wheel.missingPerRev, 1)}</b>${snap ? ' (dientes igualados)' : ''}`;
+    else if (wheel && wheel.extra) txt += `<br>Cigüeñal: rueda <b style="color:var(--ok)">${wheel.perRev}+${wheel.extra.length * 360 / C}</b>${snap ? ' (dientes igualados)' : ''}`;
     else if (wheel) txt += `<br>Cigüeñal: ${wheel.positions} dientes iguales en ${C}°${snap ? ' (igualados)' : ''}`;
     const rpm = Captura.rpmOf(this.a, this.b, C, this.src.dt);
     if (rpm > 20 && rpm < 20000) txt += `<br>La grabación se hizo a unas <b>${Math.round(rpm / 10) * 10} rpm</b>`;

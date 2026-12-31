@@ -196,3 +196,24 @@ test('cada señal sale solo por la salida de su sensor: Hall en CH1–CH3, induc
   assert.equal(usa(p(hall, 'hall', 'hall')), '1,2'); assert.equal(usa(p(vr, 'vr', 'hall')), '2,4'); assert.equal(usa(p(hall, 'dos', 'dos')), '1,2,4,5');
   assert.equal(firma(p(hall, 'hall', 'hall')), firma(p(hall, 'dos', 'dos')));      // el mismo trigger, por cualquier salida, no se publica dos veces
 });
+
+test('dientes añadidos: Honda K24 12+1 con leva 4+1 y leva 4, en 720° y no en media vuelta', () => {
+  const N = 11000, V = 3.4, baja = (g, l) => l.some(([a, b]) => g >= a && g < b);   // medido de una CR-V: los dientes bajan la señal
+  const hace = f => { const s = { x0: 0, x1: N, sig: T.normalize(Array.from({ length: N }, (_, i) => (f(((i / N * V * 360) + 95) % 720) ? 0 : 5))) }; return Object.assign(s, T.binarize(s.sig, s), { sen: 'hall' }); };
+  const ck = hace(g => { const v = g % 360; return v % 30 >= 24.6 || (v >= 5.1 && v < 10); });
+  const l1 = hace(g => baja(g, [[111, 132], [291, 312], [471, 492], [651, 672]])), l2 = hace(g => baja(g, [[121.6, 152.3], [301.3, 332], [355.6, 370.4], [481.5, 512], [662, 692.5]]));
+  const s = [ck, l1, l2]; T.assignRoles(s); const y = T.findCycle(ck, [l1, l2]), p = T.toPattern(s, y.a, y.b, y.C);
+  assert.equal(y.C, 720); assert.ok(Math.abs((y.b - y.a) / N * V - 2) < 0.01, 'dos vueltas'); assert.equal(p.label, '12+1 + leva ' + (s[1].role === 'cmp1' ? '4+5' : '5+4')); assert.ok(p.err < 1.6);
+  assert.equal(T.Core.wheelLabel({ ...p, cycle: 720 }).crank, 1);
+  // una sola leva de 1 pulso por cada 7 dientes: 6+1 de distribuidor; sin leva: una vuelta
+  assert.equal(T.findCycle(ck, []).C, 360);
+});
+
+test('la bobina y el ruido no se toman por el cigüeñal, y un pico de chispa no es un diente', () => {
+  let z = 9; const rnd = () => ((z = z * 16807 % 2147483647) / 2147483647), N = 60000, V = 3, hace = (name, f) => { const s = { name, x0: 0, x1: N, sig: T.normalize(Array.from({ length: N }, (_, i) => f(i / N * V, i))) }; return Object.assign(s, T.binarize(s.sig, s)); };
+  const pico = i => i % 7001 < 4 && i > 100, crank = (t, i) => (pico(i) ? 0 : (t * 36) % 36 < 34 && (t * 36) % 1 < .5 ? 5 : 0), cam = (t, i) => (pico(i) ? 0 : t % 2 > .4 && t % 2 < .9 ? 0 : 5), coil = () => rnd() * .1;
+  for (const [a, b, c] of [['A', 'B', 'C'], ['CRANK SENSOR', 'INTAKE CAM', 'COP current']]) {
+    const s = [hace(c, coil), hace(b, cam), hace(a, crank)], u = T.elige(s); assert.deepEqual(u.map(x => x.name), [a, b]); assert.equal(u[0].role, 'ckp');
+    const y = T.findCycle(u[0], [u[1]]); assert.equal(T.toPattern(u, y.a, y.b, y.C).label, '36-2 + leva 1');
+  }
+});
