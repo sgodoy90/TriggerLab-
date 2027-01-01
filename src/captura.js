@@ -599,10 +599,19 @@ function repite(s) {
   let best = 0; for (let p = 1; p <= Math.min(130, n - 4) && best < 0.9; p++) { let ok = 0; for (let i = 0; i + p < n; i++) if (Math.abs(iv[i] - iv[i + p]) < 0.25 * Math.max(iv[i], iv[i + p])) ok++; best = Math.max(best, ok / (n - p)); }
   return best;
 }
+// Honda K20/K24: cigüeñal 12+1, leva de admisión con pulsos parejos y leva de escape con uno de más. Si la grabación no dice cuál es
+// cuál, la pareja va primero (CH2 admisión, CH3 escape): así sincronizó una K24 en una ECU real.
+function ordenHonda(usa) {
+  if (usa.length !== 3) return usa;
+  const r = rises(usa[0].bits), ex = anadidos(r), d = ex.slice(1).map((x, i) => x - ex[i]); if (!d.length || d.filter(x => x === 13).length < d.length * 0.8) return usa;
+  const par = s => { const q = rises(s.bits), iv = q.slice(1).map((x, i) => x - q[i]); return iv.length > 2 && Math.min(...iv) > 0.7 * Math.max(...iv); };
+  return !par(usa[1]) && par(usa[2]) ? [usa[0], usa[2], usa[1]] : usa;
+}
 function elige(list) {
   const c = list.filter(s => !s.flat), dice = s => s.name || '', no = c.filter(s => !ES_CKP.test(dice(s)) && !ES_CMP.test(dice(s)) && OTRO.test(dice(s)) || rises(s.bits).length >= 20 && repite(s) < 0.5);
   const n = s => rises(s.bits).length, l = (no.length < c.length ? c.filter(s => !no.includes(s)) : c).sort((a, b) => (ES_CKP.test(dice(b)) && !ES_CMP.test(dice(b))) - (ES_CKP.test(dice(a)) && !ES_CMP.test(dice(a))) || n(b) - n(a));
-  const usa = l.slice(0, 3); if (usa[2] && /exhaust|escape|выпуск/i.test(dice(usa[1])) && /intake|admisi|впуск/i.test(dice(usa[2]))) usa.push(usa.splice(1, 1)[0]);   // la de admisión, primero
+  let usa = l.slice(0, 3); if (!usa.slice(1).some(s => /intake|admisi|впуск|exhaust|escape|выпуск/i.test(dice(s)))) usa = ordenHonda(usa);
+  if (usa[2] && /exhaust|escape|выпуск/i.test(dice(usa[1])) && /intake|admisi|впуск/i.test(dice(usa[2]))) usa.push(usa.splice(1, 1)[0]);   // la de admisión, primero
   usa.forEach((s, i) => (s.role = ['ckp', 'cmp1', 'cmp2'][i])); if (usa.length === 1 && ES_CMP.test(dice(usa[0])) && !ES_CKP.test(dice(usa[0]))) usa[0].role = 'cmp1';
   return usa;
 }

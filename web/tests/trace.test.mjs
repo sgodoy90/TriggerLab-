@@ -205,6 +205,9 @@ test('dientes añadidos: Honda K24 12+1 con leva 4+1 y leva 4, en 720° y no en 
   const s = [ck, l1, l2]; T.assignRoles(s); const y = T.findCycle(ck, [l1, l2]), p = T.toPattern(s, y.a, y.b, y.C);
   assert.equal(y.C, 720); assert.ok(Math.abs((y.b - y.a) / N * V - 2) < 0.01, 'dos vueltas'); assert.equal(p.label, '12+1 + leva ' + (s[1].role === 'cmp1' ? '4+5' : '5+4')); assert.ok(p.err < 1.6);
   assert.equal(T.Core.wheelLabel({ ...p, cycle: 720 }).crank, 1);
+  // sin nombres, la leva pareja (admisión) va en CH2 y la de 4+1 (escape) en CH3; si el archivo dice cuál es cuál, manda el archivo
+  assert.deepEqual(T.elige([ck, l2, l1]).map(x => [x.role, x === ck ? 'ck' : x === l1 ? 'par' : '4+1']), [['ckp', 'ck'], ['cmp1', 'par'], ['cmp2', '4+1']]);
+  assert.equal(T.elige([ck, { ...l2, name: 'INTAKE CAM' }, { ...l1, name: 'EXHAUST CAM' }])[1].name, 'INTAKE CAM');
   // una sola leva de 1 pulso por cada 7 dientes: 6+1 de distribuidor; sin leva: una vuelta
   assert.equal(T.findCycle(ck, []).C, 360);
 });
